@@ -105,19 +105,29 @@ existing static score until the benchmark and provenance model are reviewed.
 
 ## Current implementation boundary
 
-Implemented in this increment:
+Implemented in the repository:
 - revision- and scenario-scoped authorization validation;
-- strict SQL harness JSON contract interpretation;
-- deterministic evidence hashing;
-- tests for confirmed, not-confirmed, and indeterminate outcomes;
-- worker provisioning and rollout requirements.
+- strict SQL harness JSON contract interpretation and deterministic evidence hashing;
+- a standard-library SQLite control harness with vulnerable string interpolation
+  and parameterized-query cases;
+- a Dockerfile that requires an operator-supplied immutable Python base image;
+- a runner that checks authorization before launch, uses a digest-pinned image,
+  applies the constrained Docker argv, bounds captured output, enforces a
+  wall-clock timeout, checks repository identity, and performs best-effort
+  container cleanup;
+- tests for the SQL control cases and authorization fail-closed behavior.
+
+The harness compares two Cerbere-owned SQL examples. It does **not** execute or
+validate customer application code and must not be used to mark a customer
+finding confirmed. The workspace is mounted read-only as data only.
 
 Still required before production:
-- provision and harden a dedicated rootless worker host;
-- build, sign, publish and pin the actual harness image;
-- implement the controlled SQL fixture and adapter;
-- execute Docker with whole-container timeout/cleanup and bounded output;
-- persist grants and evidence in the service/API;
+- provision and independently harden a dedicated rootless worker host;
+- build, scan, sign, publish, and allowlist the actual harness image digest;
+- persist grants and evidence in the service/API and bind them to a customer
+  finding through a reviewed, language-specific adapter;
+- verify process-tree cleanup and resource quotas on the deployed runtime;
 - benchmark the validator against labelled vulnerable/fixed/negative cases.
 
-No dynamic container is launched by this increment.
+The runner is implemented but has not been validated against a live Docker
+daemon in CI; CI tests cover the control harness and fail-closed authorization.
