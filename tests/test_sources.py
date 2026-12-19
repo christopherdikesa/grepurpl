@@ -80,7 +80,11 @@ def test_directory_snapshot_is_deterministic_and_skips_symlinks(tmp_path: Path) 
     (src / "pkg" / "a.py").write_text("a=1", encoding="utf-8")
     (src / ".git").mkdir()
     (src / ".git" / "config").write_text("x", encoding="utf-8")
-    (src / "link.py").symlink_to(src / "pkg" / "a.py")
+    try:
+        (src / "link.py").symlink_to(src / "pkg" / "a.py")
+    except (NotImplementedError, OSError) as exc:
+        # Windows may require Developer Mode or elevated privileges for symlinks.
+        pytest.skip(f"symlink creation is not permitted on this Windows host: {exc}")
 
     one = snapshot_directory(src, tmp_path / "w1")
     two = snapshot_directory(src, tmp_path / "w2")
