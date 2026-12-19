@@ -111,6 +111,13 @@ def interpret_sql_injection_result(
     """
     version = payload.get("harness_version")
     digest = payload.get("harness_digest")
+    if not repository.strip() or not commit_sha.strip() or not expected_scenario.strip():
+        return _indeterminate(
+            repository=repository,
+            commit_sha=commit_sha,
+            scenario=expected_scenario,
+            reason="Repository, commit, and scenario identifiers must be non-empty.",
+        )
     if (
         payload.get("scenario") != expected_scenario
         or payload.get("commit_sha") != commit_sha
@@ -180,6 +187,7 @@ def interpret_sql_injection_result(
 
     canonical = json.dumps(
         {
+            "repository": repository,
             "scenario": expected_scenario,
             "commit_sha": commit_sha,
             "harness_version": version,
