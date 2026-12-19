@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from cerbere_flow.inventory import build_inventory
@@ -10,9 +11,7 @@ def test_inventory_detects_languages_and_manifests(tmp_path: Path) -> None:
     (tmp_path / ".git" / "ignored.js").write_text("x", encoding="utf-8")
     (tmp_path / "node_modules").mkdir()
     (tmp_path / "node_modules" / "skip.js").write_text("x", encoding="utf-8")
-
     inventory = build_inventory(tmp_path)
-
     assert inventory.languages == ("json", "python")
     assert inventory.manifests == ("package.json",)
     assert inventory.files_analyzed == 2
@@ -21,6 +20,45 @@ def test_inventory_detects_languages_and_manifests(tmp_path: Path) -> None:
 
 def test_inventory_rejects_missing_root(tmp_path: Path) -> None:
     import pytest
-
     with pytest.raises(ValueError):
         build_inventory(tmp_path / "missing")
+
+
+def test_python_framework_routes_dependencies_and_sensitive_zones(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["fastapi==0.115.0", "httpx>=0.27"]\n', encoding="utf-8")
+    (tmp_path / "app.py").write_text(
+        "from fastapi import FastAPI\napp = FastAPI()\n@app.get('/users')\n"
+        "async def users(request):\n    query = request.query_params\n"
+        "    db.execute(query)\n    return query\n", encoding="utf-8")
+    inventory = build_inventory(tmp_path)
+    assert any(x.name == "FastAPI" and x.version == "==0.115.0" for x in inventory.technologies)
+    assert {x.name for x in inventory.dependencies} == {"fastapi", "httpx"}
+    assert any(x.path == "/users" and x.method == "GET" for x in inventory.entrypoints)
+    assert {x.category for x in inventory.sensitive_zones} >= {"user_input", "database_access"}
+    assert any(x.kind == "python_module" for x in inventory.components)
+
+
+def test_express_routes_and_package_dependencies(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_text(json.dumps({"dependencies": {"express": "^4.18.0", "pg": "^8.0.0"}}), encoding="utf-8")
+    (tmp_path / "server.js").write_text(
+        "const express = require('express');\nconst app = express();\n"
+        "app.post('/login', (req, res) => { res.send(req.body); });\n", encoding="utf-8")
+    inventory = build_inventory(tmp_path)
+    assert any(x.name == "Express" for x in inventory.technologies)
+    assert {x.name for x in inventory.dependencies} == {"express", "pg"}
+    assert any(x.path == "/login" and x.method == "POST" for x in inventory.entrypoints)
+    assert any(x.category == "user_input" for x in inventory.sensitive_zones)
+
+
+def test_python_syntax_error_is_reported_not_executed(tmp_path: Path) -> None:
+    (tmp_path / "broken.py").write_text("def broken(:\n    pass\n", encoding="utf-8")
+    inventory = build_inventory(tmp_path)
+    assert inventory.parse_errors
+    assert inventory.files_analyzed == 1
+
+
+def test_unsupported_language_is_counted(tmp_path: Path) -> None:
+    (tmp_path / "main.go").write_text("package main\n", encoding="utf-8")
+    inventory = build_inventory(tmp_path)
+    assert inventory.unsupported_files == ("main.go",)
+    assert inventory.coverage["files_unsupported"] == 1
