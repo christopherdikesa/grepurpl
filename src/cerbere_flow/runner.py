@@ -125,6 +125,8 @@ def run_sql_injection_validation(
             payload = json.loads(stdout.decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError("Harness JSON root must be an object")
+            if payload.get("repository") != repository:
+                raise ValueError("Harness repository identity does not match the authorized target")
             return interpret_sql_injection_result(
                 payload, repository=repository, commit_sha=commit_sha,
             )
