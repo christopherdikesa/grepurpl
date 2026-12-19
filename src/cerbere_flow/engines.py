@@ -319,7 +319,7 @@ def parse_semgrep_payload(
     if has_errors or malformed or exit_code not in (0, 1):
         details = []
         if has_errors:
-            details.append(f"{len(raw_errors)} scanner error(s)")
+            details.append(f"{len(raw_errors)} error(s) reported by scanner")
         if malformed:
             details.append(f"{malformed} malformed result(s)")
         if exit_code not in (0, 1):
