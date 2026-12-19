@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 
 import pytest
 
@@ -51,6 +52,33 @@ def test_child_environment_is_minimal(monkeypatch) -> None:
     monkeypatch.setenv("GITHUB_TOKEN", "secret")
     env = engines._child_env()
     assert set(env) == {"PATH", "HOME"}
+
+
+def test_run_raw_stops_process_when_stdout_exceeds_limit(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(engines, "_resolve_binary", lambda name: sys.executable)
+    with pytest.raises(ValueError, match="output exceeded"):
+        engines._run_raw(
+            ["python", "-c", "import sys; sys.stdout.write('x' * 2000000)"],
+            cwd=tmp_path,
+            timeout_seconds=5,
+            max_output_bytes=1024,
+            extra_env=None,
+        )
+
+
+def test_run_raw_retains_only_bounded_stderr_tail(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(engines, "_resolve_binary", lambda name: sys.executable)
+    code, stdout, detail = engines._run_raw(
+        ["python", "-c", "import sys; sys.stderr.write('e' * 20000); print('ok')"],
+        cwd=tmp_path,
+        timeout_seconds=5,
+        max_output_bytes=1024,
+        extra_env=None,
+    )
+    assert code == 0
+    assert stdout == b"ok\\n"
+    assert len(detail) <= 300
+    assert set(detail) == {"e"}
 
 
 def test_semgrep_paths_are_relative_and_ids_do_not_depend_on_workspace(tmp_path: Path) -> None:
