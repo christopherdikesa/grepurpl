@@ -44,8 +44,7 @@ def _run_json_command(
         command,
         cwd=cwd,
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         timeout=timeout_seconds,
         check=False,
         shell=False,
@@ -181,4 +180,8 @@ def run_trivy_filesystem(
                 ),
                 cwe_ids=tuple(str(x) for x in item.get("CweIDs", []) or []),
             ))
-    return EngineResult("trivy", scanner_version, "success" if code == 0 else "partial_failure", tuple(findings))
+    return EngineResult(
+        "trivy", scanner_version,
+        "success" if code == 0 else "partial_failure",
+        tuple(findings),
+    )
