@@ -107,3 +107,16 @@ def test_real_gitleaks_clean_tree(tmp_path: Path) -> None:
     result = run_gitleaks(tmp_path, commit_sha=SHA)
     assert result.status == "success"
     assert result.findings == ()
+
+
+def test_malformed_gitleaks_records_make_report_partial(tmp_path: Path) -> None:
+    (tmp_path / "cfg.py").write_text(_line(), encoding="utf-8")
+    result = parse_gitleaks_payload(
+        [_item(str(tmp_path / "cfg.py")), {"RuleID": "missing-location"}],
+        root=tmp_path,
+        commit_sha=SHA,
+        scanner_version="8",
+    )
+    assert result.status == "partial_failure"
+    assert len(result.findings) == 1
+    assert result.error and "malformed" in result.error
