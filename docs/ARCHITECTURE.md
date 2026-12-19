@@ -14,9 +14,9 @@
 
 ## Assessment pipeline
 
-1. Validate and normalize the repository URL.
-2. Resolve the repository and immutable commit SHA.
-3. Retrieve source with bounded size, file count and time.
+1. Validate the input: GitHub URL, ZIP archive or local folder.
+2. Resolve an immutable revision: commit SHA (GitHub) or content digest (ZIP / folder).
+3. Retrieve or extract the source into an isolated workspace with bounded size, file count and time.
 4. Inventory languages, manifests and supported file types.
 5. Run deterministic analyzers in isolated workers.
 6. Normalize tool output into the Finding model.
@@ -24,6 +24,7 @@
 8. Validate selected findings where safe and authorized.
 9. Calculate observed-risk and coverage independently.
 10. Persist a signed/provenance-rich report.
+11. Optionally compare two reports to verify a remediation (`verify.py`).
 
 ## Trust boundaries
 
@@ -54,3 +55,19 @@ The first vertical slice is static analysis of public GitHub repositories.
 It must not execute build scripts, package lifecycle hooks, tests, containers
 or other repository-controlled code. Dynamic testing is a later, separately
 authorized capability.
+
+## Modules
+
+| Module | Role |
+| --- | --- |
+| `repository.py` | Strict GitHub URL validation |
+| `github.py` | Bounded REST ingestion |
+| `sources.py` | ZIP and folder ingestion |
+| `inventory.py` | Languages and manifests |
+| `engines.py` | Semgrep / Trivy adapters and output parsing |
+| `models.py` | Finding, Evidence, RuleCoverage |
+| `scoring.py` | Observed-risk score (internal) |
+| `audit.py` | Orchestration and report |
+| `verify.py` | Before/after remediation verification |
+| `benchmark.py` | Precision / recall primitives |
+| `cli.py` | `cerbere-audit`, `cerbere-compare` |

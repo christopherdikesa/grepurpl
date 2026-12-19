@@ -1,12 +1,20 @@
 # Benchmark corpus
 
-This directory contains deliberately small, human-reviewable fixtures. They
-are not yet a statistically representative benchmark and must not be used to
-claim production precision or recall.
+This directory describes deliberately small, human-reviewable fixtures. They are not yet a
+statistically representative benchmark and must not be used to claim production precision or recall.
 
-- `tests/fixtures/vulnerable_sql.py`: positive SQL string-formatting fixture.
-- `tests/fixtures/safe_sql.py`: negative parameterized-query fixture.
+Fixtures live in `tests/fixtures/` and are checked against the real Semgrep binary by
+`tests/test_rules.py`:
 
-Each rule must eventually have multiple positive, negative, fixed and
-boundary fixtures across supported language and framework versions. Expected
-results must be independently reviewed before benchmark metrics are published.
+| Fixture | Expected |
+| --- | --- |
+| `vulnerable_sql.py`, `vulnerable_sql_variants.py` | `sql-string-formatting` |
+| `vulnerable_misc.py` | `eval-exec`, `pickle-loads`, `yaml-unsafe-load`, `requests-verify-false` |
+| `safe_sql.py`, `safe_misc.py` | no finding |
+
+Example projects for the before/after workflow live in `examples/`
+(`vulnerable-app` -> `partially-fixed-app` -> `fixed-app`).
+
+Each rule must eventually have multiple positive, negative, fixed and boundary fixtures across
+supported language and framework versions. Expected results must be independently reviewed before
+benchmark metrics are published.

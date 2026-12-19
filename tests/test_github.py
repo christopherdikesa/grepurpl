@@ -61,3 +61,29 @@ def test_truncated_tree_is_rejected(tmp_path: Path) -> None:
             fetch_public_repository(
                 GitHubRepository("octo", "demo"), tmp_path / "repo", client=client
             )
+
+
+def test_http_errors_become_runtime_errors_with_a_hint(tmp_path: Path) -> None:
+    import pytest
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, headers={"x-ratelimit-remaining": "0"})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(RuntimeError, match="GITHUB_TOKEN"):
+            fetch_public_repository(
+                GitHubRepository("octo", "demo"), tmp_path / "repo", client=client
+            )
+
+
+def test_redirect_is_reported_as_renamed_repository(tmp_path: Path) -> None:
+    import pytest
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(301, headers={"location": "https://api.github.com/x"})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(RuntimeError, match="renamed"):
+            fetch_public_repository(
+                GitHubRepository("octo", "demo"), tmp_path / "repo", client=client
+            )

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,6 +23,11 @@ SEVERITY_MAP = {
     "WARNING": Severity.MEDIUM,
     "INFO": Severity.INFO,
 }
+
+# Minimal environment handed to analyzers: nothing from the caller's shell
+# (tokens, proxies, credentials) leaks into the tool process.
+_CHILD_PATH = "/usr/local/bin:/usr/bin:/bin"
+TRIVY_CACHE_ENV = "CERBERE_TRIVY_CACHE_DIR"
 
 
 def _as_dict(value: object) -> dict[str, Any]:
@@ -40,82 +47,170 @@ class EngineResult:
     duration_seconds: float | None = None
 
 
-def _run_json_command(
+def _resolve_binary(name: str) -> str:
+    """Locate an analyzer with the *caller's* PATH (venv, pipx, /opt/...).
+
+    The analyzer is then started by absolute path with a minimal environment.
+    Raises FileNotFoundError when the tool is not installed.
+    """
+    found = shutil.which(name)
+    if found is None:
+        raise FileNotFoundError(name)
+    return found
+
+
+def _child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    env = {"PATH": _CHILD_PATH, "HOME": "/tmp"}
+    if extra:
+        env.update(extra)
+    return env
+
+
+def _tool_version(command: list[str]) -> str:
+    """Best-effort exact tool version; "unknown" is recorded, never guessed."""
+    try:
+        completed = subprocess.run(
+            [_resolve_binary(command[0]), *command[1:]],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=20,
+            check=False,
+            shell=False,
+            env=_child_env(),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+    lines = completed.stdout.decode("utf-8", "replace").strip().splitlines()
+    return lines[0].strip()[:100] if lines else "unknown"
+
+
+def _run_raw(
     command: list[str],
     *,
     cwd: Path,
     timeout_seconds: int,
-    max_output_bytes: int = 10_000_000,
-) -> tuple[int, dict[str, Any]]:
+    max_output_bytes: int,
+    extra_env: dict[str, str] | None,
+) -> tuple[int, bytes, str]:
     completed = subprocess.run(
-        command,
+        [_resolve_binary(command[0]), *command[1:]],
         cwd=cwd,
         stdin=subprocess.DEVNULL,
         capture_output=True,
         timeout=timeout_seconds,
         check=False,
         shell=False,
-        env={"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp"},
+        env=_child_env(extra_env),
     )
     if len(completed.stdout) > max_output_bytes:
         raise ValueError("Analyzer output exceeded configured size limit")
+    detail = completed.stderr.decode("utf-8", "replace").strip()[-300:]
+    return completed.returncode, completed.stdout, detail
+
+
+def _decode_json(stdout: bytes, exit_code: int, detail: str) -> Any:
     try:
-        payload = json.loads(completed.stdout.decode("utf-8"))
+        return json.loads(stdout.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("Analyzer returned invalid JSON") from exc
+        message = "Analyzer returned invalid JSON"
+        if detail:
+            message += f" (exit {exit_code}): {detail}"
+        raise ValueError(message) from exc
+
+
+def _run_json_command(
+    command: list[str],
+    *,
+    cwd: Path,
+    timeout_seconds: int,
+    max_output_bytes: int = 10_000_000,
+    extra_env: dict[str, str] | None = None,
+) -> tuple[int, dict[str, Any]]:
+    code, stdout, detail = _run_raw(
+        command, cwd=cwd, timeout_seconds=timeout_seconds,
+        max_output_bytes=max_output_bytes, extra_env=extra_env,
+    )
+    payload = _decode_json(stdout, code, detail)
     if not isinstance(payload, dict):
         raise ValueError("Analyzer JSON root must be an object")
-    return completed.returncode, payload
+    return code, payload
 
 
-def run_semgrep(
-    root: Path,
+def _run_json_array_command(
+    command: list[str],
     *,
-    commit_sha: str,
-    config_path: Path,
-    timeout_seconds: int = 120,
-    scanner_version: str = "unknown",
-) -> EngineResult:
-    """Run Semgrep against local rules only; no remote rule downloads."""
-    if not root.is_dir() or not config_path.is_file():
-        raise ValueError("Workspace and local Semgrep config must exist")
-    command = [
-        "semgrep", "scan", "--json", "--config", str(config_path),
-        "--metrics=off", "--disable-version-check", "--no-git-ignore",
-        "--quiet", str(root),
-    ]
-    try:
-        code, payload = _run_json_command(
-            command, cwd=root, timeout_seconds=timeout_seconds
-        )
-    except FileNotFoundError:
-        return EngineResult("semgrep", scanner_version, "unavailable", (), "Semgrep not installed")
-    except subprocess.TimeoutExpired:
-        return EngineResult("semgrep", scanner_version, "timeout", (), "Semgrep timed out")
-    except ValueError as exc:
-        return EngineResult("semgrep", scanner_version, "error", (), str(exc))
+    cwd: Path,
+    timeout_seconds: int,
+    max_output_bytes: int = 10_000_000,
+) -> tuple[int, list[Any]]:
+    code, stdout, detail = _run_raw(
+        command, cwd=cwd, timeout_seconds=timeout_seconds,
+        max_output_bytes=max_output_bytes, extra_env=None,
+    )
+    payload = _decode_json(stdout, code, detail)
+    if not isinstance(payload, list):
+        raise ValueError("Analyzer JSON root must be an array")
+    return code, payload
 
+
+def _digest(text: str) -> str:
+    return "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+
+
+def _relative_path(raw: str, root: Path) -> str:
+    """Repository-relative POSIX path; never leak the temporary workspace."""
+    candidate = Path(raw)
+    try:
+        return candidate.resolve().relative_to(root.resolve()).as_posix()
+    except (ValueError, OSError):
+        return candidate.as_posix() if not candidate.is_absolute() else candidate.name
+
+
+def _snippet(root: Path, relative: str, start: int | None, end: int | None) -> str:
+    """Matched source lines (whitespace-normalised) used for stable fingerprints."""
+    if start is None:
+        return ""
+    try:
+        lines = (root / relative).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    chunk = lines[start - 1 : (end or start)]
+    return "\n".join(line.strip() for line in chunk)
+
+
+def parse_semgrep_payload(
+    payload: dict[str, Any],
+    *,
+    root: Path,
+    commit_sha: str,
+    scanner_version: str,
+    exit_code: int = 0,
+) -> EngineResult:
     raw_results = payload.get("results", [])
     if not isinstance(raw_results, list):
         return EngineResult("semgrep", scanner_version, "error", (), "Invalid results array")
-    findings: list[Finding] = []
+    findings: dict[str, Finding] = {}
     for item in raw_results:
         if not isinstance(item, dict):
             continue
         extra = _as_dict(item.get("extra"))
         metadata = _as_dict(extra.get("metadata"))
-        raw_severity = str(extra.get("severity", "UNKNOWN")).upper()
-        severity = SEVERITY_MAP.get(raw_severity, Severity.UNKNOWN)
-        path = str(item.get("path", ""))
+        severity = SEVERITY_MAP.get(str(extra.get("severity", "UNKNOWN")).upper(), Severity.UNKNOWN)
+        path = _relative_path(str(item.get("path", "")), root)
         start = _as_dict(item.get("start"))
         end = _as_dict(item.get("end"))
         line = start.get("line") if isinstance(start.get("line"), int) else None
         end_line = end.get("line") if isinstance(end.get("line"), int) else None
         check_id = str(item.get("check_id", "unknown"))
         message = str(extra.get("message", "Semgrep finding"))
-        evidence_text = json.dumps(item, sort_keys=True, ensure_ascii=False)
-        evidence_hash = "sha256:" + hashlib.sha256(evidence_text.encode()).hexdigest()
-        findings.append(Finding(
+        # Hash a normalised copy so ids do not depend on the random workspace path.
+        evidence_hash = _digest(
+            json.dumps({**item, "path": path}, sort_keys=True, ensure_ascii=False)
+        )
+        fingerprint = _digest(
+            f"semgrep|{check_id}|{path}|{_snippet(root, path, line, end_line)}"
+        )
+        findings.setdefault(evidence_hash, Finding(
             finding_id=evidence_hash,
             title=check_id,
             severity=severity,
@@ -125,48 +220,73 @@ def run_semgrep(
                 source="semgrep", rule_id=check_id,
                 scanner_version=scanner_version, commit_sha=commit_sha,
                 evidence_hash=evidence_hash, file_path=path,
-                start_line=line, end_line=end_line,
+                start_line=line, end_line=end_line, fingerprint=fingerprint,
             ),
             cwe_ids=tuple(str(x) for x in metadata.get("cwe", []) if isinstance(x, str)),
         ))
-    status = "success" if code in (0, 1) else "partial_failure"
-    return EngineResult("semgrep", scanner_version, status, tuple(findings))
+    errors = payload.get("errors", [])
+    has_errors = isinstance(errors, list) and len(errors) > 0
+    if has_errors or exit_code not in (0, 1):
+        count = len(errors) if isinstance(errors, list) else 0
+        return EngineResult(
+            "semgrep", scanner_version, "partial_failure", tuple(findings.values()),
+            f"Semgrep reported {count} error(s) (exit code {exit_code}); some files or "
+            "rules may not have been analysed",
+        )
+    return EngineResult("semgrep", scanner_version, "success", tuple(findings.values()))
 
 
-def run_trivy_filesystem(
+def run_semgrep(
     root: Path,
     *,
     commit_sha: str,
-    timeout_seconds: int = 180,
-    scanner_version: str = "unknown",
+    config_path: Path,
+    timeout_seconds: int = 120,
+    scanner_version: str | None = None,
 ) -> EngineResult:
-    """Run Trivy filesystem vulnerability scan; package code is not executed."""
-    if not root.is_dir():
-        raise ValueError("Workspace must exist")
+    """Run Semgrep against local rules only; no remote rule downloads."""
+    if not root.is_dir() or not config_path.is_file():
+        raise ValueError("Workspace and local Semgrep config must exist")
+    version = scanner_version or _tool_version(
+        ["semgrep", "--version", "--disable-version-check", "--metrics=off"]
+    )
     command = [
-        "trivy", "fs", "--format", "json", "--scanners", "vuln",
-        "--skip-dirs", ".git,node_modules,.venv,venv",
-        "--offline-scan", "--skip-db-update", str(root),
+        "semgrep", "scan", "--json", "--config", str(config_path),
+        "--metrics=off", "--disable-version-check", "--no-git-ignore",
+        "--quiet", str(root),
     ]
     try:
-        code, payload = _run_json_command(
-            command, cwd=root, timeout_seconds=timeout_seconds
-        )
+        code, payload = _run_json_command(command, cwd=root, timeout_seconds=timeout_seconds)
     except FileNotFoundError:
-        return EngineResult("trivy", scanner_version, "unavailable", (), "Trivy not installed")
+        return EngineResult("semgrep", version, "unavailable", (), "Semgrep not installed")
     except subprocess.TimeoutExpired:
-        return EngineResult("trivy", scanner_version, "timeout", (), "Trivy timed out")
+        return EngineResult("semgrep", version, "timeout", (), "Semgrep timed out")
     except ValueError as exc:
-        return EngineResult("trivy", scanner_version, "error", (), str(exc))
+        return EngineResult("semgrep", version, "error", (), str(exc))
+    return parse_semgrep_payload(
+        payload, root=root, commit_sha=commit_sha, scanner_version=version, exit_code=code
+    )
 
+
+def parse_trivy_payload(
+    payload: dict[str, Any],
+    *,
+    commit_sha: str,
+    scanner_version: str,
+    exit_code: int = 0,
+) -> EngineResult:
     raw_targets = payload.get("Results")
+    if raw_targets is None and exit_code == 0:
+        # Trivy omits "Results" when it found no supported manifest or no
+        # vulnerability. A successful exit with no results is a completed scan;
+        # a missing/stale database makes Trivy exit non-zero instead.
+        raw_targets = []
     if not isinstance(raw_targets, list):
         return EngineResult(
-            "trivy", scanner_version, "error", (),
-            "Invalid or missing Results array",
+            "trivy", scanner_version, "error", (), "Invalid or missing Results array"
         )
 
-    findings: list[Finding] = []
+    findings: dict[str, Finding] = {}
     for target in raw_targets:
         if not isinstance(target, dict):
             continue
@@ -178,13 +298,19 @@ def run_trivy_filesystem(
             if not isinstance(item, dict):
                 continue
             vuln_id = str(item.get("VulnerabilityID", "unknown"))
+            package = str(item.get("PkgName", ""))
             severity = Severity.__members__.get(
                 str(item.get("Severity", "UNKNOWN")).upper(), Severity.UNKNOWN
             )
-            evidence_hash = "sha256:" + hashlib.sha256(
-                json.dumps(item, sort_keys=True).encode()
-            ).hexdigest()
-            findings.append(Finding(
+            # The target is part of the hash: the same CVE in two lockfiles is
+            # two distinct findings, not a duplicate id.
+            evidence_hash = _digest(
+                json.dumps({"target": target_name, **item}, sort_keys=True)
+            )
+            # No installed version in the fingerprint: bumping a dependency
+            # makes the finding disappear instead of becoming a "new" one.
+            fingerprint = _digest(f"trivy|{vuln_id}|{target_name}|{package}")
+            findings.setdefault(evidence_hash, Finding(
                 finding_id=evidence_hash,
                 title=vuln_id,
                 severity=severity,
@@ -193,12 +319,149 @@ def run_trivy_filesystem(
                 evidence=Evidence(
                     source="trivy", rule_id=vuln_id, scanner_version=scanner_version,
                     commit_sha=commit_sha, evidence_hash=evidence_hash,
-                    file_path=target_name,
+                    file_path=target_name, fingerprint=fingerprint,
                 ),
                 cwe_ids=tuple(str(x) for x in item.get("CweIDs", []) or []),
             ))
-    return EngineResult(
-        "trivy", scanner_version,
-        "success" if code == 0 else "partial_failure",
-        tuple(findings),
+    status = "success" if exit_code == 0 else "partial_failure"
+    return EngineResult("trivy", scanner_version, status, tuple(findings.values()))
+
+
+def run_trivy_filesystem(
+    root: Path,
+    *,
+    commit_sha: str,
+    timeout_seconds: int = 180,
+    scanner_version: str | None = None,
+    cache_dir: Path | None = None,
+) -> EngineResult:
+    """Run Trivy filesystem vulnerability scan; package code is not executed.
+
+    The offline vulnerability database must be provisioned out of band in
+    ``cache_dir`` (or the directory named by ``CERBERE_TRIVY_CACHE_DIR``).
+    """
+    if not root.is_dir():
+        raise ValueError("Workspace must exist")
+    version = scanner_version or _tool_version(["trivy", "--version"])
+    cache = cache_dir or (Path(os.environ[TRIVY_CACHE_ENV]) if TRIVY_CACHE_ENV in os.environ
+                          else None)
+    command = [
+        "trivy", "fs", "--format", "json", "--scanners", "vuln",
+        "--skip-dirs", ".git,node_modules,.venv,venv",
+        "--offline-scan", "--skip-db-update", "--quiet",
+    ]
+    if cache is not None:
+        command += ["--cache-dir", str(cache)]
+    command.append(str(root))
+    try:
+        code, payload = _run_json_command(command, cwd=root, timeout_seconds=timeout_seconds)
+    except FileNotFoundError:
+        return EngineResult("trivy", version, "unavailable", (), "Trivy not installed")
+    except subprocess.TimeoutExpired:
+        return EngineResult("trivy", version, "timeout", (), "Trivy timed out")
+    except ValueError as exc:
+        return EngineResult("trivy", version, "error", (), str(exc))
+    return parse_trivy_payload(
+        payload, commit_sha=commit_sha, scanner_version=version, exit_code=code
+    )
+
+
+# --- Gitleaks -------------------------------------------------------------
+
+GITLEAKS_LEAKS_EXIT = 2  # we ask Gitleaks for exit 2 on leaks so that 1 means "error"
+
+
+def _masked_line(root: Path, relative: str, item: dict[str, Any]) -> str:
+    """Source line with the secret's columns cut out: stable fingerprint, no secret."""
+    start, end = item.get("StartLine"), item.get("EndLine")
+    if not isinstance(start, int) or start != end:
+        return ""
+    try:
+        lines = (root / relative).read_text(encoding="utf-8", errors="replace").splitlines()
+        line = lines[start - 1]
+    except (OSError, IndexError):
+        return ""
+    col_start, col_end = item.get("StartColumn"), item.get("EndColumn")
+    if isinstance(col_start, int) and isinstance(col_end, int) and 0 < col_start <= col_end:
+        line = line[: col_start - 1] + "<secret>" + line[col_end:]
+    return line.strip()
+
+
+def parse_gitleaks_payload(
+    payload: list[Any],
+    *,
+    root: Path,
+    commit_sha: str,
+    scanner_version: str,
+    exit_code: int = 0,
+) -> EngineResult:
+    """Normalise Gitleaks output. The secret value is never stored anywhere.
+
+    Only rule id, location and a masked source line (for fingerprinting) are kept;
+    the ``Secret`` and ``Match`` fields of the raw report are discarded.
+    """
+    findings: dict[str, Finding] = {}
+    for raw in payload:
+        if not isinstance(raw, dict):
+            continue
+        rule_id = str(raw.get("RuleID", "unknown"))
+        path = _relative_path(str(raw.get("File", "")), root)
+        start = raw.get("StartLine") if isinstance(raw.get("StartLine"), int) else None
+        end = raw.get("EndLine") if isinstance(raw.get("EndLine"), int) else None
+        evidence_hash = _digest(json.dumps({
+            "rule": rule_id, "path": path, "start": start, "end": end,
+            "col": [raw.get("StartColumn"), raw.get("EndColumn")],
+        }, sort_keys=True))
+        fingerprint = _digest(f"gitleaks|{rule_id}|{path}|{_masked_line(root, path, raw)}")
+        findings.setdefault(evidence_hash, Finding(
+            finding_id=evidence_hash,
+            title=rule_id,
+            severity=Severity.HIGH,
+            status=FindingStatus.DETECTED,
+            description="Potential hard-coded secret (value redacted). "
+            + str(raw.get("Description", "")),
+            evidence=Evidence(
+                source="gitleaks", rule_id=rule_id, scanner_version=scanner_version,
+                commit_sha=commit_sha, evidence_hash=evidence_hash, file_path=path,
+                start_line=start, end_line=end, fingerprint=fingerprint,
+            ),
+            cwe_ids=("CWE-798",),
+        ))
+    if exit_code not in (0, GITLEAKS_LEAKS_EXIT):
+        return EngineResult(
+            "gitleaks", scanner_version, "partial_failure", tuple(findings.values()),
+            f"Gitleaks exited with code {exit_code}; the scan may be incomplete",
+        )
+    return EngineResult("gitleaks", scanner_version, "success", tuple(findings.values()))
+
+
+def run_gitleaks(
+    root: Path,
+    *,
+    commit_sha: str,
+    timeout_seconds: int = 120,
+    scanner_version: str | None = None,
+) -> EngineResult:
+    """Scan the working tree for hard-coded secrets. Values are redacted at the source."""
+    if not root.is_dir():
+        raise ValueError("Workspace must exist")
+    version = scanner_version or _tool_version(["gitleaks", "version"])
+    command = [
+        "gitleaks", "dir", str(root), "--no-banner", "--no-color", "--log-level", "error",
+        "--redact=100", "--max-target-megabytes", "2",
+        "--report-format", "json", "--report-path", "-",
+        "--exit-code", str(GITLEAKS_LEAKS_EXIT),
+    ]
+    try:
+        code, payload = _run_json_array_command(
+            command, cwd=root, timeout_seconds=timeout_seconds
+        )
+    except FileNotFoundError:
+        return EngineResult("gitleaks", version, "unavailable", (), "Gitleaks not installed")
+    except subprocess.TimeoutExpired:
+        return EngineResult("gitleaks", version, "timeout", (), "Gitleaks timed out")
+    except ValueError as exc:
+        return EngineResult("gitleaks", version, "error", (), str(exc))
+    return parse_gitleaks_payload(
+        payload, root=root, commit_sha=commit_sha, scanner_version=version, exit_code=code
     )

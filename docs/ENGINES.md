@@ -6,9 +6,8 @@ The first local ruleset is in `rules/semgrep.yml`. Cerbere invokes Semgrep
 with a local configuration only; it does not download remote rule packs at
 audit time. Findings remain `detected`, never automatically `confirmed`.
 
-The initial rules are deliberately narrow examples for Python SQL string
-formatting and shell-enabled subprocess calls. They are not comprehensive
-coverage of SQL injection or command injection.
+The rules are deliberately narrow, Python-only patterns. They are not comprehensive
+coverage of any vulnerability class.
 
 ## Trivy
 
@@ -24,14 +23,48 @@ from an untrusted repository context.
 
 ## Gitleaks
 
-Secret scanning is not yet wired into the audit pipeline. It is a planned
-next engine and must redact secret values from output. Until integrated,
-reports must state that secret scanning was not performed.
+Secret scanning runs `gitleaks dir` on the isolated workspace with `--redact=100`, so secret
+values are masked by the tool itself. Cerbere additionally discards the raw `Secret`/`Match` fields
+and keeps only: rule id, repository-relative file, line/column range, and a fingerprint.
+
+- **Fingerprint** = rule id + path + the source line with the secret's columns cut out. It survives
+  line shifts and secret rotation (a rotated but still hard-coded secret is still the same finding),
+  and contains no secret material.
+- **Exit codes**: Cerbere requests `--exit-code 2` for leaks, so `0` = clean, `2` = leaks found,
+  anything else = failure (`partial_failure`/`error`, never "clean").
+- **Severity**: every hit is `high` and mapped to CWE-798; confirmation (is the credential live?) is
+  out of scope and must never be attempted against third-party services.
+- **Scope**: current files only, not git history (GitHub ingestion does not fetch history). Files over
+  2 MB are not scanned. Built-in Gitleaks rules only; it ignores documented example keys and
+  low-entropy strings, so a clean result does not prove no secret exists.
+- Fixing a leak means **rotating the credential**; removing it from the code is not enough. Reports
+  and the fix verification say nothing about whether the old secret was revoked.
+
+## Execution model
+
+Analyzers are located with the caller's `PATH` (so virtualenv/pipx installs work) and started by
+absolute path with a **minimal environment** (`PATH`, `HOME=/tmp`): tokens and credentials of the
+caller are never inherited. Exact tool versions are recorded in every report.
+
+Trivy reads its offline database from `CERBERE_TRIVY_CACHE_DIR` (or `cache_dir=`), because `HOME`
+is not the user's real home.
+
+## Rule pack
+
+`rules/semgrep.yml` currently covers: SQL string formatting (inline, variable and f-string),
+`shell=True`, `eval`/`exec`, `pickle`, `yaml.load`, and `verify=False`. Each rule has positive and
+negative fixtures checked by `tests/test_rules.py`. The pack's SHA-256 is stored as `rules_digest`
+in every report; only audits with the same digest can be compared.
+
+## Engine selection
+
+`--engines semgrep,trivy,gitleaks` (default all three). An engine that is not selected is still counted as
+applicable-but-not-run, so the numeric score stays withheld.
 
 ## Status semantics
 
 - `success`: engine completed normally.
-- `partial_failure`: engine returned findings but reported an execution error.
+- `partial_failure`: engine returned findings but reported an execution error (for Semgrep: any parse or rule error).
 - `unavailable`: executable or required local data is unavailable.
 - `timeout`: configured execution deadline exceeded.
 - `error`: invalid output or other engine failure.

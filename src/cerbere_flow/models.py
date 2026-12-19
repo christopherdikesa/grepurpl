@@ -39,6 +39,9 @@ class Evidence:
     file_path: str | None = None
     start_line: int | None = None
     end_line: int | None = None
+    # Stable identity of the signal across revisions (independent of line shifts
+    # and of temporary paths). Used to compare a "before" and an "after" audit.
+    fingerprint: str | None = None
 
     def __post_init__(self) -> None:
         required = {

@@ -1,75 +1,142 @@
 # Cerbere Flow
 
-**Evidence-driven security assessment for software repositories.**
+**Evidence-driven security audits for your code — with a before/after proof that a fix actually worked.**
 
-Cerbere Flow audits public GitHub repositories and reports security signals with traceable evidence. Its first implementation is a static-only Python audit pipeline.
+Point Cerbere Flow at a GitHub repository, a ZIP upload or a local folder. It inspects the
+source **without ever running it**, reports security signals with traceable evidence, and —
+once you have fixed your code — re-audits it and tells you *how many* of the original findings
+are really gone, and whether the fix introduced new ones.
 
-## Non-negotiable principle
+```text
+$ cerbere-audit --zip my-app.zip --output before.json
+$ cerbere-audit --zip my-app-fixed.zip --output after.json
+$ cerbere-compare before.json after.json
+{
+  "status": "verified",
+  "baseline_findings": 5,
+  "resolved_findings": 3,
+  "remaining_findings": 2,
+  "introduced_findings": 0,
+  "effectiveness_percent": 60.0
+}
+```
 
-A clean scan is not proof that software is secure. A scanner finding is not automatically a confirmed vulnerability. Cerbere exposes what it inspected, what it did not inspect, which checks failed or were skipped, and how each conclusion was reached.
+> **Non-negotiable principle.** A clean scan is not proof that software is secure, and a scanner
+> finding is not automatically a confirmed vulnerability. Cerbere always shows what it
+> inspected, what it did **not** inspect, which checks failed or were skipped, and how each
+> conclusion was reached. See [Scoring](docs/SCORING.md).
 
-## Current implementation
+## What it does today (v0.3)
 
-- Strict public GitHub URL validation.
-- Bounded GitHub REST retrieval pinned to an immutable commit SHA.
-- Repository file and language inventory.
-- Local-rule Semgrep static analysis.
-- Trivy filesystem dependency vulnerability adapter.
-- Normalized findings with scanner provenance, commit SHA, file/line and evidence hash.
-- Explicit engine and coverage states; incomplete assessments withhold numeric scores.
-- JSON CLI report.
-- Initial labelled fixtures and precision/recall benchmark metric primitives.
+| Capability | Status |
+| --- | --- |
+| Audit a **public GitHub repo** (pinned to an immutable commit SHA) | ✅ |
+| Audit an **uploaded ZIP** (zip-slip, zip-bomb, symlink protection) | ✅ new in 0.2 |
+| Audit a **local folder** (isolated copy, symlinks never followed) | ✅ new in 0.2 |
+| Static analysis with local Semgrep rules (SQL injection, command injection, `eval`/`exec`, unsafe `pickle`/`yaml.load`, disabled TLS verification) | ✅ |
+| Dependency vulnerabilities via Trivy (offline database) | ✅ |
+| **Hard-coded secrets** via Gitleaks — values redacted at the source, never stored | ✅ new in 0.3 |
+| Normalised findings: scanner, version, commit/digest, file, line, CWE, evidence hash, stable fingerprint | ✅ |
+| **Before/after fix verification** with an effectiveness percentage | ✅ new in 0.2 |
+| Explicit coverage states; incomplete audits withhold the numeric score | ✅ |
+| Dynamic "break it" validation, private repos, auto-fix PRs, hosted dashboard and subscription | 🛣️ see the [Roadmap](docs/ROADMAP.md) |
 
-Not yet implemented: Gitleaks integration, dynamic validation, authenticated private-repository access, automated remediation/PRs, hosted API/dashboard and production-calibrated scoring.
+## Quick start
+
+Requires Python 3.11+.
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+python -m pip install -e ".[dev]"      # installs Semgrep too
+pytest && ruff check . && mypy src
+```
+
+Install [Trivy](https://trivy.dev) and [Gitleaks](https://github.com/gitleaks/gitleaks) separately
+(any version of Gitleaks >= 8.19, which provides the `dir` command), and provision Trivy's
+vulnerability database out of band, then point Cerbere at it:
+
+```bash
+export CERBERE_TRIVY_CACHE_DIR=/opt/trivy-cache   # where the offline DB lives
+export GITHUB_TOKEN=ghp_...                        # optional, raises the GitHub API rate limit
+```
+
+### Run an audit
+
+```bash
+cerbere-audit https://github.com/OWNER/REPOSITORY --output report.json   # public GitHub repo
+cerbere-audit --zip app.zip --output report.json                         # uploaded archive
+cerbere-audit --path ./my-project --output report.json                   # local folder
+cerbere-audit --path ./my-project --engines semgrep,gitleaks             # choose engines
+```
+
+Run from the repository root (the default ruleset is `rules/semgrep.yml`), or pass `--rules`.
+
+| Exit code | Meaning |
+| ---: | --- |
+| 0 | Audit completed and the assessment is score-ready |
+| 2 | Report produced, but incomplete coverage or unresolved signals (numeric score withheld) |
+| 1 | The audit could not be completed (bad input, network error, …) |
+
+### Verify a fix
+
+```bash
+cerbere-audit --path ./app          --output before.json
+# ... fix the code ...
+cerbere-audit --path ./app-fixed    --output after.json
+cerbere-compare before.json after.json
+```
+
+`cerbere-compare` only produces a percentage when both audits used **the same rule pack**, the
+same engines, and every engine completed. Otherwise it answers `not_comparable` — a scanner that
+crashed after your fix must never look like a perfect fix. Details: [Remediation verification](docs/REMEDIATION.md).
+
+Try it on the bundled examples:
+
+```bash
+cerbere-audit --path examples/vulnerable-app       --engines semgrep --output before.json
+cerbere-audit --path examples/partially-fixed-app  --engines semgrep --output partial.json
+cerbere-compare before.json partial.json     # 3 of 5 findings resolved -> 60 %
+```
 
 ## Safety boundaries
 
-- Repository code, build scripts, package hooks and tests are never executed.
-- Only canonical public GitHub HTTPS repository URLs are accepted.
-- Tree truncation is rejected; per-file, total-size and file-count limits apply.
-- Semgrep uses the checked-in local ruleset, not remote rule downloads at audit time.
-- Trivy is configured for offline database use. A missing/stale database must not be interpreted as a clean result.
-- Production deployment must run analyzers in disposable, resource-limited, network-isolated workers.
-
-## Development
-
-Requires Python 3.11 or newer.
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[dev]"
-pytest
-ruff check .
-mypy src
-```
-
-Install Trivy separately and provision its vulnerability database out of band. Semgrep is installed with the development extra.
-
-Run an audit from the repository root:
-
-```bash
-cerbere-audit https://github.com/OWNER/REPOSITORY --rules rules/semgrep.yml --output report.json
-```
-
-Exit code 0 means the assessment reached a score-ready state, 2 means the report was produced but is incomplete or has unresolved signals, and 1 means the audit could not be completed.
+- Source code, build scripts, package hooks and tests are **never executed**.
+- Only canonical public `https://github.com/OWNER/REPO` URLs are accepted (SSRF boundary).
+- ZIP uploads: path traversal is rejected, symlinks/encrypted entries are skipped, limits apply to
+  the bytes *actually* decompressed.
+- Secret values are redacted by Gitleaks itself and discarded by Cerbere: reports contain the rule, file
+  and line only. Never commit reports of a real audit to a public place anyway.
+- Analyzers run with a minimal environment (no inherited tokens or credentials).
+- Semgrep uses the checked-in local ruleset — no remote rule downloads at audit time.
+- A missing or stale Trivy database is reported as a failure, never as "no vulnerabilities".
+- Production deployments must run analyzers in disposable, resource-limited, network-isolated workers.
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
-- [Repository ingestion](docs/REPOSITORY-INGESTION.md)
+- [Source ingestion: GitHub, ZIP, folder](docs/REPOSITORY-INGESTION.md)
 - [Analysis engines](docs/ENGINES.md)
 - [Scoring contract](docs/SCORING.md)
+- [Remediation verification (the "% effective" proof)](docs/REMEDIATION.md)
 - [Validation and benchmark policy](docs/VALIDATION.md)
-- [Benchmark corpus](benchmarks/README.md)
+- [Roadmap: from CLI to hosted service](docs/ROADMAP.md)
+- [Benchmark corpus](benchmarks/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-## Scoring disclaimer
+## About the percentages
 
-The `observed-risk-v0.1` model is experimental and internal-only. Its weights are provisional engineering defaults, not an industry standard, CVSS score, compliance result, or validated measure of repository security. It must not be presented as a public security grade until independently labelled benchmarks establish its performance.
+Two numbers exist, and they mean different things:
+
+1. **Fix effectiveness (%)** — share of baseline findings no longer reported by the *same*
+   checks. Reproducible and verifiable today.
+2. **Observed-risk score (`observed-risk-v0.1`)** — experimental and internal-only. Its weights are
+   provisional engineering defaults, not CVSS, not a compliance result and not a validated security
+   grade. It must not be shown publicly until calibrated on an independently labelled benchmark.
+
+Neither means "your code is X % secure".
 
 ## Security
 
-Please do not report security vulnerabilities in public issues. See [SECURITY.md](SECURITY.md) for the responsible disclosure process.
+Please do not report vulnerabilities in public issues. See [SECURITY.md](SECURITY.md).
 
 ## License
 
