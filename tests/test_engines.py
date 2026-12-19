@@ -171,3 +171,48 @@ def test_trivy_uses_configured_cache_dir(tmp_path: Path, monkeypatch) -> None:
     run_trivy_filesystem(tmp_path, commit_sha=SHA, scanner_version="1", cache_dir=tmp_path / "db")
     assert "--cache-dir" in captured[0]
     assert str(tmp_path / "db") in captured[0]
+
+
+def test_semgrep_malformed_result_records_make_report_partial(tmp_path: Path) -> None:
+    payload = {"results": [_semgrep_item("app.py"), None], "errors": []}
+    result = parse_semgrep_payload(
+        payload, root=tmp_path, commit_sha=SHA, scanner_version="1"
+    )
+    assert result.status == "partial_failure"
+    assert len(result.findings) == 1
+    assert result.error and "malformed result" in result.error
+
+
+def test_semgrep_missing_results_is_not_a_clean_scan(tmp_path: Path) -> None:
+    result = parse_semgrep_payload(
+        {"errors": []}, root=tmp_path, commit_sha=SHA, scanner_version="1"
+    )
+    assert result.status == "error"
+    assert result.findings == ()
+
+
+def test_trivy_malformed_records_make_report_partial() -> None:
+    payload = {"Results": [
+        {"Target": "requirements.txt", "Vulnerabilities": [
+            {"VulnerabilityID": "CVE-1", "PkgName": "pkg", "Severity": "HIGH"},
+            {"PkgName": "missing-id"},
+        ]},
+        None,
+    ]}
+    result = parse_trivy_payload(payload, commit_sha=SHA, scanner_version="1")
+    assert result.status == "partial_failure"
+    assert len(result.findings) == 1
+    assert result.error and "malformed" in result.error
+
+
+def test_trivy_malformed_cwe_metadata_does_not_corrupt_finding() -> None:
+    payload = {"Results": [{
+        "Target": "requirements.txt",
+        "Vulnerabilities": [{
+            "VulnerabilityID": "CVE-1", "PkgName": "pkg",
+            "Severity": "HIGH", "CweIDs": "CWE-79",
+        }],
+    }]}
+    result = parse_trivy_payload(payload, commit_sha=SHA, scanner_version="1")
+    assert result.status == "success"
+    assert result.findings[0].cwe_ids == ()
