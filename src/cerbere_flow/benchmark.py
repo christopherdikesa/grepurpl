@@ -32,7 +32,10 @@ def calculate_metrics(
     tp = sum(actual and predicted for actual, predicted in zip(expected, observed, strict=True))
     fp = sum(not actual and predicted for actual, predicted in zip(expected, observed, strict=True))
     fn = sum(actual and not predicted for actual, predicted in zip(expected, observed, strict=True))
-    tn = sum(not actual and not predicted for actual, predicted in zip(expected, observed, strict=True))
+    tn = sum(
+        not actual and not predicted
+        for actual, predicted in zip(expected, observed, strict=True)
+    )
     positives = tp + fn
     negatives = fp + tn
     predicted_positive = tp + fp
