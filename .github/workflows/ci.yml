@@ -16,7 +16,7 @@ permissions:
 jobs:
   quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -32,6 +32,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
 
+      - name: Validate Semgrep rules
+        run: semgrep --validate --config rules/semgrep.yml
+
       - name: Run unit tests
         run: pytest --cov=cerbere_flow --cov-report=term-missing --cov-fail-under=80
 
@@ -40,3 +43,6 @@ jobs:
 
       - name: Type check
         run: mypy src
+
+      - name: Compile source
+        run: python -m compileall -q src
