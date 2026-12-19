@@ -512,31 +512,42 @@ def parse_gitleaks_payload(
     scanner_version: str,
     exit_code: int = 0,
 ) -> EngineResult:
-    """Normalise Gitleaks output. The secret value is never stored anywhere.
-
-    Only rule id, location and a masked source line (for fingerprinting) are kept;
-    the ``Secret`` and ``Match`` fields of the raw report are discarded.
-    """
+    """Normalise Gitleaks output without retaining secret values."""
     findings: dict[str, Finding] = {}
+    malformed = 0
     for raw in payload:
         if not isinstance(raw, dict):
+            malformed += 1
             continue
-        rule_id = str(raw.get("RuleID", "unknown"))
-        path = _relative_path(str(raw.get("File", "")), root)
-        start = raw.get("StartLine") if isinstance(raw.get("StartLine"), int) else None
-        end = raw.get("EndLine") if isinstance(raw.get("EndLine"), int) else None
+        rule_id = raw.get("RuleID")
+        raw_path = raw.get("File")
+        start = raw.get("StartLine")
+        end = raw.get("EndLine")
+        if (
+            not isinstance(rule_id, str) or not rule_id
+            or not isinstance(raw_path, str) or not raw_path
+            or type(start) is not int or start < 1
+            or type(end) is not int or end < start
+        ):
+            malformed += 1
+            continue
+        path = _relative_path(raw_path, root)
+        start_col = raw.get("StartColumn")
+        end_col = raw.get("EndColumn")
         evidence_hash = _digest(json.dumps({
             "rule": rule_id, "path": path, "start": start, "end": end,
-            "col": [raw.get("StartColumn"), raw.get("EndColumn")],
+            "col": [start_col, end_col],
         }, sort_keys=True))
         fingerprint = _digest(f"gitleaks|{rule_id}|{path}|{_masked_line(root, path, raw)}")
+        description = raw.get("Description")
+        if not isinstance(description, str):
+            description = ""
         findings.setdefault(evidence_hash, Finding(
             finding_id=evidence_hash,
             title=rule_id,
             severity=Severity.HIGH,
             status=FindingStatus.DETECTED,
-            description="Potential hard-coded secret (value redacted). "
-            + str(raw.get("Description", "")),
+            description="Potential hard-coded secret (value redacted). " + description,
             evidence=Evidence(
                 source="gitleaks", rule_id=rule_id, scanner_version=scanner_version,
                 commit_sha=commit_sha, evidence_hash=evidence_hash, file_path=path,
@@ -544,12 +555,18 @@ def parse_gitleaks_payload(
             ),
             cwe_ids=("CWE-798",),
         ))
-    if exit_code not in (0, GITLEAKS_LEAKS_EXIT):
+    if exit_code not in (0, GITLEAKS_LEAKS_EXIT) or malformed:
+        reasons = []
+        if exit_code not in (0, GITLEAKS_LEAKS_EXIT):
+            reasons.append(f"exit code {exit_code}")
+        if malformed:
+            reasons.append(f"{malformed} malformed finding record(s)")
         return EngineResult(
             "gitleaks", scanner_version, "partial_failure", tuple(findings.values()),
-            f"Gitleaks exited with code {exit_code}; the scan may be incomplete",
+            "Gitleaks report may be incomplete: " + ", ".join(reasons),
         )
     return EngineResult("gitleaks", scanner_version, "success", tuple(findings.values()))
+
 
 
 def run_gitleaks(
