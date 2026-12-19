@@ -1,32 +1,79 @@
-"""Bounded source inventory. This module reads files but never executes them."""
-
+"""Deterministic, bounded repository intelligence. Source code is parsed, never executed."""
 from __future__ import annotations
 
+import ast
+import json
+import re
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 MAX_FILES = 20_000
 MAX_FILE_BYTES = 2_000_000
 MAX_TOTAL_BYTES = 100_000_000
-
+MAX_TEXT_FILES = 8_000
+IGNORED_DIRS = {".git", ".hg", ".svn", ".venv", "venv", "node_modules", "vendor", "dist", "build", "__pycache__", ".mypy_cache", ".pytest_cache"}
 LANGUAGE_BY_SUFFIX = {
-    ".py": "python", ".pyi": "python", ".js": "javascript",
-    ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript",
-    ".ts": "typescript", ".tsx": "typescript", ".java": "java",
-    ".go": "go", ".rs": "rust", ".rb": "ruby", ".php": "php",
-    ".cs": "csharp", ".c": "c", ".h": "c", ".cpp": "cpp",
-    ".cc": "cpp", ".hpp": "cpp", ".kt": "kotlin", ".swift": "swift",
-    ".yaml": "yaml", ".yml": "yaml", ".json": "json", ".tf": "terraform",
-    ".sh": "shell", ".sql": "sql",
+    ".py": "python", ".pyi": "python", ".js": "javascript", ".jsx": "javascript",
+    ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript", ".tsx": "typescript",
+    ".java": "java", ".go": "go", ".rs": "rust", ".rb": "ruby", ".php": "php",
+    ".cs": "csharp", ".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp",
+    ".hpp": "cpp", ".kt": "kotlin", ".swift": "swift", ".tf": "terraform",
+    ".sh": "shell", ".sql": "sql", ".json": "json", ".yaml": "yaml", ".yml": "yaml",
 }
-MANIFEST_NAMES = {
-    "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock",
-    "requirements.txt", "pyproject.toml", "poetry.lock", "Pipfile.lock",
-    "Cargo.toml", "Cargo.lock", "go.mod", "go.sum", "pom.xml",
-    "build.gradle", "build.gradle.kts", "Gemfile", "Gemfile.lock",
-    "composer.json", "composer.lock",
-}
-IGNORED_DIRS = {".git", "node_modules", ".venv", "venv", "vendor", "dist", "build"}
+MANIFEST_NAMES = {"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "requirements.txt", "requirements-dev.txt", "pyproject.toml", "poetry.lock", "Pipfile", "Pipfile.lock", "Cargo.toml", "Cargo.lock", "go.mod", "go.sum", "pom.xml", "build.gradle", "build.gradle.kts", "Gemfile", "Gemfile.lock", "composer.json", "composer.lock"}
+PYTHON_FRAMEWORKS = {"fastapi": "FastAPI", "flask": "Flask", "django": "Django"}
+JS_FRAMEWORKS = {"express": "Express"}
+SENSITIVE_PATTERNS = (
+    ("user_input", re.compile(r"\b(request\.(?:query|body|args|form|json)|req\.(?:query|body|params)|input\s*\()")),
+    ("database_access", re.compile(r"\b(?:execute|executemany|query)\s*\(")),
+    ("authentication", re.compile(r"\b(?:authenticate|login_required|jwt\.decode|verify_token|OAuth2PasswordBearer|HTTPBearer)\b")),
+    ("system_call", re.compile(r"\b(?:subprocess\.(?:run|Popen|call)|os\.system|child_process\.(?:exec|spawn))\s*\(")),
+    ("file_access", re.compile(r"\b(?:open|Path)\s*\(")),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Dependency:
+    name: str
+    version_spec: str | None
+    manifest: str
+    direct: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class Technology:
+    name: str
+    version: str | None
+    evidence: str
+
+
+@dataclass(frozen=True, slots=True)
+class Entrypoint:
+    kind: str
+    framework: str
+    method: str | None
+    path: str | None
+    symbol: str
+    file_path: str
+    line: int
+
+
+@dataclass(frozen=True, slots=True)
+class Component:
+    name: str
+    kind: str
+    file_path: str
+    imports: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SensitiveZone:
+    category: str
+    file_path: str
+    line: int
+    symbol: str | None
+    excerpt: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,54 +85,237 @@ class Inventory:
     manifests: tuple[str, ...]
     skipped_files: tuple[str, ...]
     truncated: bool
+    technologies: tuple[Technology, ...] = ()
+    dependencies: tuple[Dependency, ...] = ()
+    entrypoints: tuple[Entrypoint, ...] = ()
+    components: tuple[Component, ...] = ()
+    sensitive_zones: tuple[SensitiveZone, ...] = ()
+    unsupported_files: tuple[str, ...] = ()
+    parse_errors: tuple[str, ...] = ()
+
+    @property
+    def coverage(self) -> dict[str, int | bool]:
+        return {"files_seen": self.files_seen, "files_analyzed": self.files_analyzed,
+                "files_skipped": len(self.skipped_files), "files_unsupported": len(self.unsupported_files),
+                "parse_errors": len(self.parse_errors), "bytes_analyzed": self.bytes_analyzed,
+                "truncated": self.truncated}
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8-sig", errors="replace")
+
+
+def _requirement(value: str) -> tuple[str, str | None]:
+    match = re.match(r"\s*([A-Za-z0-9_.-]+)\s*(.*)", value)
+    if not match:
+        return value.strip().lower(), None
+    return match.group(1).lower().replace("_", "-"), match.group(2).strip() or None
+
+
+def _manifest(path: Path) -> tuple[list[Dependency], list[Technology]]:
+    deps: list[Dependency] = []
+    techs: list[Technology] = []
+    rel = path.as_posix()
+    if path.name == "pyproject.toml":
+        data = tomllib.loads(_read(path))
+        project = data.get("project", {})
+        raw = project.get("dependencies", []) if isinstance(project, dict) else []
+        groups = [raw]
+        optional = project.get("optional-dependencies", {}) if isinstance(project, dict) else {}
+        if isinstance(optional, dict):
+            groups.extend(v for v in optional.values() if isinstance(v, list))
+        poetry = data.get("tool", {}).get("poetry", {})
+        if isinstance(poetry, dict):
+            groups.extend(v for k, v in poetry.items() if k in {"dependencies", "dev-dependencies"} and isinstance(v, dict))
+        for group in groups:
+            if isinstance(group, list):
+                for item in group:
+                    if isinstance(item, str):
+                        name, spec = _requirement(item)
+                        deps.append(Dependency(name, spec, rel))
+            elif isinstance(group, dict):
+                for name, spec in group.items():
+                    deps.append(Dependency(str(name).lower(), str(spec), rel))
+    elif path.name in {"requirements.txt", "requirements-dev.txt"}:
+        for line in _read(path).splitlines():
+            value = line.split("#", 1)[0].strip()
+            if value and not value.startswith(("-", "git+", "http:")):
+                name, spec = _requirement(value)
+                deps.append(Dependency(name, spec, rel))
+    elif path.name == "package.json":
+        data = json.loads(_read(path))
+        if isinstance(data, dict):
+            for group in ("dependencies", "devDependencies", "optionalDependencies"):
+                values = data.get(group, {})
+                if isinstance(values, dict):
+                    for name, version in values.items():
+                        deps.append(Dependency(str(name), str(version), rel, group == "dependencies"))
+            values = data.get("dependencies", {})
+            if isinstance(values, dict) and "express" in values:
+                techs.append(Technology("Express", str(values["express"]), rel))
+    elif path.name == "Pipfile":
+        data = tomllib.loads(_read(path))
+        for group in ("packages", "dev-packages"):
+            values = data.get(group, {})
+            if isinstance(values, dict):
+                for name, version in values.items():
+                    deps.append(Dependency(str(name).lower(), str(version), rel, group == "packages"))
+    for dep in deps:
+        framework = PYTHON_FRAMEWORKS.get(dep.name)
+        if framework:
+            techs.append(Technology(framework, dep.version_spec, rel))
+    return deps, techs
+
+
+def _python(text: str, rel: str) -> tuple[list[Entrypoint], list[Component], list[tuple[str, int, str, str | None]], list[str]]:
+    eps: list[Entrypoint] = []
+    comps: list[Component] = []
+    zones: list[tuple[str, int, str, str | None]] = []
+    try:
+        tree = ast.parse(text, filename=rel)
+    except SyntaxError as exc:
+        return eps, comps, zones, [f"{rel}:{exc.lineno or 0}: syntax error"]
+    imports: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imports.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imports.add(node.module)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for dec in node.decorator_list:
+                if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and isinstance(dec.func.value, ast.Name):
+                    receiver, method = dec.func.value.id, dec.func.attr.lower()
+                    framework = "FastAPI" if receiver in {"app", "router"} else "Flask" if receiver in {"bp", "blueprint"} else None
+                    if framework and method in {"get", "post", "put", "patch", "delete", "route"}:
+                        try:
+                            route = ast.literal_eval(dec.args[0]) if dec.args else None
+                        except (ValueError, TypeError):
+                            route = None
+                        eps.append(Entrypoint("http_route", framework, method.upper() if method != "route" else None, str(route) if route is not None else None, node.name, rel, node.lineno))
+                if isinstance(dec, ast.Name) and dec.id in {"task", "shared_task"}:
+                    eps.append(Entrypoint("task", "Celery", None, None, node.name, rel, node.lineno))
+            if node.name in {"main", "cli"} and Path(rel).name in {"main.py", "__main__.py", "cli.py"}:
+                eps.append(Entrypoint("command", "Python", None, None, node.name, rel, node.lineno))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = node.func.id if isinstance(node.func, ast.Name) else node.func.attr if isinstance(node.func, ast.Attribute) else ""
+            if name in {"execute", "executemany", "query"}:
+                zones.append(("database_access", node.lineno, ast.unparse(node)[:180], None))
+            if name in {"system", "Popen", "run", "call"}:
+                zones.append(("system_call", node.lineno, ast.unparse(node)[:180], None))
+    for lineno, line in enumerate(text.splitlines(), 1):
+        for category, pattern in SENSITIVE_PATTERNS:
+            if pattern.search(line):
+                zones.append((category, lineno, line.strip()[:180], None))
+    comps.append(Component(Path(rel).stem, "python_module", rel, tuple(sorted(imports))))
+    return eps, comps, zones, []
+
+
+def _javascript(text: str, rel: str) -> tuple[list[Entrypoint], list[Component], list[tuple[str, int, str, str | None]]]:
+    eps: list[Entrypoint] = []
+    zones: list[tuple[str, int, str, str | None]] = []
+    route = re.compile(r"\b(?:app|router)\.(get|post|put|patch|delete|all)\s*\(\s*(['" + '"' + r"])([^'" + '"' + r"]+)\2")
+    imports = set(re.findall(r"(?:require\s*\(\s*['" + '"' + r"]([^'" + '"' + r"]+)|from\s+['" + '"' + r"]([^'" + '"' + r"]+))", text))
+    for lineno, line in enumerate(text.splitlines(), 1):
+        match = route.search(line)
+        if match:
+            eps.append(Entrypoint("http_route", "Express", match.group(1).upper(), match.group(3), "<inline-handler>", rel, lineno))
+        for category, pattern in SENSITIVE_PATTERNS:
+            if pattern.search(line):
+                zones.append((category, lineno, line.strip()[:180], None))
+    flattened = tuple(sorted({a or b for a, b in imports}))
+    return eps, [Component(Path(rel).stem, "javascript_module", rel, flattened)], zones
 
 
 def build_inventory(root: Path) -> Inventory:
     if not root.is_dir():
         raise ValueError("Repository root must be a directory")
-    files_seen = files_analyzed = bytes_analyzed = 0
+    seen = analyzed = byte_count = 0
     languages: set[str] = set()
     manifests: list[str] = []
     skipped: list[str] = []
+    unsupported: list[str] = []
+    errors: list[str] = []
+    techs: dict[str, Technology] = {}
+    deps: dict[tuple[str, str], Dependency] = {}
+    eps: list[Entrypoint] = []
+    comps: list[Component] = []
+    zones: set[tuple[str, str, int, str | None, str]] = set()
     truncated = False
 
     for path in sorted(root.rglob("*")):
-        if any(part in IGNORED_DIRS for part in path.relative_to(root).parts):
+        relpath = path.relative_to(root)
+        if any(part in IGNORED_DIRS for part in relpath.parts) or path.is_symlink() or not path.is_file():
             continue
-        if path.is_symlink() or not path.is_file():
-            continue
-        files_seen += 1
-        relative = path.relative_to(root).as_posix()
-        if files_seen > MAX_FILES:
-            skipped.append(relative)
+        seen += 1
+        rel = relpath.as_posix()
+        if seen > MAX_FILES:
+            skipped.append(rel)
             truncated = True
             break
         try:
             size = path.stat().st_size
         except OSError:
-            skipped.append(relative)
+            skipped.append(rel)
             continue
-        if size > MAX_FILE_BYTES or bytes_analyzed + size > MAX_TOTAL_BYTES:
-            skipped.append(relative)
+        if size > MAX_FILE_BYTES or byte_count + size > MAX_TOTAL_BYTES:
+            skipped.append(rel)
             truncated = True
             continue
-        suffix = path.suffix.lower()
-        language = LANGUAGE_BY_SUFFIX.get(suffix)
+        language = LANGUAGE_BY_SUFFIX.get(path.suffix.lower())
         if language:
             languages.add(language)
-            files_analyzed += 1
-            bytes_analyzed += size
         if path.name in MANIFEST_NAMES:
-            manifests.append(relative)
-            if not language:
-                files_analyzed += 1
-                bytes_analyzed += size
+            manifests.append(rel)
+            try:
+                found, found_techs = _manifest(path)
+                for item in found:
+                    deps[(item.name.lower(), item.manifest)] = item
+                for item in found_techs:
+                    techs[item.name] = item
+            except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+                errors.append(f"{rel}: manifest parse failed ({type(exc).__name__})")
+        if language not in {"python", "javascript", "typescript"}:
+            if language and language not in {"json", "yaml"}:
+                unsupported.append(rel)
+            if language or path.name in MANIFEST_NAMES:
+                analyzed += 1
+                byte_count += size
+            continue
+        if analyzed >= MAX_TEXT_FILES:
+            skipped.append(rel)
+            truncated = True
+            continue
+        try:
+            text = _read(path)
+            if language == "python":
+                found_eps, found_comps, found_zones, found_errors = _python(text, rel)
+                errors.extend(found_errors)
+            else:
+                found_eps, found_comps, found_zones = _javascript(text, rel)
+            eps.extend(found_eps)
+            comps.extend(found_comps)
+            zones.update((category, rel, line, symbol, excerpt) for category, line, excerpt, symbol in found_zones)
+            analyzed += 1
+            byte_count += size
+        except (OSError, UnicodeError) as exc:
+            skipped.append(rel)
+            errors.append(f"{rel}: read failed ({type(exc).__name__})")
+
+    if any(t.name in {"FastAPI", "Flask", "Django"} for t in techs.values()):
+        techs.setdefault("Python", Technology("Python", None, "source files"))
+    if "Express" in techs:
+        techs.setdefault("Node.js", Technology("Node.js", None, "package.json"))
     return Inventory(
-        files_seen=files_seen,
-        files_analyzed=files_analyzed,
-        bytes_analyzed=bytes_analyzed,
-        languages=tuple(sorted(languages)),
-        manifests=tuple(sorted(manifests)),
-        skipped_files=tuple(skipped),
-        truncated=truncated,
+        files_seen=seen, files_analyzed=analyzed, bytes_analyzed=byte_count,
+        languages=tuple(sorted(languages)), manifests=tuple(sorted(manifests)),
+        skipped_files=tuple(sorted(set(skipped))), truncated=truncated,
+        technologies=tuple(sorted(techs.values(), key=lambda x: x.name)),
+        dependencies=tuple(sorted(deps.values(), key=lambda x: (x.name, x.manifest))),
+        entrypoints=tuple(sorted(eps, key=lambda x: (x.file_path, x.line, x.symbol))),
+        components=tuple(sorted(comps, key=lambda x: x.file_path)),
+        sensitive_zones=tuple(SensitiveZone(*x) for x in sorted(zones, key=lambda x: (x[1], x[2], x[0]))),
+        unsupported_files=tuple(sorted(set(unsupported))),
+        parse_errors=tuple(sorted(set(errors))),
     )
