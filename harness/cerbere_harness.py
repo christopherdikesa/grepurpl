@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Cerbere-owned SQL injection control harness; uses only Python's stdlib."""
 
 from __future__ import annotations
