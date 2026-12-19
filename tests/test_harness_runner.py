@@ -43,3 +43,30 @@ def test_runner_rejects_missing_authorization_before_starting_docker(
     )
     assert result.status is ValidationStatus.INDETERMINATE
     assert "approver" in result.reason
+
+
+def test_runner_rejects_image_digest_mismatch_before_starting_docker(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    def forbidden_popen(*args, **kwargs):
+        raise AssertionError("Docker must not start with a mismatched harness digest")
+
+    monkeypatch.setattr("cerbere_flow.runner.subprocess.Popen", forbidden_popen)
+    grant = AuthorizationGrant(
+        repository="owner/project",
+        commit_sha="a" * 40,
+        scenario="sql-injection",
+        approved_by="security-owner",
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
+        authorized=True,
+    )
+    result = run_sql_injection_validation(
+        image=IMAGE,
+        workspace=tmp_path,
+        repository="owner/project",
+        commit_sha="a" * 40,
+        grant=grant,
+        harness_digest="sha256:" + "b" * 64,
+    )
+    assert result.status is ValidationStatus.INDETERMINATE
+    assert "does not match" in result.reason
