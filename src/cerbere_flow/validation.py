@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -116,8 +117,7 @@ def interpret_sql_injection_result(
         or not isinstance(version, str)
         or not version.strip()
         or not isinstance(digest, str)
-        or not digest.startswith("sha256:")
-        or len(digest) != 71
+        or re.fullmatch(r"sha256:[0-9a-f]{64}", digest) is None
     ):
         return _indeterminate(
             repository=repository,
@@ -140,6 +140,8 @@ def interpret_sql_injection_result(
 
     baseline_status = baseline.get("status")
     patched_status = patched.get("status")
+    allowed_baseline = {"vulnerable", "not_reproduced"}
+    allowed_patched = {"blocked", "vulnerable", "not_reproduced"}
     if baseline_status == "error" or patched_status == "error":
         return _indeterminate(
             repository=repository,
@@ -149,7 +151,17 @@ def interpret_sql_injection_result(
             harness_version=version,
             harness_digest=digest,
         )
+    if baseline_status not in allowed_baseline or patched_status not in allowed_patched:
+        return _indeterminate(
+            repository=repository,
+            commit_sha=commit_sha,
+            scenario=expected_scenario,
+            reason="Harness returned an unknown or ambiguous observation status.",
+            harness_version=version,
+            harness_digest=digest,
+        )
 
+    observations = (f"baseline:{baseline_status}", f"patched:{patched_status}")
     if baseline_status != "vulnerable":
         status = ValidationStatus.NOT_CONFIRMED
         reason = "The vulnerable baseline was not reproduced by this harness."
@@ -157,10 +169,15 @@ def interpret_sql_injection_result(
         status = ValidationStatus.CONFIRMED
         reason = "The baseline reproduced the injection and the patched case blocked it."
     else:
-        status = ValidationStatus.INDETERMINATE
-        reason = "The vulnerable baseline reproduced, but the patched case was not blocked."
+        return _indeterminate(
+            repository=repository,
+            commit_sha=commit_sha,
+            scenario=expected_scenario,
+            reason="The vulnerable baseline reproduced, but the patched case was not blocked.",
+            harness_version=version,
+            harness_digest=digest,
+        )
 
-    observations = (f"baseline:{baseline_status}", f"patched:{patched_status}")
     canonical = json.dumps(
         {
             "scenario": expected_scenario,
