@@ -57,7 +57,8 @@ or other repository-controlled code. Dynamic testing is a later, separately
 authorized capability.
 
 Dynamic validation controls and current implementation gaps are documented in
-[`SANDBOX-THREAT-MODEL.md`](SANDBOX-THREAT-MODEL.md). The sandbox module only
+[`SANDBOX-THREAT-MODEL.md`](SANDBOX-THREAT-MODEL.md) and the
+[`DYNAMIC-VALIDATION-RUNBOOK.md`](DYNAMIC-VALIDATION-RUNBOOK.md). The sandbox module only
 builds an argument vector; it does not execute containers or make the worker
 host secure.
 
@@ -75,5 +76,6 @@ host secure.
 | `audit.py` | Orchestration and report |
 | `verify.py` | Before/after remediation verification |
 | `sandbox.py` | Constrained Docker argv builder for trusted validation harnesses |
+| `validation.py` | Revision-scoped authorization and dynamic evidence interpretation |
 | `benchmark.py` | Precision / recall primitives |
 | `cli.py` | `cerbere-audit`, `cerbere-compare` |
