@@ -82,3 +82,20 @@ def test_flask_and_django_route_discovery(tmp_path: Path) -> None:
     assert any(x.name == "Django" for x in inventory.technologies)
     assert any(x.framework == "Flask" and x.path == "/health" for x in inventory.entrypoints)
     assert any(x.framework == "Django" and x.path == "admin/" for x in inventory.entrypoints)
+
+
+
+def test_package_lockfile_records_resolved_transitive_dependencies(tmp_path: Path) -> None:
+    (tmp_path / "package-lock.json").write_text(json.dumps({
+        "name": "sample",
+        "packages": {
+            "": {"dependencies": {"express": "^4.18.0"}},
+            "node_modules/express": {"version": "4.18.2"},
+            "node_modules/accepts": {"version": "1.3.8"},
+        },
+    }), encoding="utf-8")
+    inventory = build_inventory(tmp_path)
+    locked = {x.name: x for x in inventory.dependencies if x.manifest == "package-lock.json"}
+    assert locked["express"].version_spec == "4.18.2"
+    assert locked["express"].direct is False
+    assert locked["accepts"].version_spec == "1.3.8"
