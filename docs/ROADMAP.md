@@ -40,7 +40,13 @@ computable (it is withheld today while signals are unresolved), and the fix proo
 - Pull-request creation through a GitHub App.
 - Repository content is treated as untrusted data in every prompt (prompt-injection boundary).
 
-## Phase 4 — Hosted product (🛣️)
+## Phase 4 — Hosted product (🔨)
+
+- ✅ PostgreSQL persistence for completed reports and normalized findings, with actor-scoped reads
+- ✅ Read-only FastAPI endpoints for reports and findings; protected routes default-deny
+- 🔨 Real authentication/session integration and tenant provisioning
+- 🔨 Background queue, audit submission API and disposable worker deployment
+- 🛣️ Web dashboard, private-repository access, GitHub App and billing
 
 - Web app: "Connect GitHub" (GitHub App, least-privilege) or "Upload ZIP"; report page with
   coverage, findings, evidence and before/after proof.
