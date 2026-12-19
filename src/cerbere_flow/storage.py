@@ -34,6 +34,9 @@ class PostgresAuditStore:
 
         audit_id = uuid4()
         document = report_to_dict(report)
+        schema_version = document.get("schema_version")
+        if not isinstance(schema_version, int):
+            raise ValueError("Audit report schema_version must be an integer")
 
         def as_jsonb(value: object) -> Jsonb:
             return Jsonb(
@@ -55,7 +58,7 @@ class PostgresAuditStore:
                         report.repository,
                         report.commit_sha,
                         report.source_kind,
-                        int(document["schema_version"]),
+                        schema_version,
                         as_jsonb(document),
                     ),
                 )
