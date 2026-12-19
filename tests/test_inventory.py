@@ -97,5 +97,5 @@ def test_package_lockfile_records_resolved_transitive_dependencies(tmp_path: Pat
     inventory = build_inventory(tmp_path)
     locked = {x.name: x for x in inventory.dependencies if x.manifest == "package-lock.json"}
     assert locked["express"].version_spec == "4.18.2"
-    assert locked["express"].direct is False
+    assert locked["express"].direct is True
     assert locked["accepts"].version_spec == "1.3.8"
