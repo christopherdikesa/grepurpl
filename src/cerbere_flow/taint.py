@@ -131,7 +131,11 @@ def analyze_python_taint(source: str, file_path: str) -> tuple[TaintFlow, ...]:
                 for source_line, source_name in origins(node.args[0]):
                     sink_line = node.lineno
                     key = (kind, source_line, sink_line, source_name)
-                    excerpt = lines[sink_line - 1].strip()[:240] if sink_line <= len(lines) else _excerpt(node)
+                    excerpt = (
+                        lines[sink_line - 1].strip()[:240]
+                        if sink_line <= len(lines)
+                        else _excerpt(node)
+                    )
                     flows[key] = TaintFlow(
                         category=kind,
                         file_path=file_path,
@@ -162,7 +166,10 @@ def analyze_python_taint(source: str, file_path: str) -> tuple[TaintFlow, ...]:
                 env = analyze_body(statement.body, env, symbol)
             elif isinstance(statement, ast.Try):
                 branches = [analyze_body(statement.body, env, symbol)]
-                branches.extend(analyze_body(handler.body, env, symbol) for handler in statement.handlers)
+                branches.extend(
+                    analyze_body(handler.body, env, symbol)
+                    for handler in statement.handlers
+                )
                 branches.append(analyze_body(statement.orelse, env, symbol))
                 branches.append(analyze_body(statement.finalbody, env, symbol))
                 merged = dict(env)
