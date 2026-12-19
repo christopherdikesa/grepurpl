@@ -7,12 +7,15 @@ only from a verified claim; client-supplied actor headers are never trusted.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Annotated, Any, Protocol
+from typing import Any, Protocol
 
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient, PyJWKClientError, PyJWTError
+
+
+_BEARER = HTTPBearer(auto_error=False)
 
 
 class SigningKey(Protocol):
@@ -40,10 +43,8 @@ def create_oidc_actor_dependency(
         raise ValueError("OIDC JWKS URL must use HTTPS")
 
     key_client = jwks_client or PyJWKClient(jwks_url, timeout=5, cache_keys=True)
-    bearer = HTTPBearer(auto_error=False)
-
     def authenticated_actor(
-        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+        credentials: HTTPAuthorizationCredentials | None = Depends(_BEARER),
     ) -> str:
         if credentials is None or credentials.scheme.lower() != "bearer":
             raise HTTPException(
