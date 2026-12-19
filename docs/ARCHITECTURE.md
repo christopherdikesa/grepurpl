@@ -69,7 +69,7 @@ host secure.
 | `repository.py` | Strict GitHub URL validation |
 | `github.py` | Bounded REST ingestion |
 | `sources.py` | ZIP and folder ingestion |
-| `inventory.py` | Languages and manifests |
+| `inventory.py` | Technologies, dependencies, entrypoints, modules, sensitive zones and inventory coverage |
 | `engines.py` | Semgrep / Trivy adapters and output parsing |
 | `models.py` | Finding, Evidence, RuleCoverage |
 | `scoring.py` | Observed-risk score (internal) |
@@ -80,3 +80,8 @@ host secure.
 | `benchmark.py` | Precision / recall primitives |
 | `cli.py` | `cerbere-audit`, `cerbere-compare` |
 | `api.py` | Tenant-scoped, read-only FastAPI endpoints for persisted reports |
+
+
+## Repository intelligence scope
+
+The current inventory parses Python with the standard-library AST and performs bounded lexical discovery for JavaScript/TypeScript Express routes. It reads Python project/requirements manifests and package.json dependency groups. It does not execute repository code. Route and sensitive-zone matches are discovery signals, not vulnerability findings; dynamic route construction, decorators, aliases, dependency injection and framework conventions may be missed. Unsupported languages, skipped files and parse errors are exposed in the inventory coverage. Framework version values are manifest declarations, not proof of the installed runtime version.
