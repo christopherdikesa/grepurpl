@@ -132,6 +132,10 @@ def _assess(
         )
     if not inventory.languages:
         limitations.append("No supported programming language was identified.")
+    if inventory.parse_errors:
+        limitations.append(f"Repository intelligence could not parse {len(inventory.parse_errors)} file(s).")
+    if inventory.unsupported_files:
+        limitations.append(f"Repository intelligence identified {len(inventory.unsupported_files)} file(s) in unsupported languages.")
     return AuditReport(
         source_kind=source_kind,
         repository=retrieved.repository,
