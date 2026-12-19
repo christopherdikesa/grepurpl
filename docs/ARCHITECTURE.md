@@ -79,3 +79,4 @@ host secure.
 | `validation.py` | Revision-scoped authorization and dynamic evidence interpretation |
 | `benchmark.py` | Precision / recall primitives |
 | `cli.py` | `cerbere-audit`, `cerbere-compare` |
+| `api.py` | Tenant-scoped, read-only FastAPI endpoints for persisted reports |
