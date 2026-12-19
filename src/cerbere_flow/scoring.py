@@ -27,7 +27,8 @@ DEFAULT_SEVERITY_WEIGHTS: Mapping[Severity, int] = {
 
 @dataclass(frozen=True, slots=True)
 class ScoreResult:
-    score: int
+    score: int | None
+    score_status: str
     risk_points: int
     confirmed_findings: int
     unconfirmed_signals: int
@@ -43,12 +44,12 @@ def calculate_observed_score(
     *,
     weights: Mapping[Severity, int] = DEFAULT_SEVERITY_WEIGHTS,
 ) -> ScoreResult:
-    """Calculate a reproducible observed-risk score from confirmed findings only.
+    """Calculate a reproducible observed-risk score.
 
-    Suspected/detected and indeterminate signals are reported separately; they
-    are not silently promoted to confirmed vulnerabilities. False positives
-    are excluded. The caller must display coverage and the score's limitations
-    alongside the number.
+    A numeric score is withheld unless every applicable rule completed and
+    every detected signal has been resolved. Unknown-severity confirmed
+    findings also block scoring. This avoids presenting incomplete evidence
+    as a reassuring 100/100.
     """
     if set(weights) != set(Severity):
         raise ValueError("weights must define every Severity")
@@ -60,6 +61,7 @@ def calculate_observed_score(
     confirmed = 0
     unconfirmed = 0
     false_positives = 0
+    unknown_severity = False
 
     for finding in findings:
         if finding.finding_id in seen_ids:
@@ -68,15 +70,32 @@ def calculate_observed_score(
 
         if finding.status is FindingStatus.CONFIRMED:
             confirmed += 1
-            risk_points += weights[finding.severity]
+            if finding.severity is Severity.UNKNOWN:
+                unknown_severity = True
+            else:
+                risk_points += weights[finding.severity]
         elif finding.status is FindingStatus.FALSE_POSITIVE:
             false_positives += 1
         else:
             unconfirmed += 1
 
-    score = max(0, 100 - min(100, risk_points))
+    if coverage.execution_ratio != 1.0:
+        score_status = "incomplete_coverage"
+    elif unconfirmed:
+        score_status = "unresolved_signals"
+    elif unknown_severity:
+        score_status = "unknown_severity"
+    else:
+        score_status = "ready"
+
+    score = (
+        max(0, 100 - min(100, risk_points))
+        if score_status == "ready"
+        else None
+    )
     return ScoreResult(
         score=score,
+        score_status=score_status,
         risk_points=risk_points,
         confirmed_findings=confirmed,
         unconfirmed_signals=unconfirmed,
