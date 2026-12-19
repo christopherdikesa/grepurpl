@@ -40,7 +40,7 @@ def test_zip_backslash_paths_are_rejected(tmp_path: Path) -> None:
     # zipfile normalizes backslashes on Windows when writing an entry. Patch
     # the stored ZIP headers to represent an untrusted archive with a raw '\\'.
     archive = make_zip(tmp_path / "backslash.zip", {"a/b.py": b"x"})
-    raw = archive.read_bytes().replace(b"a/b.py", b"a\\\\b.py")
+    raw = archive.read_bytes().replace(b"a/b.py", b"a\\b.py")
     archive.write_bytes(raw)
     with pytest.raises(ValueError):
         extract_zip_archive(archive, tmp_path / "out")
