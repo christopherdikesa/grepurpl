@@ -44,7 +44,8 @@ computable (it is withheld today while signals are unresolved), and the fix proo
 
 - ✅ PostgreSQL persistence for completed reports and normalized findings, with actor-scoped reads
 - ✅ Read-only FastAPI endpoints for reports and findings; protected routes default-deny
-- 🔨 Real authentication/session integration and tenant provisioning
+- ✅ OIDC JWT verification (RS256/ES256, issuer/audience/expiry, HTTPS JWKS) and verified tenant scoping
+- 🔨 Identity-provider configuration, tenant provisioning and production session lifecycle
 - 🔨 Background queue, audit submission API and disposable worker deployment
 - 🛣️ Web dashboard, private-repository access, GitHub App and billing
 
