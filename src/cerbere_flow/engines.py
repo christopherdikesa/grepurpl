@@ -12,9 +12,10 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from cerbere_flow.models import Evidence, Finding, FindingStatus, Severity
 
@@ -67,20 +68,18 @@ def _child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
 
 
 def _tool_version(command: list[str]) -> str:
-    """Best-effort exact tool version; "unknown" is recorded, never guessed."""
+    """Best-effort exact tool version; output and runtime are bounded."""
     try:
-        completed = subprocess.run(
-            [_resolve_binary(command[0]), *command[1:]],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=20,
-            check=False,
-            shell=False,
-            env=_child_env(),
+        _, stdout, _ = _run_raw(
+            command,
+            cwd=Path.cwd(),
+            timeout_seconds=20,
+            max_output_bytes=4096,
+            extra_env=None,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, ValueError):
         return "unknown"
-    lines = completed.stdout.decode("utf-8", "replace").strip().splitlines()
+    lines = stdout.decode("utf-8", "replace").strip().splitlines()
     return lines[0].strip()[:100] if lines else "unknown"
 
 
@@ -92,20 +91,82 @@ def _run_raw(
     max_output_bytes: int,
     extra_env: dict[str, str] | None,
 ) -> tuple[int, bytes, str]:
-    completed = subprocess.run(
+    """Run a tool while bounding captured memory, output and execution time.
+
+    Stdout is capped because it contains the machine-readable report. Stderr is
+    drained continuously but only its final 4 KiB are retained for diagnostics.
+    Exceeding the stdout cap terminates the child immediately.
+    """
+    if max_output_bytes < 1:
+        raise ValueError("Analyzer output limit must be positive")
+
+    process = subprocess.Popen(
         [_resolve_binary(command[0]), *command[1:]],
         cwd=cwd,
         stdin=subprocess.DEVNULL,
-        capture_output=True,
-        timeout=timeout_seconds,
-        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         shell=False,
         env=_child_env(extra_env),
     )
-    if len(completed.stdout) > max_output_bytes:
+    assert process.stdout is not None
+    assert process.stderr is not None
+
+    stdout_chunks: list[bytes] = []
+    stdout_size = 0
+    stderr_tail = bytearray()
+    overflow = threading.Event()
+
+    def drain_stdout(stream: BinaryIO) -> None:
+        nonlocal stdout_size
+        while True:
+            chunk = stream.read(64 * 1024)
+            if not chunk:
+                return
+            remaining = max_output_bytes - stdout_size
+            if len(chunk) > remaining:
+                if remaining:
+                    stdout_chunks.append(chunk[:remaining])
+                    stdout_size += remaining
+                overflow.set()
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+                return
+            stdout_chunks.append(chunk)
+            stdout_size += len(chunk)
+
+    def drain_stderr(stream: BinaryIO) -> None:
+        while True:
+            chunk = stream.read(64 * 1024)
+            if not chunk:
+                return
+            stderr_tail.extend(chunk)
+            if len(stderr_tail) > 4096:
+                del stderr_tail[:-4096]
+
+    stdout_thread = threading.Thread(target=drain_stdout, args=(process.stdout,), daemon=True)
+    stderr_thread = threading.Thread(target=drain_stderr, args=(process.stderr,), daemon=True)
+    stdout_thread.start()
+    stderr_thread.start()
+
+    try:
+        return_code = process.wait(timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        stdout_thread.join()
+        stderr_thread.join()
+        raise
+
+    stdout_thread.join()
+    stderr_thread.join()
+    if overflow.is_set():
         raise ValueError("Analyzer output exceeded configured size limit")
-    detail = completed.stderr.decode("utf-8", "replace").strip()[-300:]
-    return completed.returncode, completed.stdout, detail
+
+    detail = stderr_tail.decode("utf-8", "replace").strip()[-300:]
+    return return_code, b"".join(stdout_chunks), detail
 
 
 def _decode_json(stdout: bytes, exit_code: int, detail: str) -> Any:
