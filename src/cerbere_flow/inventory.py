@@ -365,6 +365,12 @@ def build_inventory(root: Path) -> Inventory:
                 found_eps, found_comps, found_zones = _javascript(text, rel)
             eps.extend(found_eps)
             comps.extend(found_comps)
+            for component in found_comps:
+                for module in component.imports:
+                    root_module = module.split(".", 1)[0]
+                    framework = {"fastapi": "FastAPI", "flask": "Flask", "django": "Django", "express": "Express"}.get(root_module)
+                    if framework:
+                        techs.setdefault(framework, Technology(framework, None, rel))
             zones.update((category, rel, line, symbol, excerpt) for category, line, excerpt, symbol in found_zones)
             analyzed += 1
             byte_count += size
