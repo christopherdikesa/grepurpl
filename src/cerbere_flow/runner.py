@@ -130,7 +130,13 @@ def run_sql_injection_validation(
             return interpret_sql_injection_result(
                 payload, repository=repository, commit_sha=commit_sha,
             )
-        except (OSError, subprocess.SubprocessError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        except (
+            OSError,
+            subprocess.SubprocessError,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+            ValueError,
+        ) as exc:
             return _indeterminate(
                 repository=repository,
                 commit_sha=commit_sha,
