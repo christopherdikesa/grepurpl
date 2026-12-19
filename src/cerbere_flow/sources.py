@@ -60,7 +60,10 @@ def extract_zip_archive(archive: Path, destination: Path) -> RetrievedRepository
         for info in infos:
             if info.is_dir():
                 continue
-            relative = _safe_relative_path(info.filename)
+            # Use the original ZIP member name: pathlib/zipfile may normalize
+            # separators differently on Windows before validation.
+            raw_name = getattr(info, "orig_filename", info.filename)
+            relative = _safe_relative_path(raw_name)
             name = relative.as_posix()
             # Many zip tools store permission bits only (no file-type bits): that is
             # a regular file. Anything with an explicit non-regular type is skipped.
