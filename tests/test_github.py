@@ -15,7 +15,14 @@ def test_fetch_public_repository_snapshot(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == "/repos/octo/demo":
-            return httpx.Response(200, json={"private": False, "disabled": False, "default_branch": "main"})
+            return httpx.Response(
+                200,
+                json={
+                    "private": False,
+                    "disabled": False,
+                    "default_branch": "main",
+                },
+            )
         if path == "/repos/octo/demo/commits/main":
             return httpx.Response(200, json={"sha": commit_sha})
         if path == f"/repos/octo/demo/git/trees/{commit_sha}":
