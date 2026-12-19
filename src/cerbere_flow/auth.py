@@ -7,7 +7,7 @@ only from a verified claim; client-supplied actor headers are never trusted.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any, Protocol
+from typing import Annotated, Any, Protocol
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -43,7 +43,7 @@ def create_oidc_actor_dependency(
     bearer = HTTPBearer(auto_error=False)
 
     def authenticated_actor(
-        credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     ) -> str:
         if credentials is None or credentials.scheme.lower() != "bearer":
             raise HTTPException(
