@@ -112,3 +112,35 @@ def test_wrong_commit_or_missing_harness_identity_is_indeterminate() -> None:
         missing_digest, repository=REPO, commit_sha=COMMIT,
     )
     assert result.status is ValidationStatus.INDETERMINATE
+
+
+
+def test_evidence_hash_is_bound_to_repository_identity() -> None:
+    first = interpret_sql_injection_result(
+        payload(), repository=REPO, commit_sha=COMMIT,
+    )
+    second = interpret_sql_injection_result(
+        payload(), repository="another/project", commit_sha=COMMIT,
+    )
+    assert first.status is ValidationStatus.CONFIRMED
+    assert second.status is ValidationStatus.CONFIRMED
+    assert first.evidence_hash != second.evidence_hash
+
+
+@pytest.mark.parametrize("digest", ["", "sha256:xyz", "sha256:" + "A" * 64])
+def test_malformed_harness_digest_is_indeterminate(digest: str) -> None:
+    malformed = payload()
+    malformed["harness_digest"] = digest
+    result = interpret_sql_injection_result(
+        malformed, repository=REPO, commit_sha=COMMIT,
+    )
+    assert result.status is ValidationStatus.INDETERMINATE
+    assert result.evidence_hash is None
+
+
+def test_empty_repository_identity_is_indeterminate() -> None:
+    result = interpret_sql_injection_result(
+        payload(), repository=" ", commit_sha=COMMIT,
+    )
+    assert result.status is ValidationStatus.INDETERMINATE
+    assert result.evidence_hash is None
