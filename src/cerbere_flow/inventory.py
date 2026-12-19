@@ -113,10 +113,10 @@ def _requirement(value: str) -> tuple[str, str | None]:
     return match.group(1).lower().replace("_", "-"), match.group(2).strip() or None
 
 
-def _manifest(path: Path) -> tuple[list[Dependency], list[Technology]]:
+def _manifest(path: Path, relative_path: str) -> tuple[list[Dependency], list[Technology]]:
     deps: list[Dependency] = []
     techs: list[Technology] = []
-    rel = path.as_posix()
+    rel = relative_path
     if path.name == "pyproject.toml":
         data = tomllib.loads(_read(path))
         project = data.get("project", {})
@@ -165,10 +165,18 @@ def _manifest(path: Path) -> tuple[list[Dependency], list[Technology]]:
                     for name, spec in values.items():
                         deps.append(Dependency(str(name), str(spec), rel, group == "dependencies"))
             if isinstance(packages, dict):
+                direct_names = {
+                    str(name).lower()
+                    for group in ("dependencies", "devDependencies", "optionalDependencies")
+                    for name in (root.get(group, {}) if isinstance(root, dict) else {})
+                }
                 for package_path, details in packages.items():
                     if package_path and isinstance(details, dict) and "node_modules/" in package_path:
                         name = package_path.rsplit("node_modules/", 1)[-1]
-                        deps.append(Dependency(name, str(details.get("version", "")) or None, rel, False))
+                        deps.append(
+                            Dependency(name, str(details.get("version", "")) or None, rel,
+                                       name.lower() in direct_names)
+                        )
             if not packages and isinstance(data.get("dependencies"), dict):
                 def add_nested(items: dict[str, Any]) -> None:
                     for name, details in items.items():
@@ -338,7 +346,7 @@ def build_inventory(root: Path) -> Inventory:
         if path.name in MANIFEST_NAMES:
             manifests.append(rel)
             try:
-                found, found_techs = _manifest(path)
+                found, found_techs = _manifest(path, rel)
                 for item in found:
                     deps[(item.name.lower(), item.manifest)] = item
                 for item in found_techs:
