@@ -128,7 +128,13 @@ def test_expired_token_is_rejected(signing_keys: tuple[Any, Any]) -> None:
 def test_token_without_tenant_claim_is_rejected(signing_keys: tuple[Any, Any]) -> None:
     private_key, public_key = signing_keys
     now_token = make_token(private_key)
-    claims = jwt.decode(now_token, public_key, algorithms=["RS256"], audience=AUDIENCE, issuer=ISSUER)
+    claims = jwt.decode(
+        now_token,
+        public_key,
+        algorithms=["RS256"],
+        audience=AUDIENCE,
+        issuer=ISSUER,
+    )
     claims.pop("tenant_id")
     token = jwt.encode(claims, private_key, algorithm="RS256", headers={"kid": "test-key"})
     client, _ = make_client(public_key, token)
