@@ -36,9 +36,16 @@ The current internal primitive uses explicit, versioned severity weights:
 | Low | 2 |
 | Info / Unknown | 0 |
 
-Only confirmed findings affect this provisional score. Detected, not-confirmed
-and indeterminate signals remain visible as separate counts. False positives
-are excluded and must retain their audit trail.
+Only confirmed findings affect risk points. Detected, not-confirmed and
+indeterminate signals remain visible as separate counts. False positives are
+excluded from risk points but retain their audit trail.
+
+**A numeric score is withheld** if any applicable rule failed or was skipped,
+if any signal remains unresolved, or if a confirmed finding has unknown
+severity. This prevents an incomplete scan or ambiguous result from appearing
+as a reassuring 100/100.
+
+When eligible:
 
 score = max(0, 100 - min(100, sum(confirmed finding weights)))
 
@@ -77,4 +84,5 @@ Do not publish a score until all are true:
 - The model has been compared against established tools on the same fixtures.
 
 A score of 100 means only that this specific scoring model found no confirmed
-risk points in the executed scope. It never means "the repository is secure".
+risk points in the completed applicable rule set and that no unresolved
+signals remain. It never means "the repository is secure".
