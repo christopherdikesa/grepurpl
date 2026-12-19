@@ -9,10 +9,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Protocol
 
-import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jwt import PyJWKClient, PyJWKClientError, PyJWTError
+from jwt import PyJWKClient, PyJWKClientError, PyJWTError, decode as decode_jwt
 
 
 _BEARER = HTTPBearer(auto_error=False)
@@ -56,7 +55,7 @@ def create_oidc_actor_dependency(
             )
         try:
             signing_key = key_client.get_signing_key_from_jwt(credentials.credentials)
-            claims = jwt.decode(
+            claims = decode_jwt(
                 credentials.credentials,
                 signing_key.key,
                 algorithms=["RS256", "ES256"],
