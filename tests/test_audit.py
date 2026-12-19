@@ -6,6 +6,7 @@ import cerbere_flow.audit as audit
 from cerbere_flow.audit import audit_directory, audit_zip_archive, report_to_dict
 from cerbere_flow.cli import main
 from cerbere_flow.engines import EngineResult
+from cerbere_flow.models import Evidence, Finding, FindingStatus, Severity
 
 
 def _stub_engines(monkeypatch) -> None:
@@ -35,7 +36,7 @@ def test_zip_audit_report_is_json_serialisable_and_versioned(tmp_path: Path, mon
     report = audit_zip_archive(archive, rules_path=_rules(tmp_path))
     data = report_to_dict(report)
     json.dumps(data, default=str)
-    assert data["schema_version"] == 1
+    assert data["schema_version"] == 2
     assert report.source_kind == "zip"
     assert report.rules_digest.startswith("sha256:")
     assert report.score.score_status == "ready"
@@ -92,3 +93,48 @@ def test_deselected_engine_is_reported_and_keeps_score_withheld(
     assert any("'trivy' was not selected" in item for item in report.limitations)
     with pytest.raises(ValueError, match="subset"):
         audit_directory(project, rules_path=_rules(tmp_path), engines=("nmap",))
+
+
+def test_report_exposes_flattened_normalized_findings(
+    tmp_path: Path, monkeypatch
+) -> None:
+    finding = Finding(
+        finding_id="finding-1",
+        title="Potential SQL injection",
+        severity=Severity.HIGH,
+        status=FindingStatus.DETECTED,
+        description="User input reaches a SQL query.",
+        evidence=Evidence(
+            source="semgrep",
+            rule_id="python.sql-injection",
+            scanner_version="1.2.3",
+            commit_sha="a" * 40,
+            evidence_hash="sha256:" + "b" * 64,
+            file_path="src/app.py",
+            start_line=12,
+            end_line=12,
+            fingerprint="sha256:" + "c" * 64,
+        ),
+        cwe_ids=("CWE-89",),
+    )
+    _stub_engines(monkeypatch)
+    monkeypatch.setattr(
+        audit,
+        "run_semgrep",
+        lambda *a, **k: EngineResult("semgrep", "1.2.3", "success", (finding,)),
+    )
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "app.py").write_text("query = input()\n", encoding="utf-8")
+
+    report = audit.audit_directory(project, rules_path=_rules(tmp_path))
+    data = report_to_dict(report)
+
+    assert report.findings == (finding,)
+    assert len(data["findings"]) == 1
+    normalized = data["findings"][0]
+    assert normalized["status"] == "detected"
+    assert normalized["severity"] == "high"
+    assert normalized["evidence"]["source"] == "semgrep"
+    assert normalized["evidence"]["file_path"] == "src/app.py"
+    assert normalized["evidence"]["fingerprint"].startswith("sha256:")
