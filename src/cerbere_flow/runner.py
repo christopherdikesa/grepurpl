@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import BinaryIO
 
 from cerbere_flow.sandbox import SandboxScenario, build_docker_argv
 from cerbere_flow.validation import (
@@ -27,7 +27,7 @@ from cerbere_flow.validation import (
 _CONTAINER_NAME = re.compile(r"^cerbere-validation-[0-9a-f]{32}$")
 
 
-def _read_bounded(stream: Any, limit: int) -> bytes:
+def _read_bounded(stream: BinaryIO, limit: int) -> bytes:
     stream.seek(0, 2)
     size = stream.tell()
     if size > limit:
