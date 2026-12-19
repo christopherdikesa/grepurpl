@@ -247,30 +247,59 @@ def parse_semgrep_payload(
     scanner_version: str,
     exit_code: int = 0,
 ) -> EngineResult:
-    raw_results = payload.get("results", [])
-    if not isinstance(raw_results, list):
-        return EngineResult("semgrep", scanner_version, "error", (), "Invalid results array")
+    raw_results = payload.get("results")
+    raw_errors = payload.get("errors", [])
+    if not isinstance(raw_results, list) or not isinstance(raw_errors, list):
+        return EngineResult("semgrep", scanner_version, "error", (),
+                            "Invalid Semgrep report: results/errors must be arrays")
+
     findings: dict[str, Finding] = {}
+    malformed = 0
     for item in raw_results:
         if not isinstance(item, dict):
+            malformed += 1
             continue
+        raw_path = item.get("path")
+        raw_check_id = item.get("check_id")
+        if not isinstance(raw_path, str) or not raw_path or not isinstance(raw_check_id, str):
+            malformed += 1
+            continue
+
         extra = _as_dict(item.get("extra"))
         metadata = _as_dict(extra.get("metadata"))
-        severity = SEVERITY_MAP.get(str(extra.get("severity", "UNKNOWN")).upper(), Severity.UNKNOWN)
-        path = _relative_path(str(item.get("path", "")), root)
+        severity = SEVERITY_MAP.get(str(extra.get("severity", "UNKNOWN")).upper(),
+                                    Severity.UNKNOWN)
+        path = _relative_path(raw_path, root)
         start = _as_dict(item.get("start"))
         end = _as_dict(item.get("end"))
-        line = start.get("line") if isinstance(start.get("line"), int) else None
-        end_line = end.get("line") if isinstance(end.get("line"), int) else None
-        check_id = str(item.get("check_id", "unknown"))
-        message = str(extra.get("message", "Semgrep finding"))
-        # Hash a normalised copy so ids do not depend on the random workspace path.
+        raw_line = start.get("line")
+        raw_end_line = end.get("line")
+        line = raw_line if type(raw_line) is int and raw_line > 0 else None
+        end_line = raw_end_line if type(raw_end_line) is int and raw_end_line > 0 else None
+        if raw_line is not None and line is None:
+            malformed += 1
+            continue
+        if raw_end_line is not None and end_line is None:
+            malformed += 1
+            continue
+        if line is not None and end_line is not None and end_line < line:
+            malformed += 1
+            continue
+
+        check_id = raw_check_id
+        message = extra.get("message")
+        if not isinstance(message, str):
+            message = "Semgrep finding"
         evidence_hash = _digest(
             json.dumps({**item, "path": path}, sort_keys=True, ensure_ascii=False)
         )
         fingerprint = _digest(
             f"semgrep|{check_id}|{path}|{_snippet(root, path, line, end_line)}"
         )
+        raw_cwe = metadata.get("cwe", [])
+        cwe_ids = tuple(x for x in raw_cwe if isinstance(x, str)) if isinstance(
+            raw_cwe, list
+        ) else ()
         findings.setdefault(evidence_hash, Finding(
             finding_id=evidence_hash,
             title=check_id,
@@ -283,18 +312,24 @@ def parse_semgrep_payload(
                 evidence_hash=evidence_hash, file_path=path,
                 start_line=line, end_line=end_line, fingerprint=fingerprint,
             ),
-            cwe_ids=tuple(str(x) for x in metadata.get("cwe", []) if isinstance(x, str)),
+            cwe_ids=cwe_ids,
         ))
-    errors = payload.get("errors", [])
-    has_errors = isinstance(errors, list) and len(errors) > 0
-    if has_errors or exit_code not in (0, 1):
-        count = len(errors) if isinstance(errors, list) else 0
+
+    has_errors = bool(raw_errors)
+    if has_errors or malformed or exit_code not in (0, 1):
+        details = []
+        if has_errors:
+            details.append(f"{len(raw_errors)} scanner error(s)")
+        if malformed:
+            details.append(f"{malformed} malformed result(s)")
+        if exit_code not in (0, 1):
+            details.append(f"exit code {exit_code}")
         return EngineResult(
             "semgrep", scanner_version, "partial_failure", tuple(findings.values()),
-            f"Semgrep reported {count} error(s) (exit code {exit_code}); some files or "
-            "rules may not have been analysed",
+            "Semgrep report may be incomplete: " + ", ".join(details),
         )
     return EngineResult("semgrep", scanner_version, "success", tuple(findings.values()))
+
 
 
 def run_semgrep(
@@ -338,9 +373,7 @@ def parse_trivy_payload(
 ) -> EngineResult:
     raw_targets = payload.get("Results")
     if raw_targets is None and exit_code == 0:
-        # Trivy omits "Results" when it found no supported manifest or no
-        # vulnerability. A successful exit with no results is a completed scan;
-        # a missing/stale database makes Trivy exit non-zero instead.
+        # Trivy may omit Results when no supported target or vulnerability exists.
         raw_targets = []
     if not isinstance(raw_targets, list):
         return EngineResult(
@@ -348,29 +381,41 @@ def parse_trivy_payload(
         )
 
     findings: dict[str, Finding] = {}
+    malformed = 0
     for target in raw_targets:
         if not isinstance(target, dict):
+            malformed += 1
             continue
-        target_name = str(target.get("Target", "unknown"))
+        target_name = target.get("Target")
+        if not isinstance(target_name, str) or not target_name:
+            malformed += 1
+            continue
         raw_vulnerabilities = target.get("Vulnerabilities")
+        if raw_vulnerabilities is None:
+            continue
         if not isinstance(raw_vulnerabilities, list):
+            malformed += 1
             continue
         for item in raw_vulnerabilities:
             if not isinstance(item, dict):
+                malformed += 1
                 continue
-            vuln_id = str(item.get("VulnerabilityID", "unknown"))
-            package = str(item.get("PkgName", ""))
+            vuln_id = item.get("VulnerabilityID")
+            package = item.get("PkgName")
+            if not isinstance(vuln_id, str) or not vuln_id or not isinstance(package, str):
+                malformed += 1
+                continue
             severity = Severity.__members__.get(
                 str(item.get("Severity", "UNKNOWN")).upper(), Severity.UNKNOWN
             )
-            # The target is part of the hash: the same CVE in two lockfiles is
-            # two distinct findings, not a duplicate id.
             evidence_hash = _digest(
                 json.dumps({"target": target_name, **item}, sort_keys=True)
             )
-            # No installed version in the fingerprint: bumping a dependency
-            # makes the finding disappear instead of becoming a "new" one.
             fingerprint = _digest(f"trivy|{vuln_id}|{target_name}|{package}")
+            raw_cwe = item.get("CweIDs", [])
+            cwe_ids = tuple(x for x in raw_cwe if isinstance(x, str)) if isinstance(
+                raw_cwe, list
+            ) else ()
             findings.setdefault(evidence_hash, Finding(
                 finding_id=evidence_hash,
                 title=vuln_id,
@@ -382,10 +427,21 @@ def parse_trivy_payload(
                     commit_sha=commit_sha, evidence_hash=evidence_hash,
                     file_path=target_name, fingerprint=fingerprint,
                 ),
-                cwe_ids=tuple(str(x) for x in item.get("CweIDs", []) or []),
+                cwe_ids=cwe_ids,
             ))
-    status = "success" if exit_code == 0 else "partial_failure"
-    return EngineResult("trivy", scanner_version, status, tuple(findings.values()))
+
+    if exit_code != 0 or malformed:
+        reasons = []
+        if exit_code != 0:
+            reasons.append(f"exit code {exit_code}")
+        if malformed:
+            reasons.append(f"{malformed} malformed target/finding record(s)")
+        return EngineResult(
+            "trivy", scanner_version, "partial_failure", tuple(findings.values()),
+            "Trivy report may be incomplete: " + ", ".join(reasons),
+        )
+    return EngineResult("trivy", scanner_version, "success", tuple(findings.values()))
+
 
 
 def run_trivy_filesystem(
