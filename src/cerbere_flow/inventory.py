@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from cerbere_flow.taint import TaintFlow, analyze_python_taint
+
 MAX_FILES = 20_000
 MAX_FILE_BYTES = 2_000_000
 MAX_TOTAL_BYTES = 100_000_000
@@ -93,6 +95,7 @@ class Inventory:
     sensitive_zones: tuple[SensitiveZone, ...] = ()
     unsupported_files: tuple[str, ...] = ()
     parse_errors: tuple[str, ...] = ()
+    taint_flows: tuple[TaintFlow, ...] = ()
 
     @property
     def coverage(self) -> dict[str, int | bool]:
@@ -319,6 +322,7 @@ def build_inventory(root: Path) -> Inventory:
     eps: list[Entrypoint] = []
     comps: list[Component] = []
     zones: set[tuple[str, str, int, str | None, str]] = set()
+    taint_flows: list[TaintFlow] = []
     truncated = False
 
     for path in sorted(root.rglob("*")):
@@ -369,6 +373,7 @@ def build_inventory(root: Path) -> Inventory:
             if language == "python":
                 found_eps, found_comps, found_zones, found_errors = _python(text, rel)
                 errors.extend(found_errors)
+                taint_flows.extend(analyze_python_taint(text, rel))
             else:
                 found_eps, found_comps, found_zones = _javascript(text, rel)
             eps.extend(found_eps)
@@ -401,4 +406,5 @@ def build_inventory(root: Path) -> Inventory:
         sensitive_zones=tuple(SensitiveZone(*x) for x in sorted(zones, key=lambda x: (x[1], x[2], x[0]))),
         unsupported_files=tuple(sorted(set(unsupported))),
         parse_errors=tuple(sorted(set(errors))),
+        taint_flows=tuple(sorted(taint_flows, key=lambda flow: (flow.file_path, flow.sink_line, flow.category))),
     )
