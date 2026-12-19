@@ -153,6 +153,42 @@ def _manifest(path: Path) -> tuple[list[Dependency], list[Technology]]:
             values = data.get("dependencies", {})
             if isinstance(values, dict) and "express" in values:
                 techs.append(Technology("Express", str(values["express"]), rel))
+    elif path.name == "package-lock.json":
+        data = json.loads(_read(path))
+        if isinstance(data, dict):
+            packages = data.get("packages", {})
+            root = packages.get("", {}) if isinstance(packages, dict) else {}
+            for group in ("dependencies", "devDependencies", "optionalDependencies"):
+                values = root.get(group, {}) if isinstance(root, dict) else {}
+                if isinstance(values, dict):
+                    for name, spec in values.items():
+                        deps.append(Dependency(str(name), str(spec), rel, group == "dependencies"))
+            if isinstance(packages, dict):
+                for package_path, details in packages.items():
+                    if package_path and isinstance(details, dict) and "node_modules/" in package_path:
+                        name = package_path.rsplit("node_modules/", 1)[-1]
+                        deps.append(Dependency(name, str(details.get("version", "")) or None, rel, False))
+            elif isinstance(data.get("dependencies"), dict):
+                for name, details in data["dependencies"].items():
+                    if isinstance(details, dict):
+                        deps.append(Dependency(str(name), str(details.get("version", "")) or None, rel, False))
+    elif path.name in {"poetry.lock", "Pipfile.lock"}:
+        data = tomllib.loads(_read(path)) if path.name == "poetry.lock" else json.loads(_read(path))
+        packages = data.get("package", []) if path.name == "poetry.lock" else [
+            {"name": name, "version": details.get("version")}
+            for group in ("default", "develop")
+            for name, details in data.get(group, {}).items()
+            if isinstance(details, dict)
+        ]
+        if isinstance(packages, list):
+            for package in packages:
+                if isinstance(package, dict) and isinstance(package.get("name"), str):
+                    deps.append(Dependency(package["name"].lower(), str(package.get("version", "")) or None, rel, False))
+    elif path.name == "Cargo.lock":
+        data = tomllib.loads(_read(path))
+        for package in data.get("package", []):
+            if isinstance(package, dict) and isinstance(package.get("name"), str):
+                deps.append(Dependency(package["name"].lower(), str(package.get("version", "")) or None, rel, False))
     elif path.name == "Pipfile":
         data = tomllib.loads(_read(path))
         for group in ("packages", "dev-packages"):
