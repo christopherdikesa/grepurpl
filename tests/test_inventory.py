@@ -62,3 +62,23 @@ def test_unsupported_language_is_counted(tmp_path: Path) -> None:
     inventory = build_inventory(tmp_path)
     assert inventory.unsupported_files == ("main.go",)
     assert inventory.coverage["files_unsupported"] == 1
+
+
+
+def test_flask_and_django_route_discovery(tmp_path: Path) -> None:
+    (tmp_path / "requirements.txt").write_text("Flask==3.0.0\nDjango==5.0.0\n", encoding="utf-8")
+    (tmp_path / "flask_app.py").write_text(
+        "from flask import Flask\napp = Flask(__name__)\n"
+        "@app.route('/health', methods=['GET'])\ndef health():\n    return 'ok'\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "urls.py").write_text(
+        "from django.urls import path\nfrom . import views\n"
+        "urlpatterns = [path('admin/', views.admin), path('health/', views.health)]\n",
+        encoding="utf-8",
+    )
+    inventory = build_inventory(tmp_path)
+    assert any(x.name == "Flask" for x in inventory.technologies)
+    assert any(x.name == "Django" for x in inventory.technologies)
+    assert any(x.framework == "Flask" and x.path == "/health" for x in inventory.entrypoints)
+    assert any(x.framework == "Django" and x.path == "admin/" for x in inventory.entrypoints)
