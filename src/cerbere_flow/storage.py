@@ -7,6 +7,7 @@ or enqueue work. Every read is scoped to an actor to prevent cross-tenant access
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -59,16 +60,7 @@ class PostgresAuditStore:
                     ),
                 )
                 for finding in report.findings:
-                    payload = as_jsonb({
-                        "finding_id": finding.finding_id,
-                        "title": finding.title,
-                        "severity": finding.severity,
-                        "status": finding.status,
-                        "description": finding.description,
-                        "cwe_ids": finding.cwe_ids,
-                        "cvss_vector": finding.cvss_vector,
-                        "evidence": finding.evidence,
-                    })
+                    payload = as_jsonb(asdict(finding))
                     connection.execute(
                         """
                         INSERT INTO findings (
