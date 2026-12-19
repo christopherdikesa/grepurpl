@@ -168,10 +168,15 @@ def _manifest(path: Path) -> tuple[list[Dependency], list[Technology]]:
                     if package_path and isinstance(details, dict) and "node_modules/" in package_path:
                         name = package_path.rsplit("node_modules/", 1)[-1]
                         deps.append(Dependency(name, str(details.get("version", "")) or None, rel, False))
-            elif isinstance(data.get("dependencies"), dict):
-                for name, details in data["dependencies"].items():
-                    if isinstance(details, dict):
-                        deps.append(Dependency(str(name), str(details.get("version", "")) or None, rel, False))
+            if not packages and isinstance(data.get("dependencies"), dict):
+                def add_nested(items: dict[str, Any]) -> None:
+                    for name, details in items.items():
+                        if isinstance(details, dict):
+                            deps.append(Dependency(str(name), str(details.get("version", "")) or None, rel, False))
+                            children = details.get("dependencies", {})
+                            if isinstance(children, dict):
+                                add_nested(children)
+                add_nested(data["dependencies"])
     elif path.name in {"poetry.lock", "Pipfile.lock"}:
         data = tomllib.loads(_read(path)) if path.name == "poetry.lock" else json.loads(_read(path))
         packages = data.get("package", []) if path.name == "poetry.lock" else [
