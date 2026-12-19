@@ -16,6 +16,7 @@ from jwt import PyJWKClient, PyJWKClientError, PyJWTError
 
 
 _BEARER = HTTPBearer(auto_error=False)
+_BEARER_DEPENDENCY = Depends(_BEARER)
 
 
 class SigningKey(Protocol):
@@ -43,8 +44,9 @@ def create_oidc_actor_dependency(
         raise ValueError("OIDC JWKS URL must use HTTPS")
 
     key_client = jwks_client or PyJWKClient(jwks_url, timeout=5, cache_keys=True)
+
     def authenticated_actor(
-        credentials: HTTPAuthorizationCredentials | None = Depends(_BEARER),
+        credentials: HTTPAuthorizationCredentials | None = _BEARER_DEPENDENCY,
     ) -> str:
         if credentials is None or credentials.scheme.lower() != "bearer":
             raise HTTPException(
