@@ -46,23 +46,35 @@ def test_confirmed_findings_reduce_score_deterministically() -> None:
 
     assert first == second
     assert first.score == 52
+    assert first.score_status == "ready"
     assert first.risk_points == 48
     assert first.score_model_version == SCORE_MODEL_VERSION
 
 
-def test_unconfirmed_signals_are_not_claimed_as_confirmed() -> None:
+def test_incomplete_coverage_withholds_numeric_score() -> None:
+    result = calculate_observed_score(
+        [],
+        RuleCoverage(applicable_rules=4, executed_rules=3, skipped_rules=1),
+    )
+
+    assert result.score is None
+    assert result.score_status == "incomplete_coverage"
+    assert result.rule_execution_ratio == 0.75
+
+
+def test_unresolved_signals_withhold_numeric_score() -> None:
     result = calculate_observed_score(
         [
             finding("signal-1", Severity.HIGH, FindingStatus.DETECTED),
             finding("signal-2", Severity.HIGH, FindingStatus.INDETERMINATE),
         ],
-        RuleCoverage(applicable_rules=4, executed_rules=3, skipped_rules=1),
+        RuleCoverage(applicable_rules=2, executed_rules=2),
     )
 
-    assert result.score == 100
+    assert result.score is None
+    assert result.score_status == "unresolved_signals"
     assert result.confirmed_findings == 0
     assert result.unconfirmed_signals == 2
-    assert result.rule_execution_ratio == 0.75
 
 
 def test_false_positives_do_not_reduce_score() -> None:
@@ -72,7 +84,19 @@ def test_false_positives_do_not_reduce_score() -> None:
     )
 
     assert result.score == 100
+    assert result.score_status == "ready"
     assert result.excluded_false_positives == 1
+
+
+def test_unknown_severity_withholds_numeric_score() -> None:
+    result = calculate_observed_score(
+        [finding("unknown-1", Severity.UNKNOWN, FindingStatus.CONFIRMED)],
+        RuleCoverage(applicable_rules=1, executed_rules=1),
+    )
+
+    assert result.score is None
+    assert result.score_status == "unknown_severity"
+    assert result.confirmed_findings == 1
 
 
 def test_duplicate_finding_ids_are_rejected() -> None:
@@ -96,4 +120,17 @@ def test_missing_severity_weight_is_rejected() -> None:
             [],
             RuleCoverage(applicable_rules=0, executed_rules=0),
             weights={Severity.HIGH: 1},
+        )
+
+
+def test_negative_weights_are_rejected() -> None:
+    from cerbere_flow.scoring import DEFAULT_SEVERITY_WEIGHTS
+
+    weights = dict(DEFAULT_SEVERITY_WEIGHTS)
+    weights[Severity.HIGH] = -1
+    with pytest.raises(ValueError, match="cannot be negative"):
+        calculate_observed_score(
+            [],
+            RuleCoverage(applicable_rules=1, executed_rules=1),
+            weights=weights,
         )
