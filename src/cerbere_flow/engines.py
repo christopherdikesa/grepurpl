@@ -23,6 +23,13 @@ SEVERITY_MAP = {
 }
 
 
+def _as_dict(value: object) -> dict[str, Any]:
+    """Return a mapping only when the JSON value is an object."""
+    if isinstance(value, dict):
+        return value
+    return {}
+
+
 @dataclass(frozen=True, slots=True)
 class EngineResult:
     engine: str
@@ -95,13 +102,13 @@ def run_semgrep(
     for item in raw_results:
         if not isinstance(item, dict):
             continue
-        extra = item.get("extra") if isinstance(item.get("extra"), dict) else {}
-        metadata = extra.get("metadata") if isinstance(extra.get("metadata"), dict) else {}
+        extra = _as_dict(item.get("extra"))
+        metadata = _as_dict(extra.get("metadata"))
         raw_severity = str(extra.get("severity", "UNKNOWN")).upper()
         severity = SEVERITY_MAP.get(raw_severity, Severity.UNKNOWN)
         path = str(item.get("path", ""))
-        start = item.get("start") if isinstance(item.get("start"), dict) else {}
-        end = item.get("end") if isinstance(item.get("end"), dict) else {}
+        start = _as_dict(item.get("start"))
+        end = _as_dict(item.get("end"))
         line = start.get("line") if isinstance(start.get("line"), int) else None
         end_line = end.get("line") if isinstance(end.get("line"), int) else None
         check_id = str(item.get("check_id", "unknown"))
