@@ -4,6 +4,7 @@ Runs the real Semgrep binary with the checked-in local ruleset; skipped when
 Semgrep is not installed.
 """
 
+import os
 import shutil
 from pathlib import Path
 
@@ -15,7 +16,10 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
 RULES = ROOT / "rules" / "semgrep.yml"
 
-pytestmark = pytest.mark.skipif(shutil.which("semgrep") is None, reason="semgrep not installed")
+pytestmark = pytest.mark.skipif(
+    os.name == "nt" or shutil.which("semgrep") is None,
+    reason="Semgrep CLI integration requires a supported POSIX runtime and installed binary",
+)
 
 POSITIVE = {
     "vulnerable_sql.py": {"sql-string-formatting"},
