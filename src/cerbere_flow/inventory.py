@@ -7,6 +7,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 MAX_FILES = 20_000
 MAX_FILE_BYTES = 2_000_000
