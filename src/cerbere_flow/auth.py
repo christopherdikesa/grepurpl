@@ -11,7 +11,8 @@ from typing import Any, Protocol
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jwt import PyJWKClient, PyJWKClientError, PyJWTError, decode as decode_jwt
+from jwt import PyJWKClient, PyJWKClientError, PyJWTError
+from jwt import decode as decode_jwt
 
 
 _BEARER = HTTPBearer(auto_error=False)
