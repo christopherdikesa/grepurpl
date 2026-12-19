@@ -8,8 +8,8 @@ has been calibrated against a labelled benchmark corpus.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping
 
 from cerbere_flow.models import Finding, FindingStatus, RuleCoverage, Severity
 
