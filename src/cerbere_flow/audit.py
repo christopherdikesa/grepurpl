@@ -15,12 +15,12 @@ from cerbere_flow.engines import (
 )
 from cerbere_flow.github import RetrievedRepository, fetch_public_repository
 from cerbere_flow.inventory import Inventory, build_inventory
-from cerbere_flow.models import RuleCoverage
+from cerbere_flow.models import Finding, RuleCoverage
 from cerbere_flow.repository import parse_public_github_url
 from cerbere_flow.scoring import ScoreResult, calculate_observed_score
 from cerbere_flow.sources import extract_zip_archive, snapshot_directory
 
-REPORT_SCHEMA_VERSION = 1
+REPORT_SCHEMA_VERSION = 2
 ALL_ENGINES = ("semgrep", "trivy", "gitleaks")
 
 
@@ -34,6 +34,11 @@ class AuditReport:
     retrieval: RetrievedRepository
     engines: tuple[EngineResult, ...]
     coverage: RuleCoverage
+
+    @property
+    def findings(self) -> tuple[Finding, ...]:
+        """Flatten scanner results into the canonical, evidence-backed finding set."""
+        return tuple(finding for engine in self.engines for finding in engine.findings)
     score: ScoreResult
     limitations: tuple[str, ...]
 
@@ -197,4 +202,7 @@ def report_to_dict(report: AuditReport) -> dict[str, object]:
     """Convert report to JSON-compatible primitive data."""
     data: dict[str, object] = {"schema_version": REPORT_SCHEMA_VERSION}
     data.update(asdict(report))
+    # Expose a stable top-level collection for API clients and persistence
+    # adapters; per-engine results remain available for provenance/debugging.
+    data["findings"] = [asdict(finding) for finding in report.findings]
     return data
