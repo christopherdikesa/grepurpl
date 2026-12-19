@@ -79,7 +79,8 @@ def audit_public_repository(
             "Static analysis only; repository code and build scripts were not executed.",
             "Dynamic exploitability validation was not performed.",
             "Gitleaks secret scanning is not yet integrated and was not performed.",
-            "The result covers only the configured local Semgrep rules and Trivy filesystem checks.",
+            "The result covers only the configured local Semgrep rules and "
+            "Trivy filesystem checks.",
             "The initial Semgrep ruleset is narrow and currently targets selected Python patterns.",
             "A clean result is not proof that the repository is secure.",
         ]
