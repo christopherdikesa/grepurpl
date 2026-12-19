@@ -26,6 +26,10 @@ def build_docker_argv(
     workspace: Path,
     scenario: SandboxScenario,
     docker_binary: str = "docker",
+    container_name: str | None = None,
+    repository: str = "",
+    commit_sha: str = "",
+    harness_digest: str = "",
 ) -> tuple[str, ...]:
     """Return a hardened Docker argv; never invokes a shell or user command."""
     if not _IMAGE_DIGEST.fullmatch(image):
@@ -41,7 +45,14 @@ def build_docker_argv(
     if "," in source_text:
         raise ValueError("Sandbox workspace path must not contain commas")
 
-    return (
+    if container_name is not None and not re.fullmatch(r"cerbere-validation-[0-9a-f]{32}", container_name):
+        raise ValueError("Invalid validation container name")
+    if not repository.strip() or not commit_sha.strip():
+        raise ValueError("Repository and commit identifiers are required")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", harness_digest):
+        raise ValueError("Harness digest must be a sha256 digest")
+
+    args = [
         docker_binary,
         "run",
         "--rm",
@@ -62,7 +73,14 @@ def build_docker_argv(
         "--workdir=/workspace",
         "--entrypoint",
         _HARNESS_ENTRYPOINT,
+    ]
+    if container_name is not None:
+        args.extend(["--name", container_name])
+    args.extend([
         image,
-        "--scenario",
-        scenario.value,
-    )
+        "--scenario", scenario.value,
+        "--repository", repository,
+        "--commit-sha", commit_sha,
+        "--harness-digest", harness_digest,
+    ])
+    return tuple(args)
