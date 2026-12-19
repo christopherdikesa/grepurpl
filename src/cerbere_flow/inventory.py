@@ -102,7 +102,7 @@ class Inventory:
         return {"files_seen": self.files_seen, "files_analyzed": self.files_analyzed,
                 "files_skipped": len(self.skipped_files), "files_unsupported": len(self.unsupported_files),
                 "parse_errors": len(self.parse_errors), "bytes_analyzed": self.bytes_analyzed,
-                "truncated": self.truncated}
+                "truncated": self.truncated, "taint_flows": len(self.taint_flows)}
 
 
 def _read(path: Path) -> str:
