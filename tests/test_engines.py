@@ -1,5 +1,5 @@
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -76,7 +76,7 @@ def test_run_raw_retains_only_bounded_stderr_tail(tmp_path: Path, monkeypatch) -
         extra_env=None,
     )
     assert code == 0
-    assert stdout == b"ok\\n"
+    assert stdout == b"ok\n"
     assert len(detail) <= 300
     assert set(detail) == {"e"}
 
