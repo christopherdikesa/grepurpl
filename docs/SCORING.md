@@ -1,0 +1,80 @@
+# Scoring contract
+
+**Status: experimental, internal-only (observed-risk-v0.1).**
+
+Cerbere must never tell a user that a repository is "secure", "safe", or "correct"
+because a scan returned no findings. A scanner can only report what its enabled
+and applicable checks observed in a specific source snapshot.
+
+## Separate concepts
+
+Every assessment must keep these concepts separate:
+
+1. **Observed-risk score** — deterministic score derived from confirmed findings
+   in the checks that actually ran.
+2. **Rule execution coverage** — executed applicable rules divided by the
+   applicable rules in a named, versioned rule pack.
+3. **Unconfirmed signals** — detections that have not met the confirmation bar.
+4. **Verification status** — whether a finding was independently validated,
+   not merely emitted by a scanner.
+5. **Assessment scope** — commit SHA, languages, files, ecosystems, rule-pack
+   version, tools and versions, exclusions, failures and skipped checks.
+
+The score is not CVSS, a compliance certification, or a probability that an
+application will be breached. CVSS v4.0 describes vulnerability severity; it
+does not measure the security of an entire repository.
+
+## v0.1 implementation
+
+The current internal primitive uses explicit, versioned severity weights:
+
+| Severity | Risk points |
+| --- | ---: |
+| Critical | 40 |
+| High | 20 |
+| Medium | 8 |
+| Low | 2 |
+| Info / Unknown | 0 |
+
+Only confirmed findings affect this provisional score. Detected, not-confirmed
+and indeterminate signals remain visible as separate counts. False positives
+are excluded and must retain their audit trail.
+
+score = max(0, 100 - min(100, sum(confirmed finding weights)))
+
+These weights are provisional engineering defaults, not sector benchmarks.
+They must not be marketed or exposed as a validated security grade. The
+calculation is intentionally simple and deterministic so it can be tested,
+reproduced and replaced with a calibrated model without changing finding data.
+
+## Evidence required for every finding
+
+At minimum, retain:
+
+- Stable finding ID and rule ID.
+- Scanner/tool name and exact version.
+- Commit SHA assessed.
+- File path and line range where applicable.
+- Evidence hash and machine-readable evidence.
+- Severity and the rationale for it.
+- Status and confidence/verification method.
+- Rule-pack version and execution result.
+
+Dynamic exploit confirmation must be isolated, explicitly authorized and
+repeatable. Static detection alone must not be described as proof of exploitability.
+
+## Release gates before public scoring
+
+Do not publish a score until all are true:
+
+- A versioned benchmark corpus contains vulnerable, fixed and clean fixtures.
+- Expected findings and expected non-findings are reviewed by humans.
+- Precision, recall, false-positive rate and false-negative rate are measured
+  per rule and per language.
+- Coverage and unsupported-language limitations are visible to users.
+- Results are reproducible for the same commit, engine and rule-pack versions.
+- Score changes are explainable and covered by regression tests.
+- The model has been compared against established tools on the same fixtures.
+
+A score of 100 means only that this specific scoring model found no confirmed
+risk points in the executed scope. It never means "the repository is secure".
