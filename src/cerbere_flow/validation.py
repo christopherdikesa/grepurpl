@@ -10,9 +10,9 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Mapping
 
 
 class ValidationStatus(StrEnum):
