@@ -105,6 +105,7 @@ def _assess(
     limitations = [
         "Static analysis only; source code and build scripts were not executed.",
         "Dynamic exploitability validation was not performed.",
+        "Python taint flows are static investigation signals; they are not confirmed vulnerabilities and are not included in the observed-risk score.",
         "Secret scanning covers the current files only (no git history) and the built-in "
         "Gitleaks rules; secret values are redacted and never stored.",
         "The result covers only the configured local Semgrep rules, Trivy filesystem "
