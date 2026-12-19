@@ -176,17 +176,30 @@ def _python(text: str, rel: str) -> tuple[list[Entrypoint], list[Component], lis
     except SyntaxError as exc:
         return eps, comps, zones, [f"{rel}:{exc.lineno or 0}: syntax error"]
     imports: set[str] = set()
+    app_frameworks: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             imports.update(a.name for a in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module:
             imports.add(node.module)
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+            call = node.value.func
+            class_name = call.id if isinstance(call, ast.Name) else call.attr if isinstance(call, ast.Attribute) else ""
+            framework = {"FastAPI": "FastAPI", "Flask": "Flask"}.get(class_name)
+            if framework:
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        app_frameworks[target.id] = framework
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             for dec in node.decorator_list:
                 if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and isinstance(dec.func.value, ast.Name):
                     receiver, method = dec.func.value.id, dec.func.attr.lower()
-                    framework = "FastAPI" if receiver in {"app", "router"} else "Flask" if receiver in {"bp", "blueprint"} else None
+                    framework = app_frameworks.get(receiver)
+                    if framework is None and receiver == "router":
+                        framework = "FastAPI"
+                    if framework is None and receiver in {"bp", "blueprint"}:
+                        framework = "Flask"
                     if framework and method in {"get", "post", "put", "patch", "delete", "route"}:
                         try:
                             route = ast.literal_eval(dec.args[0]) if dec.args else None
@@ -197,6 +210,20 @@ def _python(text: str, rel: str) -> tuple[list[Entrypoint], list[Component], lis
                     eps.append(Entrypoint("task", "Celery", None, None, node.name, rel, node.lineno))
             if node.name in {"main", "cli"} and Path(rel).name in {"main.py", "__main__.py", "cli.py"}:
                 eps.append(Entrypoint("command", "Python", None, None, node.name, rel, node.lineno))
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "urlpatterns" for t in node.targets) and isinstance(node.value, (ast.List, ast.Tuple)):
+            for route_node in node.value.elts:
+                if not isinstance(route_node, ast.Call):
+                    continue
+                function = route_node.func.id if isinstance(route_node.func, ast.Name) else ""
+                if function not in {"path", "re_path"} or len(route_node.args) < 2:
+                    continue
+                try:
+                    route_path = ast.literal_eval(route_node.args[0])
+                except (ValueError, TypeError):
+                    route_path = None
+                callback = route_node.args[1]
+                symbol = callback.id if isinstance(callback, ast.Name) else ast.unparse(callback)[:100]
+                eps.append(Entrypoint("http_route", "Django", None, str(route_path) if route_path is not None else None, symbol, rel, route_node.lineno))
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             name = node.func.id if isinstance(node.func, ast.Name) else node.func.attr if isinstance(node.func, ast.Attribute) else ""
