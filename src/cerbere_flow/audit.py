@@ -34,6 +34,9 @@ def audit_public_repository(
 ) -> AuditReport:
     """Run static-only checks on a public GitHub repository snapshot."""
     repository = parse_public_github_url(url)
+    resolved_rules_path = rules_path.resolve()
+    if not resolved_rules_path.is_file():
+        raise ValueError(f"Semgrep rules file does not exist: {resolved_rules_path}")
     with tempfile.TemporaryDirectory(dir=workspace_parent) as temporary:
         workspace = Path(temporary) / "source"
         retrieved = fetch_public_repository(repository, workspace)
@@ -41,7 +44,7 @@ def audit_public_repository(
         semgrep = run_semgrep(
             workspace,
             commit_sha=retrieved.commit_sha,
-            config_path=rules_path,
+            config_path=resolved_rules_path,
         )
         trivy = run_trivy_filesystem(
             workspace,
