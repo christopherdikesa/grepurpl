@@ -1,0 +1,19 @@
+rules:
+  - id: cerbere.python.sql-string-formatting
+    languages: [python]
+    severity: WARNING
+    message: SQL query appears to use string formatting; verify parameterization.
+    metadata:
+      category: security
+      cwe: ["CWE-89"]
+    pattern-either:
+      - pattern: $CURSOR.execute($QUERY % ...)
+      - pattern: $CURSOR.execute($QUERY.format(...))
+  - id: cerbere.python.subprocess-shell-true
+    languages: [python]
+    severity: WARNING
+    message: subprocess call enables a shell; verify that untrusted input cannot reach it.
+    metadata:
+      category: security
+      cwe: ["CWE-78"]
+    pattern: subprocess.$FUNC(..., shell=True, ...)
