@@ -1,0 +1,99 @@
+from __future__ import annotations
+
+import pytest
+
+from cerbere_flow.models import (
+    Evidence,
+    Finding,
+    FindingStatus,
+    RuleCoverage,
+    Severity,
+)
+from cerbere_flow.scoring import SCORE_MODEL_VERSION, calculate_observed_score
+
+
+def finding(
+    finding_id: str,
+    severity: Severity,
+    status: FindingStatus,
+) -> Finding:
+    return Finding(
+        finding_id=finding_id,
+        title=f"Test {finding_id}",
+        severity=severity,
+        status=status,
+        evidence=Evidence(
+            source="test",
+            rule_id="TEST-001",
+            scanner_version="0.1.0",
+            commit_sha="a" * 40,
+            evidence_hash=f"sha256:{finding_id}",
+            file_path="src/example.py",
+            start_line=1,
+        ),
+    )
+
+
+def test_confirmed_findings_reduce_score_deterministically() -> None:
+    coverage = RuleCoverage(applicable_rules=10, executed_rules=10)
+    findings = [
+        finding("critical-1", Severity.CRITICAL, FindingStatus.CONFIRMED),
+        finding("medium-1", Severity.MEDIUM, FindingStatus.CONFIRMED),
+    ]
+
+    first = calculate_observed_score(findings, coverage)
+    second = calculate_observed_score(findings, coverage)
+
+    assert first == second
+    assert first.score == 52
+    assert first.risk_points == 48
+    assert first.score_model_version == SCORE_MODEL_VERSION
+
+
+def test_unconfirmed_signals_are_not_claimed_as_confirmed() -> None:
+    result = calculate_observed_score(
+        [
+            finding("signal-1", Severity.HIGH, FindingStatus.DETECTED),
+            finding("signal-2", Severity.HIGH, FindingStatus.INDETERMINATE),
+        ],
+        RuleCoverage(applicable_rules=4, executed_rules=3, skipped_rules=1),
+    )
+
+    assert result.score == 100
+    assert result.confirmed_findings == 0
+    assert result.unconfirmed_signals == 2
+    assert result.rule_execution_ratio == 0.75
+
+
+def test_false_positives_do_not_reduce_score() -> None:
+    result = calculate_observed_score(
+        [finding("fp-1", Severity.CRITICAL, FindingStatus.FALSE_POSITIVE)],
+        RuleCoverage(applicable_rules=1, executed_rules=1),
+    )
+
+    assert result.score == 100
+    assert result.excluded_false_positives == 1
+
+
+def test_duplicate_finding_ids_are_rejected() -> None:
+    item = finding("same", Severity.HIGH, FindingStatus.CONFIRMED)
+
+    with pytest.raises(ValueError, match="duplicate finding_id"):
+        calculate_observed_score(
+            [item, item],
+            RuleCoverage(applicable_rules=1, executed_rules=1),
+        )
+
+
+def test_invalid_coverage_is_rejected() -> None:
+    with pytest.raises(ValueError, match="cannot exceed"):
+        RuleCoverage(applicable_rules=2, executed_rules=2, failed_rules=1)
+
+
+def test_missing_severity_weight_is_rejected() -> None:
+    with pytest.raises(ValueError, match="every Severity"):
+        calculate_observed_score(
+            [],
+            RuleCoverage(applicable_rules=0, executed_rules=0),
+            weights={Severity.HIGH: 1},
+        )
