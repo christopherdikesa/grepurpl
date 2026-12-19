@@ -152,12 +152,22 @@ def run_trivy_filesystem(
     except ValueError as exc:
         return EngineResult("trivy", scanner_version, "error", (), str(exc))
 
+    raw_targets = payload.get("Results")
+    if not isinstance(raw_targets, list):
+        return EngineResult(
+            "trivy", scanner_version, "error", (),
+            "Invalid or missing Results array",
+        )
+
     findings: list[Finding] = []
-    for target in payload.get("Results", []) or []:
+    for target in raw_targets:
         if not isinstance(target, dict):
             continue
         target_name = str(target.get("Target", "unknown"))
-        for item in target.get("Vulnerabilities", []) or []:
+        raw_vulnerabilities = target.get("Vulnerabilities")
+        if not isinstance(raw_vulnerabilities, list):
+            continue
+        for item in raw_vulnerabilities:
             if not isinstance(item, dict):
                 continue
             vuln_id = str(item.get("VulnerabilityID", "unknown"))
