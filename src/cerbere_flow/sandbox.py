@@ -45,7 +45,9 @@ def build_docker_argv(
     if "," in source_text:
         raise ValueError("Sandbox workspace path must not contain commas")
 
-    if container_name is not None and not re.fullmatch(r"cerbere-validation-[0-9a-f]{32}", container_name):
+    if container_name is not None and not re.fullmatch(
+        r"cerbere-validation-[0-9a-f]{32}", container_name
+    ):
         raise ValueError("Invalid validation container name")
     identity_values = (repository, commit_sha, harness_digest)
     if any(identity_values) and (
@@ -81,9 +83,11 @@ def build_docker_argv(
         args.extend(["--name", container_name])
     args.extend([image, "--scenario", scenario.value])
     if all(identity_values):
-        args.extend([
-            "--repository", repository,
-            "--commit-sha", commit_sha,
-            "--harness-digest", harness_digest,
-        ])
+        args.extend(
+            [
+                "--repository", repository,
+                "--commit-sha", commit_sha,
+                "--harness-digest", harness_digest,
+            ]
+        )
     return tuple(args)
