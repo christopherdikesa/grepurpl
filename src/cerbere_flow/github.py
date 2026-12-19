@@ -7,7 +7,6 @@ import binascii
 import re
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any
 
 import httpx
 
