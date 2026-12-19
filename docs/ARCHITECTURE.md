@@ -69,7 +69,8 @@ host secure.
 | `repository.py` | Strict GitHub URL validation |
 | `github.py` | Bounded REST ingestion |
 | `sources.py` | ZIP and folder ingestion |
-| `inventory.py` | Technologies, dependencies, entrypoints, modules, sensitive zones and inventory coverage |
+| `inventory.py` | Technologies, dependencies, entrypoints, modules, sensitive zones, taint flows and inventory coverage |
+| `taint.py` | Conservative intraprocedural Python source-to-sink analysis; parses code without execution |
 | `engines.py` | Semgrep / Trivy adapters and output parsing |
 | `models.py` | Finding, Evidence, RuleCoverage |
 | `scoring.py` | Observed-risk score (internal) |
@@ -85,3 +86,10 @@ host secure.
 ## Repository intelligence scope
 
 The current inventory parses Python with the standard-library AST and performs bounded lexical discovery for JavaScript/TypeScript Express routes. It reads Python project/requirements manifests and package.json dependency groups. It does not execute repository code. Route and sensitive-zone matches are discovery signals, not vulnerability findings; dynamic route construction, decorators, aliases, dependency injection and framework conventions may be missed. Unsupported languages, skipped files and parse errors are exposed in the inventory coverage. Framework version values are manifest declarations, not proof of the installed runtime version.
+
+
+## Initial Python taint analysis
+
+The first taint-analysis pass tracks selected HTTP request inputs (`request` / `req` query, body, form, JSON, cookie and header access) through local assignments, string concatenation and f-strings to selected SQL, command-execution, dynamic-code-execution and file-access sinks. It performs no imports or code execution. Flows are discovery signals, not confirmed vulnerabilities.
+
+This first pass is intraprocedural and intentionally incomplete: it does not yet resolve calls across functions or modules, object attributes, aliases through containers, framework-specific request wrappers, custom sanitizers, or all control-flow conditions. It can produce false positives and false negatives. A parameterized SQL call with a constant query string is not reported merely because its separate parameter tuple contains user input. Results must be reviewed and, where authorized, validated dynamically before being classified as exploitable.
