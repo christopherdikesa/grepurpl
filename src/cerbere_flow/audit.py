@@ -34,13 +34,13 @@ class AuditReport:
     retrieval: RetrievedRepository
     engines: tuple[EngineResult, ...]
     coverage: RuleCoverage
+    score: ScoreResult
+    limitations: tuple[str, ...]
 
     @property
     def findings(self) -> tuple[Finding, ...]:
         """Flatten scanner results into the canonical, evidence-backed finding set."""
         return tuple(finding for engine in self.engines for finding in engine.findings)
-    score: ScoreResult
-    limitations: tuple[str, ...]
 
 
 def _validated_rules(rules_path: Path) -> tuple[Path, str]:
