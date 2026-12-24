@@ -30,10 +30,16 @@ def main(argv: list[str] | None = None) -> int:
         print(rendered, end="")
     mismatches = [case for case in report["cases"] if case["status"] == "mismatch"]
     if mismatches:
-        print("Benchmark mismatches: " + json.dumps(mismatches, sort_keys=True), file=sys.stderr)
+        print(
+            "Benchmark mismatches: " + json.dumps(mismatches, sort_keys=True),
+            file=sys.stderr,
+        )
     indeterminate = [case for case in report["cases"] if case["status"] == "indeterminate"]
     if indeterminate:
-        print(\n            "Benchmark indeterminate cases: " + json.dumps(indeterminate, sort_keys=True),\n            file=sys.stderr,\n        )
+        print(
+            "Benchmark indeterminate cases: " + json.dumps(indeterminate, sort_keys=True),
+            file=sys.stderr,
+        )
     return 2 if report["indeterminate_count"] or mismatches else 0
 
 
