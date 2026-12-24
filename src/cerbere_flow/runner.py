@@ -98,6 +98,39 @@ def run_sql_injection_validation(
             reason=f"Validation was not started: {str(exc)[:240]}",
         )
 
+    # Docker's command-line restrictions are not a boundary if the daemon is
+    # rootful. Fail closed unless the selected daemon explicitly reports rootless.
+    try:
+        daemon = subprocess.run(
+            [docker_binary, "info", "--format", "{{json .SecurityOptions}}"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            shell=False,
+            close_fds=True,
+            timeout=10,
+            check=True,
+        )
+        security_options = json.loads(daemon.stdout)
+        if not isinstance(security_options, list) or not any(
+            isinstance(item, str) and "name=rootless" in item.lower()
+            for item in security_options
+        ):
+            raise RuntimeError("Docker daemon is not running in rootless mode")
+    except (
+        OSError,
+        subprocess.SubprocessError,
+        json.JSONDecodeError,
+        RuntimeError,
+    ) as exc:
+        return _indeterminate(
+            repository=repository,
+            commit_sha=commit_sha,
+            scenario=scenario.value,
+            reason=f"Rootless Docker preflight failed: {str(exc)[:200]}",
+        )
+
     process: subprocess.Popen[bytes] | None = None
     failure: str | None = None
     overflow = threading.Event()
