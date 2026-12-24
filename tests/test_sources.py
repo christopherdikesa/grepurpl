@@ -131,3 +131,22 @@ def test_directory_snapshot_caps_actual_read_after_stat_race(
     assert result.files_written == 0
     assert result.skipped_files == ("large.py",)
     assert not (tmp_path / "snapshot" / "large.py").exists()
+
+
+
+def test_directory_snapshot_no_follow_open_closes_symlink_check_race(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not hasattr(os, "O_NOFOLLOW"):
+        pytest.skip("O_NOFOLLOW is not available on this platform")
+    source = tmp_path / "source"
+    source.mkdir()
+    outside = tmp_path / "outside.py"
+    outside.write_text("secret = True\n", encoding="utf-8")
+    link = source / "link.py"
+    link.symlink_to(outside)
+    monkeypatch.setattr(Path, "is_symlink", lambda _path: False)
+    result = snapshot_directory(source, tmp_path / "snapshot")
+    assert result.files_written == 0
+    assert result.skipped_files == ("link.py",)
+    assert not (tmp_path / "snapshot" / "link.py").exists()
