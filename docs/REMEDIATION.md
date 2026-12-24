@@ -38,6 +38,7 @@ Matching uses multisets, so two identical vulnerable lines in one file count as 
 
 The comparison is refused when:
 
+- either audit has incomplete scan coverage or a failed/deselected engine;
 - the two audits used different rule packs (`rules_digest` differs);
 - they ran different engine sets or engine versions;
 - the Trivy database version or update timestamps differ (schema v4+);
@@ -52,8 +53,10 @@ These rules matter: a scanner that times out, changes version, or is missing aft
 reported.*
 
 **It does not mean:** the code is secure, the remaining or fixed issues were truly exploitable, or
-that unscanned languages and vulnerability classes are fine. A fix can also silence a rule without
-removing the weakness. Treat `100 %` as "the executed checks are quiet", never as a guarantee.
+that unscanned languages and vulnerability classes are fine. Static findings may be unconfirmed
+signals: this comparison measures whether the same checks still report them, not whether application
+behavior is safe. A fix can also silence a rule without removing the weakness. Treat `100 %` as
+"the executed checks are quiet", never as a guarantee.
 
 Stronger proof is planned: re-running an **exploit regression test** against the fixed code
 (fails before, passes after) in an isolated sandbox. See the [Roadmap](ROADMAP.md).
