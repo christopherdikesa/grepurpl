@@ -17,7 +17,7 @@ from cerbere_flow.scoring import DEFAULT_SEVERITY_WEIGHTS
 
 # Schema 2 only added inventory/taint data; the comparison reads engines, findings and
 # rules_digest, which are unchanged. Keep this in sync with audit.REPORT_SCHEMA_VERSION.
-SUPPORTED_SCHEMA_VERSIONS = {1, 2}
+SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3}
 
 
 @dataclass(frozen=True, slots=True)
