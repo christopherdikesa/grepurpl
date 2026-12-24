@@ -26,7 +26,7 @@ does not measure the security of an entire repository.
 
 ## v0.1 implementation
 
-Audit reports now include `language_rule_coverage`: for each detected language, the number of rules in the configured Semgrep pack, the number considered executed, and a status (`complete`, `partial`, `not_executed`, or `unsupported`). This is a rule-count and source-scope indicator, not a precision/recall measurement. The aggregate score gate remains conservative and withholds a score when the enabled engine/source checks are incomplete.
+Audit reports now include `language_rule_coverage`: for each detected language, the configured rule IDs, each rule's execution state (`executed`, `executed_partial_scope`, or `not_executed`), applicable/executed counts, and a language status (`complete`, `partial`, `not_executed`, or `unsupported`). Execution is inferred from the Semgrep engine result and source completeness; it is not a precision/recall measurement. The aggregate score gate remains conservative and withholds a score when enabled engine/source checks are incomplete.
 
 The current internal primitive uses explicit, versioned severity weights:
 
