@@ -6,6 +6,7 @@ manifests and scanner errors are reported as indeterminate rather than clean.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import time
@@ -13,6 +14,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
+
 
 @dataclass(frozen=True, slots=True)
 class ConfusionMetrics:
@@ -52,13 +54,7 @@ def calculate_metrics(
     tn = sum(not actual and not predicted for actual, predicted in pairs)
     positives, negatives = tp + fn, fp + tn
     predicted_positive = tp + fp
-    return ConfusionMetrics(
-        tp, fp, fn, tn,
-        tp / predicted_positive if predicted_positive else None,
-        tp / positives if positives else None,
-        fp / negatives if negatives else None,
-        fn / positives if positives else None,
-    )
+    return ConfusionMetrics(\n        true_positive=tp,\n        false_positive=fp,\n        false_negative=fn,\n        true_negative=tn,\n        precision=tp / predicted_positive if predicted_positive else None,\n        recall=tp / positives if positives else None,\n        false_positive_rate=fp / negatives if negatives else None,\n        false_negative_rate=fn / positives if positives else None,\n    )
 
 
 def load_manifest(path: Path, root: Path) -> tuple[BenchmarkCase, ...]:
@@ -95,9 +91,7 @@ def load_manifest(path: Path, root: Path) -> tuple[BenchmarkCase, ...]:
     if not cases:
         raise ValueError("Benchmark manifest has no cases")
     return tuple(cases)
-
-
-def run_semgrep_benchmark(
+\n\ndef run_semgrep_benchmark(
     *, manifest: Path, root: Path, rules: Path, binary: str = "semgrep"
 ) -> dict[str, Any]:
     """Run one isolated Semgrep invocation per fixture and aggregate per-rule metrics."""
@@ -162,7 +156,7 @@ def run_semgrep_benchmark(
     return {
         "schema_version": "1.0",
         "benchmark": "grepurpl-labelled-fixtures",
-        "rules_sha256": __import__("hashlib").sha256(rules_path.read_bytes()).hexdigest(),
+        "rules_sha256": hashlib.sha256(rules_path.read_bytes()).hexdigest(),
         "case_count": len(cases),
         "indeterminate_count": sum(indeterminate.values()),
         "runtime_seconds": round(total_seconds, 4),
