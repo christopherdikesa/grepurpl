@@ -1,0 +1,13 @@
+# Production worker overlay. Run only after configuring a dedicated rootless Docker
+# daemon and the host firewall/egress policy described in docs/PRODUCTION-READINESS.md.
+services:
+  worker:
+    extends:
+      file: docker-compose.yml
+      service: worker
+    init: true
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./deploy/seccomp-worker.json
+    restart: unless-stopped
+    stop_grace_period: 30s
