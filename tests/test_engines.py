@@ -2,7 +2,7 @@ import json
 import signal
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -169,7 +169,7 @@ def test_trivy_uses_configured_cache_dir(tmp_path: Path, monkeypatch) -> None:
     cache = tmp_path / "db"
     metadata = cache / "db" / "metadata.json"
     metadata.parent.mkdir(parents=True)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     metadata.write_text(json.dumps({
         "Version": 2,
         "UpdatedAt": (now - timedelta(hours=1)).isoformat(),
