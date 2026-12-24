@@ -1,8 +1,8 @@
 # grepurpl
 
-**Evidence-driven security audits for your code — with a before/after proof that a fix actually worked.**
+**Evidence-driven static security audits — with a before/after record of what disappeared, what remains and what was introduced.**
 
-Point Cerbere Flow at a GitHub repository, a ZIP upload or a local folder. It inspects the
+Point grepurpl at a GitHub repository, a ZIP upload or a local folder. It inspects the
 source **without ever running it**, reports security signals with traceable evidence, and —
 once you have fixed your code — re-audits it and tells you *how many* of the original findings
 are really gone, and whether the fix introduced new ones.
@@ -22,7 +22,7 @@ $ cerbere-compare before.json after.json
 ```
 
 > **Non-negotiable principle.** A clean scan is not proof that software is secure, and a scanner
-> finding is not automatically a confirmed vulnerability. Cerbere always shows what it
+> finding is not automatically a confirmed vulnerability. grepurpl always shows what it
 > inspected, what it did **not** inspect, which checks failed or were skipped, and how each
 > conclusion was reached. See [Scoring](docs/SCORING.md).
 
@@ -39,7 +39,7 @@ $ cerbere-compare before.json after.json
 | Normalised findings: scanner, version, commit/digest, file, line, CWE, evidence hash, stable fingerprint | ✅ |
 | **Before/after fix verification** with separate fully verified, partially verified, regression and non-comparable states | ✅ |
 | **Audit API + PostgreSQL queue + worker** (GitHub link or ZIP upload, per-tenant isolation) | ✅ new in 0.4 |
-| **Dependency fix agent** with re-audit proof and draft PR | ✅ new in 0.4 |
+| **Pinned Python dependency updates** with re-audit comparison and supported draft PRs | ✅ new in 0.4 |
 | Explicit engine, per-language and per-rule execution coverage; incomplete audits withhold the numeric score | ✅ |
 | Dynamic "break it" validation, private repos, auto-fix PRs, hosted dashboard and subscription | 🛣️ see the [Roadmap](docs/ROADMAP.md) |
 
