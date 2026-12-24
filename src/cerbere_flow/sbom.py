@@ -19,7 +19,7 @@ def create_python_sbom(*, tool_version: str) -> dict[str, Any]:
     relationships: list[dict[str, str]] = []
     ids: dict[str, str] = {}
     for dist in metadata.distributions():
-        name = dist.metadata.get("Name")
+        name = dist.metadata["Name"] if "Name" in dist.metadata else None
         version = dist.version
         if not name or not version:
             continue
@@ -42,7 +42,7 @@ def create_python_sbom(*, tool_version: str) -> dict[str, Any]:
             }],
         })
     for dist in metadata.distributions():
-        source_name = dist.metadata.get("Name")
+        source_name = dist.metadata["Name"] if "Name" in dist.metadata else None
         if not source_name:
             continue
         source_id = ids.get(re.sub(r"[-_.]+", "-", source_name).lower())
