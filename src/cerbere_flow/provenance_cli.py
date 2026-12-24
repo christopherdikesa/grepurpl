@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "verify-report":
             envelope = json.loads(args.envelope.read_text(encoding="utf-8"))
-            if not isinstance(envelope, dict) or not verify_provenance(envelope, args.public_key.read_bytes()):
+            valid = isinstance(envelope, dict) and verify_provenance(\n                envelope, args.public_key.read_bytes()\n            )\n            if not valid:
                 print("Signature or report digest verification failed.", file=sys.stderr)
                 return 1
             print("Signature and report digest verified.")
