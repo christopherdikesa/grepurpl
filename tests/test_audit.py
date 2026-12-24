@@ -36,7 +36,7 @@ def test_zip_audit_report_is_json_serialisable_and_versioned(tmp_path: Path, mon
     report = audit_zip_archive(archive, rules_path=_rules(tmp_path))
     data = report_to_dict(report)
     json.dumps(data, default=str)
-    assert data["schema_version"] == 2
+    assert data["schema_version"] == 3
     assert report.source_kind == "zip"
     assert report.rules_digest.startswith("sha256:")
     assert report.score.score_status == "ready"
@@ -138,3 +138,36 @@ def test_report_exposes_flattened_normalized_findings(
     assert normalized["evidence"]["source"] == "semgrep"
     assert normalized["evidence"]["file_path"] == "src/app.py"
     assert normalized["evidence"]["fingerprint"].startswith("sha256:")
+
+
+
+def test_report_exposes_rule_coverage_per_detected_language(tmp_path: Path, monkeypatch) -> None:
+    _stub_engines(monkeypatch)
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.py").write_text("value = 1\n", encoding="utf-8")
+    (project / "app.ts").write_text("const value: string = 'ok';\n", encoding="utf-8")
+    (project / "app.js").write_text("const value = 'ok';\n", encoding="utf-8")
+    rules = tmp_path / "rules.yml"
+    rules.write_text(
+        "rules:\n"
+        "  - id: test.python.one\n"
+        "    languages: [python]\n"
+        "    message: test\n"
+        "    severity: WARNING\n"
+        "    pattern: eval($X)\n"
+        "  - id: test.js.one\n"
+        "    languages: [javascript, typescript]\n"
+        "    message: test\n"
+        "    severity: WARNING\n"
+        "    pattern: eval($X)\n",
+        encoding="utf-8",
+    )
+
+    report = audit_directory(project, rules_path=rules)
+    coverage = report_to_dict(report)["language_rule_coverage"]
+    assert coverage["python"]["applicable_rules"] == 1
+    assert coverage["javascript"]["applicable_rules"] == 1
+    assert coverage["typescript"]["applicable_rules"] == 1
+    assert coverage["typescript"]["executed_rules"] == 1
+    assert coverage["typescript"]["status"] == "complete"
