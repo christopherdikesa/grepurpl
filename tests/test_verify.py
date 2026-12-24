@@ -150,3 +150,37 @@ def test_missing_rule_digest_is_not_comparable() -> None:
     result = compare_reports(before, after)
     assert result.status == "not_comparable"
     assert result.effectiveness_percent is None
+
+
+
+def trivy_report(updated_at: str, findings: list[dict[str, object]]) -> dict[str, object]:
+    return {
+        "schema_version": 4,
+        "rules_digest": "sha256:r",
+        "engines": [{
+            "engine": "trivy",
+            "version": "0.77.0",
+            "database_version": "2",
+            "database_updated_at": updated_at,
+            "database_next_update": "2026-12-25T00:00:00+00:00",
+            "status": "success",
+            "findings": findings,
+        }],
+    }
+
+
+def test_trivy_database_update_must_match_for_verification() -> None:
+    before = trivy_report("2026-12-23T00:00:00+00:00", [finding("CVE-1")])
+    after = trivy_report("2026-12-24T00:00:00+00:00", [])
+    result = compare_reports(before, after)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
+
+
+def test_trivy_database_provenance_is_required_for_schema_four() -> None:
+    before = trivy_report("2026-12-23T00:00:00+00:00", [finding("CVE-1")])
+    after = trivy_report("2026-12-23T00:00:00+00:00", [])
+    after["engines"][0].pop("database_updated_at")
+    result = compare_reports(before, after)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
