@@ -15,8 +15,8 @@ from dataclasses import dataclass
 from cerbere_flow.models import Severity
 from cerbere_flow.scoring import DEFAULT_SEVERITY_WEIGHTS
 
-# Schema 2 only added inventory/taint data; the comparison reads engines, findings and
-# rules_digest, which are unchanged. Keep this in sync with audit.REPORT_SCHEMA_VERSION.
+# Keep supported versions in sync with audit.REPORT_SCHEMA_VERSION. Schema 4 records
+# Trivy database provenance and requires it for comparable Trivy assessments.
 SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3, 4}
 
 
@@ -130,6 +130,7 @@ def compare_reports(
                     for key in ("database_version", "database_updated_at", "database_next_update")
                 ):
                     return _not_comparable("Trivy database provenance is missing.")
+
     def engine_identity(
         engine: Mapping[str, object]
     ) -> tuple[str, str, str | None, str | None, str | None]:
@@ -137,9 +138,18 @@ def compare_reports(
         return (
             name,
             str(engine.get("version")),
-            str(engine.get("database_version")) if name == "trivy" and engine.get("database_version") is not None else None,
-            str(engine.get("database_updated_at")) if name == "trivy" and engine.get("database_updated_at") is not None else None,
-            str(engine.get("database_next_update")) if name == "trivy" and engine.get("database_next_update") is not None else None,
+            (
+                str(engine.get("database_version"))
+                if name == "trivy" and engine.get("database_version") is not None else None
+            ),
+            (
+                str(engine.get("database_updated_at"))
+                if name == "trivy" and engine.get("database_updated_at") is not None else None
+            ),
+            (
+                str(engine.get("database_next_update"))
+                if name == "trivy" and engine.get("database_next_update") is not None else None
+            ),
         )
     versions_before = {engine_identity(e) for e in _engines(before)}
     versions_after = {engine_identity(e) for e in _engines(after)}
