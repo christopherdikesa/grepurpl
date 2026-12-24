@@ -133,7 +133,6 @@ def test_directory_snapshot_caps_actual_read_after_stat_race(
     assert not (tmp_path / "snapshot" / "large.py").exists()
 
 
-
 def test_directory_snapshot_no_follow_open_closes_symlink_check_race(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
