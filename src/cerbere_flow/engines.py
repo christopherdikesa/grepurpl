@@ -507,6 +507,8 @@ def _trivy_database_error(
         return "Trivy vulnerability database metadata is missing or invalid; refresh the cache"
     if not isinstance(metadata, dict):
         return "Trivy vulnerability database metadata is invalid; refresh the cache"
+    if type(metadata.get("Version")) not in (int, str) or not str(metadata.get("Version")).strip():
+        return "Trivy vulnerability database version is missing; refresh the cache"
 
     def timestamp(key: str) -> datetime | None:
         value = metadata.get(key)
