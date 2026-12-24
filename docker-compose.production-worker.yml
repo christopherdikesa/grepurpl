@@ -7,7 +7,6 @@ services:
       service: worker
     init: true
     security_opt:
-      - no-new-privileges:true
       - seccomp:./deploy/seccomp-worker.json
     restart: unless-stopped
     stop_grace_period: 30s
