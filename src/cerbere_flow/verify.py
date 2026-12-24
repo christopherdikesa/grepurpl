@@ -169,9 +169,17 @@ def compare_reports(
         )
     for name, report in (("before", before), ("after", after)):
         score = report.get("score")
-        if isinstance(score, Mapping) and score.get("score_status") == "incomplete_coverage":
-            caveats.append(f"The '{name}' audit has incomplete coverage (deselected or failed "
-                           "engine, unsupported languages or skipped files); see its limitations.")
+        schema_version = report.get("schema_version")
+        if isinstance(score, Mapping) and score.get("score_status") != "ready":
+            return _not_comparable(
+                f"The '{name}' audit does not have complete, resolved coverage; "
+                "remediation cannot be fully verified."
+            )
+        if isinstance(schema_version, int) and schema_version >= 4:
+            if not isinstance(score, Mapping) or score.get("score_status") != "ready":
+                return _not_comparable(
+                    f"The '{name}' audit is missing a ready score; coverage is not complete."
+                )
     if introduced:
         caveats.append(f"{introduced} new finding(s) appeared after the change (regressions).")
 
