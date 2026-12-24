@@ -22,7 +22,7 @@ SUPPORTED_SCHEMA_VERSIONS = {1, 2}
 
 @dataclass(frozen=True, slots=True)
 class RemediationReport:
-    status: str  # "verified" | "no_baseline_findings" | "not_comparable"
+    status: str  # verified | partially_verified | regressions_detected | no_baseline_findings | not_comparable
     baseline_findings: int
     resolved_findings: int
     remaining_findings: int
@@ -119,8 +119,12 @@ def compare_reports(
     if versions_before != versions_after:
         caveats.append("Engine versions differ between audits; results may not be strictly "
                        "comparable.")
+    if versions_before != versions_after:
+        return _not_comparable(
+            "The two audits used different engine versions; results are not strictly comparable."
+        )
     if "unknown" in {v for _, v in versions_before | versions_after}:
-        caveats.append("An engine version was not recorded.")
+        return _not_comparable("An engine version was not recorded.")
     for name, report in (("before", before), ("after", after)):
         score = report.get("score")
         if isinstance(score, Mapping) and score.get("score_status") == "incomplete_coverage":
@@ -134,17 +138,25 @@ def compare_reports(
         round(100 * (points_before - points_after) / points_before, 1)
         if points_before else None
     )
+    remaining = baseline - resolved
     if baseline == 0:
         return RemediationReport(
-            status="no_baseline_findings", baseline_findings=0, resolved_findings=0,
-            remaining_findings=0, introduced_findings=introduced, effectiveness_percent=None,
+            status="regressions_detected" if introduced else "no_baseline_findings",
+            baseline_findings=0, resolved_findings=0, remaining_findings=0,
+            introduced_findings=introduced, effectiveness_percent=None,
             detected_risk_points_before=points_before, detected_risk_points_after=points_after,
             net_risk_reduction_percent=net, caveats=tuple(caveats),
             interpretation=_INTERPRETATION,
         )
+    if introduced:
+        result_status = "regressions_detected"
+    elif remaining:
+        result_status = "partially_verified"
+    else:
+        result_status = "verified"
     return RemediationReport(
-        status="verified", baseline_findings=baseline, resolved_findings=resolved,
-        remaining_findings=baseline - resolved, introduced_findings=introduced,
+        status=result_status, baseline_findings=baseline, resolved_findings=resolved,
+        remaining_findings=remaining, introduced_findings=introduced,
         effectiveness_percent=round(100 * resolved / baseline, 1),
         detected_risk_points_before=points_before, detected_risk_points_after=points_after,
         net_risk_reduction_percent=net, caveats=tuple(caveats),
