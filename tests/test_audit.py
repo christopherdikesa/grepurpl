@@ -178,3 +178,6 @@ def test_report_exposes_rule_coverage_per_detected_language(tmp_path: Path, monk
     assert coverage["typescript"]["applicable_rules"] == 1
     assert coverage["typescript"]["executed_rules"] == 1
     assert coverage["typescript"]["status"] == "complete"
+    assert coverage["typescript"]["rules"] == [
+        {"rule_id": "test.js.one", "status": "executed"}
+    ]
