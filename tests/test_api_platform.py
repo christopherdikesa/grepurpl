@@ -54,7 +54,9 @@ class Fake:
     def audit_diff(self, *a: Any, **kw: Any) -> dict[str, Any] | None:
         return None
 
-    def add_message(self, *, actor_id: str, sender: str, body: str, in_reply_to: Any = None):  # type: ignore[no-untyped-def]
+    def add_message(
+        self, *, actor_id: str, sender: str, body: str, in_reply_to: Any = None
+    ):  # type: ignore[no-untyped-def]
         message = {"id": str(uuid4()), "sender": sender, "body": body}
         self.messages.append(message)
         return message
@@ -70,7 +72,9 @@ class Fake:
 
 
 def client(store: Fake, actor: str = "alice", **kw: Any) -> TestClient:
-    return TestClient(create_app(store, actor_dependency=lambda: actor, **kw))  # type: ignore[arg-type]
+    return TestClient(
+        create_app(store, actor_dependency=lambda: actor, **kw)  # type: ignore[arg-type]
+    )
 
 
 def test_public_scans_are_off_without_a_salt() -> None:
@@ -180,7 +184,9 @@ def test_inbox_round_trip_and_agent_list() -> None:
     assert client(store).post("/v1/inbox", json={"message": ""}).status_code == 422
     assert client(store).post("/v1/inbox", json={"message": "x" * 2001}).status_code == 422
     assert len(client(store).get("/v1/inbox").json()["messages"]) == 2
-    agents = TestClient(create_app(store)).get("/v1/agents").json()["agents"]  # type: ignore[arg-type]
+    agents = (
+        TestClient(create_app(store)).get("/v1/agents").json()["agents"]  # type: ignore[arg-type]
+    )
     assert [a["key"] for a in agents] == ["red", "blue", "green", "yellow"]
 
 
@@ -190,7 +196,9 @@ pg = pytest.mark.skipif(not os.environ.get("CERBERE_TEST_DSN"), reason="no test 
 
 
 @pg
-def test_visitor_scans_signs_in_and_claims_the_report(dsn) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+def test_visitor_scans_signs_in_and_claims_the_report(
+    dsn,
+) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
     from cerbere_flow.models import Severity
     from cerbere_flow.platform_store import PostgresPlatformStore
 
