@@ -18,3 +18,18 @@ Example projects for the before/after workflow live in `examples/`
 Each rule must eventually have multiple positive, negative, fixed and boundary fixtures across
 supported language and framework versions. Expected results must be independently reviewed before
 benchmark metrics are published.
+
+
+## Reproducible rule benchmark
+
+A labelled JSONL corpus now includes positive and negative examples for selected
+Python and JavaScript rules. Run it with:
+
+```bash
+grepurpl-benchmark --manifest benchmarks/manifest.jsonl --root . --rules rules/semgrep.yml --output benchmark-report.json
+```
+
+The report records per-rule TP/FP/FN/TN, precision, recall, false-positive and
+false-negative rates, runtime and indeterminate cases. This corpus is a regression
+suite, not a representative sample of production repositories. Expand and review
+it before making broad detection-quality claims.
