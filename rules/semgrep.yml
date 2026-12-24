@@ -113,7 +113,7 @@ rules:
     metadata:
       category: security
       cwe: ["CWE-79"]
-    pattern: 'dangerouslySetInnerHTML={{..., __html: $VALUE, ...}}'
+    pattern-regex: 'dangerouslySetInnerHTML\\s*=\\s*\\{\\s*\\{\\s*__html\\s*:'
   - id: grepurpl.javascript.tls-verification-disabled
     languages: [javascript, typescript]
     severity: WARNING
