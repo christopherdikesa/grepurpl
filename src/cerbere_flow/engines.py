@@ -522,7 +522,7 @@ def _trivy_database_error(
 
     next_update = timestamp("NextUpdate")
     downloaded = timestamp("DownloadedAt") or timestamp("UpdatedAt")
-    current = now or datetime.now(timezone.utc)
+    current = now or datetime.now(UTC)
     if next_update is None or downloaded is None:
         return "Trivy vulnerability database timestamps are missing; refresh the cache"
     if downloaded > current + timedelta(minutes=5):
