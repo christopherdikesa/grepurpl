@@ -17,7 +17,7 @@ daemon, host firewall, mandatory access control or a disposable VM boundary.
 4. Apply the production secrets policy: worker gets only its queue/database
    role credential and a narrowly scoped read-only source-fetch token. Never
    pass API signing keys, OIDC secrets, cloud credentials or tenant secrets.
-5. Run `scripts/run-rootless-worker.sh` as the dedicated worker account.
+5. Run `sh scripts/run-rootless-worker.sh` as the dedicated worker account.
 6. Confirm the effective seccomp profile and test network, filesystem, process,
    memory and disk limits on the actual host before accepting customer jobs.
 
