@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from cerbere_flow.benchmark import run_semgrep_benchmark
@@ -27,8 +28,15 @@ def main(argv: list[str] | None = None) -> int:
         args.output.write_text(rendered, encoding="utf-8")
     else:
         print(rendered, end="")
-    has_mismatch = any(case["status"] == "mismatch" for case in report["cases"])
-    return 2 if report["indeterminate_count"] or has_mismatch else 0
+    mismatches = [case for case in report["cases"] if case["status"] == "mismatch"]
+    if mismatches:
+        print("Benchmark mismatches: " + json.dumps(mismatches, sort_keys=True), file=sys.stderr)
+    if report["indeterminate_count"]:
+        print(
+            "Benchmark indeterminate cases: " + str(report["indeterminate_count"]),
+            file=sys.stderr,
+        )
+    return 2 if report["indeterminate_count"] or mismatches else 0
 
 
 if __name__ == "__main__":
