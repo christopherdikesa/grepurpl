@@ -40,10 +40,13 @@ services:
   worker:
     build: .
     # Keep the analyzer role separate: no OIDC settings, IP salt, or API secrets.
-    command: ["cerbere-worker", "--rules", "rules/semgrep.yml", "--workspace-dir", "/tmp/grepurpl-workspaces"]
+    command:
+      - sh
+      - -c
+      - cp -a /opt/trivy-cache /tmp/trivy-cache && export CERBERE_TRIVY_CACHE_DIR=/tmp/trivy-cache && exec cerbere-worker --rules rules/semgrep.yml --workspace-dir /tmp/grepurpl-workspaces
     environment:
       CERBERE_DATABASE_URL: postgresql://postgres:dev@db:5432/postgres
-      CERBERE_TRIVY_CACHE_DIR: /opt/trivy-cache
+      CERBERE_TRIVY_CACHE_DIR: /tmp/trivy-cache
       GREPURPL_TRIVY_MAX_DB_AGE_HOURS: ${GREPURPL_TRIVY_MAX_DB_AGE_HOURS:-72}
       HOME: /tmp
       XDG_CACHE_HOME: /tmp/.cache
