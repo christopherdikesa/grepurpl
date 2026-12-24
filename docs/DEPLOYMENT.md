@@ -42,4 +42,4 @@ uvicorn --factory cerbere_flow.server:create_app_from_env --host 127.0.0.1 --por
 
 Put a TLS-terminating gateway with rate limiting in front of the API. The uploads directory and the worker's workspace directory should be on encrypted storage with a retention policy.
 
-When CERBERE_ENV=production, startup rejects common development database passwords, non-HTTPS OIDC endpoints, weak configured IP salts, and proxy trust without valid trusted CIDRs. Trivy's binary version and database version/update timestamps are retained in each audit; before-and-after verification refuses to compare different Trivy database snapshots.
+When CERBERE_ENV=production, startup rejects common development database passwords, non-HTTPS OIDC endpoints, weak configured IP salts, and proxy trust without valid trusted CIDRs. Trivy's binary version and database version/update timestamps are retained in each audit; before-and-after verification refuses to compare different Trivy database snapshots. Refresh or rebuild the offline database at least every 72 hours, and sooner if Trivy's NextUpdate timestamp requires it.
