@@ -44,7 +44,7 @@ def test_zip_audit_report_is_json_serialisable_and_versioned(tmp_path: Path, mon
     report = audit_zip_archive(archive, rules_path=_rules(tmp_path))
     data = report_to_dict(report)
     json.dumps(data, default=str)
-    assert data["schema_version"] == 3
+    assert data["schema_version"] == 4
     assert report.source_kind == "zip"
     assert report.rules_digest.startswith("sha256:")
     assert report.score.score_status == "ready"
