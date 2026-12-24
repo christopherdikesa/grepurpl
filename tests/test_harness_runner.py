@@ -135,7 +135,7 @@ def test_runner_accepts_rootless_daemon_preflight(
         )
 
     def forbidden_popen(*args, **kwargs):
-        raise AssertionError("This test only verifies the daemon preflight")
+        raise OSError("simulated Docker launch failure after successful preflight")
 
     monkeypatch.setattr("cerbere_flow.runner.subprocess.run", rootless_info)
     monkeypatch.setattr("cerbere_flow.runner.subprocess.Popen", forbidden_popen)
