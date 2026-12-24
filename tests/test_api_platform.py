@@ -88,7 +88,7 @@ def test_public_scan_needs_no_login_and_never_stores_the_raw_ip() -> None:
     assert len(sent["ip_hash"]) == 32
 
 
-def test_forwarded_ip_is_trusted_only_behind_a_proxy() -> None:
+def test_forwarded_ip_is_ignored_without_an_explicit_proxy_allowlist() -> None:
     def hash_for(trust: bool, forwarded: str) -> str:
         store = Fake()
         app = create_app(store, public_ip_salt="s", trust_proxy=trust)  # type: ignore[arg-type]
@@ -97,8 +97,8 @@ def test_forwarded_ip_is_trusted_only_behind_a_proxy() -> None:
         )
         return store.public[0]["ip_hash"]
 
-    assert hash_for(True, "1.1.1.1") != hash_for(True, "2.2.2.2")
-    # Not behind a proxy: a spoofed header must not let a visitor dodge the rate limit.
+    # Enabling proxy parsing alone is insufficient: an explicit trusted CIDR is required.
+    assert hash_for(True, "1.1.1.1") == hash_for(True, "2.2.2.2")
     assert hash_for(False, "1.1.1.1") == hash_for(False, "2.2.2.2")
 
 
