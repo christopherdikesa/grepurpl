@@ -129,7 +129,7 @@ def test_compare_works_on_a_real_report_end_to_end(tmp_path: Path, monkeypatch) 
     rules.write_text("rules: []\n", encoding="utf-8")
     report = report_to_dict(audit_directory(project, rules_path=rules, engines=("semgrep",)))
     result = compare_reports(json.loads(json.dumps(report, default=str)), report)
-    assert result.status == "no_baseline_findings"
+    assert result.status == "not_comparable"
 
 
 def test_missing_engine_version_is_not_comparable() -> None:
