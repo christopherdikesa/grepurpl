@@ -38,19 +38,22 @@ def main(argv: list[str] | None = None) -> int:
                 Path(args.private_key).read_bytes(),
                 key_id=args.key_id,
             )
-            args.output.write_text(json.dumps(envelope, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            rendered = json.dumps(envelope, indent=2, sort_keys=True) + "\n"
+            args.output.write_text(rendered, encoding="utf-8")
             return 0
         if args.command == "verify-report":
             envelope = json.loads(args.envelope.read_text(encoding="utf-8"))
-            valid = isinstance(envelope, dict) and verify_provenance(\n                envelope, args.public_key.read_bytes()\n            )\n            if not valid:
+            valid = isinstance(envelope, dict) and verify_provenance(
+                envelope, args.public_key.read_bytes()
+            )
+            if not valid:
                 print("Signature or report digest verification failed.", file=sys.stderr)
                 return 1
             print("Signature and report digest verified.")
             return 0
-        args.output.write_text(
-            json.dumps(create_python_sbom(tool_version=__version__), indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        sbom_document = create_python_sbom(tool_version=__version__)
+        rendered = json.dumps(sbom_document, indent=2, sort_keys=True) + "\n"
+        args.output.write_text(rendered, encoding="utf-8")
         return 0
     except (OSError, ValueError) as exc:
         print(f"grepurpl-attest: {exc}", file=sys.stderr)
