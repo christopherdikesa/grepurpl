@@ -117,9 +117,6 @@ def compare_reports(
     versions_before = {(str(e.get("engine")), str(e.get("version"))) for e in _engines(before)}
     versions_after = {(str(e.get("engine")), str(e.get("version"))) for e in _engines(after)}
     if versions_before != versions_after:
-        caveats.append("Engine versions differ between audits; results may not be strictly "
-                       "comparable.")
-    if versions_before != versions_after:
         return _not_comparable(
             "The two audits used different engine versions; results are not strictly comparable."
         )
