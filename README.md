@@ -40,8 +40,10 @@ $ cerbere-compare before.json after.json
 | **Before/after fix verification** with separate fully verified, partially verified, regression and non-comparable states | ✅ |
 | **Audit API + PostgreSQL queue + worker** (GitHub link or ZIP upload, per-tenant isolation) | ✅ new in 0.4 |
 | **Dependency fix agent** with re-audit proof and draft PR | ✅ new in 0.4 |
-| Explicit engine and per-language rule-count coverage; incomplete audits withhold the numeric score | ✅ |
+| Explicit engine, per-language and per-rule execution coverage; incomplete audits withhold the numeric score | ✅ |
 | Dynamic "break it" validation, private repos, auto-fix PRs, hosted dashboard and subscription | 🛣️ see the [Roadmap](docs/ROADMAP.md) |
+
+The repository/product brand is grepurpl. The Python distribution, import namespace and legacy CLI entry points retain the compatibility names `cerbere-flow`, `cerbere_flow` and `cerbere-*`.
 
 ## Quick start
 
