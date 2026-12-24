@@ -16,7 +16,7 @@ services:
     image: postgres:16
     environment:
       POSTGRES_PASSWORD: dev
-    ports: ["5434:5432"]
+    ports: ["127.0.0.1:5434:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       # Applied automatically the first time the database volume is created.
@@ -29,23 +29,42 @@ services:
   api:
     build: .
     environment: *env
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     volumes: ["uploads:/data/uploads"]
     depends_on:
       db: {condition: service_healthy}
 
   worker:
     build: .
-    command: ["cerbere-worker", "--rules", "rules/semgrep.yml"]
-    environment: *env
+    # Keep the analyzer role separate: no OIDC settings, IP salt, or API secrets.
+    command: ["cerbere-worker", "--rules", "rules/semgrep.yml", "--workspace-dir", "/tmp/grepurpl-workspaces"]
+    environment:
+      CERBERE_DATABASE_URL: postgresql://postgres:dev@db:5432/postgres
+      CERBERE_TRIVY_CACHE_DIR: /opt/trivy-cache
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     volumes: ["uploads:/data/uploads"]
     depends_on:
       db: {condition: service_healthy}
+    read_only: true
+    user: app
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 2g
+    cpus: 2.0
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 4096
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m
+      - /var/tmp:rw,noexec,nosuid,nodev,size=64m
 
   scheduler:
     build: .
     command: ["grepurpl-scheduler"]
-    environment: *env
+    environment:
+      CERBERE_DATABASE_URL: postgresql://postgres:dev@db:5432/postgres
     depends_on:
       db: {condition: service_healthy}
 
