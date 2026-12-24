@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
 import ipaddress
+from collections.abc import Callable, Sequence
 from typing import Any
 from uuid import UUID
 
