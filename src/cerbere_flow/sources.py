@@ -8,6 +8,7 @@ number of bytes read, not on sizes declared by the archive header.
 from __future__ import annotations
 
 import hashlib
+import os
 import stat
 import zipfile
 from pathlib import Path
