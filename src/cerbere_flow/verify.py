@@ -91,7 +91,10 @@ def compare_reports(
     for name, report in (("before", before), ("after", after)):
         if report.get("schema_version") not in SUPPORTED_SCHEMA_VERSIONS:
             raise ValueError(f"Unsupported or missing schema_version in '{name}' report")
-    if before.get("rules_digest") != after.get("rules_digest"):
+    before_digest, after_digest = before.get("rules_digest"), after.get("rules_digest")
+    if not isinstance(before_digest, str) or not before_digest or not isinstance(after_digest, str) or not after_digest:
+        return _not_comparable("A Semgrep rule-pack digest is missing.")
+    if before_digest != after_digest:
         return _not_comparable("The two audits used different Semgrep rule packs.")
     if {str(e.get("engine")) for e in _engines(before)} != {
         str(e.get("engine")) for e in _engines(after)
@@ -114,14 +117,20 @@ def compare_reports(
     baseline = len(before_items)
 
     caveats: list[str] = []
+    all_engines = _engines(before) + _engines(after)
+    if any(
+        not isinstance(engine.get("version"), str)
+        or not engine.get("version", "").strip()
+        or engine.get("version", "").strip().lower() == "unknown"
+        for engine in all_engines
+    ):
+        return _not_comparable("An engine version was not recorded.")
     versions_before = {(str(e.get("engine")), str(e.get("version"))) for e in _engines(before)}
     versions_after = {(str(e.get("engine")), str(e.get("version"))) for e in _engines(after)}
     if versions_before != versions_after:
         return _not_comparable(
             "The two audits used different engine versions; results are not strictly comparable."
         )
-    if "unknown" in {v for _, v in versions_before | versions_after}:
-        return _not_comparable("An engine version was not recorded.")
     for name, report in (("before", before), ("after", after)):
         score = report.get("score")
         if isinstance(score, Mapping) and score.get("score_status") == "incomplete_coverage":
