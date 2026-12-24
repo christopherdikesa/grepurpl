@@ -22,7 +22,8 @@ SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3, 4}
 
 @dataclass(frozen=True, slots=True)
 class RemediationReport:
-    status: str  # verified | partially_verified | regressions_detected | no_baseline_findings | not_comparable
+    status: str  # verified | partially_verified | regressions_detected |
+                  # no_baseline_findings | not_comparable
     baseline_findings: int
     resolved_findings: int
     remaining_findings: int
@@ -92,7 +93,10 @@ def compare_reports(
         if report.get("schema_version") not in SUPPORTED_SCHEMA_VERSIONS:
             raise ValueError(f"Unsupported or missing schema_version in '{name}' report")
     before_digest, after_digest = before.get("rules_digest"), after.get("rules_digest")
-    if not isinstance(before_digest, str) or not before_digest or not isinstance(after_digest, str) or not after_digest:
+    if (
+        not isinstance(before_digest, str) or not before_digest
+        or not isinstance(after_digest, str) or not after_digest
+    ):
         return _not_comparable("A Semgrep rule-pack digest is missing.")
     if before_digest != after_digest:
         return _not_comparable("The two audits used different Semgrep rule packs.")
@@ -120,7 +124,11 @@ def compare_reports(
     all_engines = _engines(before) + _engines(after)
     for engine in all_engines:
         version = engine.get("version")
-        if not isinstance(version, str) or not version.strip() or version.strip().lower() == "unknown":
+        if (
+            not isinstance(version, str)
+            or not version.strip()
+            or version.strip().lower() == "unknown"
+        ):
             return _not_comparable("An engine version was not recorded.")
     for report in (before, after):
         schema_version = report.get("schema_version")
@@ -156,7 +164,8 @@ def compare_reports(
     versions_after = {engine_identity(e) for e in _engines(after)}
     if versions_before != versions_after:
         return _not_comparable(
-            "The two audits used different engine or Trivy database versions; results are not strictly comparable."
+            "The two audits used different engine or Trivy database versions; "
+            "results are not strictly comparable."
         )
     for name, report in (("before", before), ("after", after)):
         score = report.get("score")
