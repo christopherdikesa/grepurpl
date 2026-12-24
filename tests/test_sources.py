@@ -108,7 +108,6 @@ def test_directory_snapshot_is_deterministic_and_skips_symlinks(tmp_path: Path) 
     assert snapshot_directory(src, tmp_path / "w3").commit_sha != one.commit_sha
 
 
-
 def test_directory_snapshot_caps_actual_read_after_stat_race(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
