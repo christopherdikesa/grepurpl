@@ -13,7 +13,7 @@ Every assessment must keep these concepts separate:
 1. **Observed-risk score** — deterministic score derived from confirmed findings
    in the checks that actually ran.
 2. **Rule execution coverage** — executed applicable rules divided by the
-   applicable rules in a named, versioned rule pack.
+   applicable rules in a named, versioned rule pack, broken down by detected language.
 3. **Unconfirmed signals** — detections that have not met the confirmation bar.
 4. **Verification status** — whether a finding was independently validated,
    not merely emitted by a scanner.
@@ -25,6 +25,8 @@ application will be breached. CVSS v4.0 describes vulnerability severity; it
 does not measure the security of an entire repository.
 
 ## v0.1 implementation
+
+Audit reports now include `language_rule_coverage`: for each detected language, the number of rules in the configured Semgrep pack, the number considered executed, and a status (`complete`, `partial`, `not_executed`, or `unsupported`). This is a rule-count and source-scope indicator, not a precision/recall measurement. The aggregate score gate remains conservative and withholds a score when the enabled engine/source checks are incomplete.
 
 The current internal primitive uses explicit, versioned severity weights:
 
@@ -78,7 +80,7 @@ Do not publish a score until all are true:
 - Expected findings and expected non-findings are reviewed by humans.
 - Precision, recall, false-positive rate and false-negative rate are measured
   per rule and per language.
-- Coverage and unsupported-language limitations are visible to users.
+- Per-language rule counts and unsupported-language limitations are visible to users.
 - Results are reproducible for the same commit, engine and rule-pack versions.
 - Score changes are explainable and covered by regression tests.
 - The model has been compared against established tools on the same fixtures.
