@@ -20,7 +20,7 @@ def _fake_docker(tmp_path: Path, security_options: str) -> Path:
 
 
 def test_rootless_worker_script_refuses_rootful_daemon(tmp_path: Path) -> None:
-    docker = _fake_docker(tmp_path, '["name=seccomp,profile=builtin"]')
+    _fake_docker(tmp_path, '["name=seccomp,profile=builtin"]')
     env = os.environ | {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}",
         "SECURITY_OPTIONS": '["name=seccomp,profile=builtin"]',
