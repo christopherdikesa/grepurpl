@@ -16,7 +16,7 @@ import signal
 import subprocess
 import threading
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -518,7 +518,7 @@ def _trivy_database_error(
             parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
         except ValueError:
             return None
-        return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
+        return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
 
     next_update = timestamp("NextUpdate")
     downloaded = timestamp("DownloadedAt") or timestamp("UpdatedAt")
