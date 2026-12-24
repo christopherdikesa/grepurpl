@@ -5,7 +5,7 @@
 Required: CERBERE_DATABASE_URL, CERBERE_OIDC_ISSUER, CERBERE_OIDC_AUDIENCE,
 CERBERE_OIDC_JWKS_URL. Optional: CERBERE_OIDC_TENANT_CLAIM (default tenant_id),
 CERBERE_UPLOAD_DIR (enables ZIP upload), CERBERE_CORS_ORIGINS (comma-separated),
-GREPURPL_IP_SALT (enables anonymous public scans), GREPURPL_TRUST_PROXY=1 (behind a proxy).
+GREPURPL_IP_SALT (enables anonymous public scans), GREPURPL_TRUST_PROXY=1 and GREPURPL_TRUSTED_PROXY_CIDRS (behind explicitly trusted proxies).
 """
 
 from __future__ import annotations
