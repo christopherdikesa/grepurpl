@@ -141,7 +141,16 @@ def snapshot_directory(source: Path, destination: Path) -> RetrievedRepository:
         ):
             skipped.append(name)
             continue
-        data = path.read_bytes()
+        # The file may grow or be replaced after stat(); cap the actual read.
+        try:
+            with path.open("rb") as handle:
+                data = handle.read(MAX_SINGLE_FILE_BYTES + 1)
+        except OSError:
+            skipped.append(name)
+            continue
+        if len(data) > MAX_SINGLE_FILE_BYTES or total + len(data) > MAX_TOTAL_BYTES:
+            skipped.append(name)
+            continue
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
