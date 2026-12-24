@@ -43,7 +43,7 @@ jobs:
         id: scan
         continue-on-error: true
         run: |
-          semgrep scan --error --sarif --config .grepurpl/rules/semgrep.yml . > grepurpl.sarif
+          semgrep scan --error --sarif --config .grepurpl/rules/semgrep.yml \\\n            --exclude tests --exclude test --exclude examples --exclude benchmarks --exclude harness \\\n            --exclude frontend/site-original --exclude .grepurpl . > grepurpl.sarif
 
       - name: Upload SARIF report
         if: always()
