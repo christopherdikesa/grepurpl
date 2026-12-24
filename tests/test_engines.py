@@ -171,6 +171,7 @@ def test_trivy_uses_configured_cache_dir(tmp_path: Path, monkeypatch) -> None:
     metadata.parent.mkdir(parents=True)
     now = datetime.now(timezone.utc)
     metadata.write_text(json.dumps({
+        "Version": 2,
         "UpdatedAt": (now - timedelta(hours=1)).isoformat(),
         "DownloadedAt": (now - timedelta(hours=1)).isoformat(),
         "NextUpdate": (now + timedelta(hours=5)).isoformat(),
@@ -198,6 +199,7 @@ def test_trivy_database_expired_next_update_fails_closed(tmp_path: Path) -> None
     metadata.parent.mkdir()
     now = datetime.now(timezone.utc)
     metadata.write_text(json.dumps({
+        "Version": 2,
         "UpdatedAt": (now - timedelta(days=2)).isoformat(),
         "DownloadedAt": (now - timedelta(days=2)).isoformat(),
         "NextUpdate": (now - timedelta(hours=1)).isoformat(),
@@ -210,6 +212,7 @@ def test_trivy_database_maximum_age_is_enforced(tmp_path: Path) -> None:
     metadata.parent.mkdir()
     now = datetime.now(timezone.utc)
     metadata.write_text(json.dumps({
+        "Version": 2,
         "UpdatedAt": (now - timedelta(days=4)).isoformat(),
         "DownloadedAt": (now - timedelta(days=4)).isoformat(),
         "NextUpdate": (now + timedelta(days=1)).isoformat(),
