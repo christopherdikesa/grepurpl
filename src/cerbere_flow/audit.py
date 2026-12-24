@@ -129,6 +129,8 @@ def _assess(
     incomplete_source = bool(
         retrieved.skipped_files
         or inventory.truncated
+        or inventory.parse_errors
+        or inventory.unsupported_files
         or unsupported_languages
         or not inventory.languages
     )
