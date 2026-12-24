@@ -12,7 +12,6 @@ x-env: &env
   GREPURPL_TRUSTED_PROXY_CIDRS: ${GREPURPL_TRUSTED_PROXY_CIDRS:-}
   CERBERE_CORS_ORIGINS: http://localhost:3000
   CERBERE_UPLOAD_DIR: /data/uploads
-  GITHUB_TOKEN: ${GITHUB_TOKEN:-}
 
 services:
   db:
