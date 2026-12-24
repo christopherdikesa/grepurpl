@@ -516,7 +516,16 @@ def run_trivy_filesystem(
     version = scanner_version or _tool_version(["trivy", "--version"])
     cache = cache_dir or (Path(os.environ[TRIVY_CACHE_ENV]) if TRIVY_CACHE_ENV in os.environ
                           else None)
-    freshness_error = _trivy_database_error(cache)
+    try:
+        max_db_age_hours = int(os.environ.get("GREPURPL_TRIVY_MAX_DB_AGE_HOURS", "72"))
+        if max_db_age_hours < 1:
+            raise ValueError
+    except ValueError:
+        return EngineResult(
+            "trivy", version, "error", (),
+            "GREPURPL_TRIVY_MAX_DB_AGE_HOURS must be a positive integer",
+        )
+    freshness_error = _trivy_database_error(cache, max_age_hours=max_db_age_hours)
     if freshness_error:
         return EngineResult("trivy", version, "error", (), freshness_error)
     command = [
