@@ -8,7 +8,7 @@ already available in production.
 Provision a dedicated worker host or VM. Do not run untrusted workloads on the
 API host. The worker must have:
 
-- a rootless Docker daemon owned by a dedicated service account;
+- a rootless Docker daemon owned by a dedicated service account; the runner now checks Docker SecurityOptions and fails closed if the daemon does not report rootless mode;
 - no Docker socket mounted into any validation container;
 - seccomp plus AppArmor/SELinux where supported;
 - outbound network denied at the host/firewall layer as well as in Docker;
@@ -131,3 +131,13 @@ Still required before production:
 
 The runner is implemented but has not been validated against a live Docker
 daemon in CI; CI tests cover the control harness and fail-closed authorization.
+
+
+### Rootless daemon preflight (implemented)
+
+Before creating a validation container, the runner executes Docker's read-only
+info query and requires a SecurityOptions entry containing name=rootless.
+Missing Docker, malformed output, daemon errors or a rootful daemon all fail
+closed as indeterminate. Unit tests cover both rejection of a rootful daemon
+and progression past preflight for a rootless daemon. A live rootless daemon
+integration test and host-level adversarial isolation tests remain required.

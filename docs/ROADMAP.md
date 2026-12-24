@@ -1,87 +1,95 @@
-# Roadmap: from CLI to hosted service
+# Roadmap: from evidence-driven scanner to production security platform
 
-Product goal: connect a GitHub repository or upload a ZIP; Cerbere finds vulnerabilities, attacks
-the code to confirm them, proposes fixes, and proves — with a percentage — that the fixed code is
-better. A subscription adds continuous protection.
+grepurpl's product goal is an auditable security workflow: inspect a source snapshot, identify actionable risks, validate only what can be safely validated, propose reviewable changes, and preserve evidence that supports each conclusion.
 
-Status legend: ✅ done · 🔨 next · 🛣️ later. Order is by dependency, not by date.
+Status legend: ✅ implemented in the repository · 🟡 partial / experimental · 🔴 not implemented or externally gated.
 
-## Phase 1 — Trustworthy static core (✅ mostly done)
+## Phase 1 — Isolated execution and worker trust boundary
 
-- ✅ Public GitHub ingestion pinned to a commit SHA
-- ✅ ZIP upload and local-folder ingestion with hardening
-- ✅ Semgrep (local rules) + Trivy adapters, normalised evidence, stable fingerprints
-- ✅ Before/after verification with an effectiveness percentage
-- ✅ Gitleaks secret scanning (values always redacted)
-- 🔨 Secret scanning of git history (requires fetching history; GitHub App flow)
-- 🔨 Grow the rule pack and the labelled benchmark (positive / negative / fixed / boundary fixtures per rule)
-- 🔨 JavaScript/TypeScript, Go and Java rules (today only Python is covered; other languages make coverage "incomplete")
+**Goal:** untrusted repositories cannot reach credentials, other tenants, internal services or the worker host, and cannot exhaust shared infrastructure.
 
-## Phase 2 — "Break it": dynamic validation (🛣️)
+- 🟡 Separate API, worker and database roles; the Compose worker is non-root, read-only, capability-restricted and resource-limited.
+- 🟡 Static analyzers do not intentionally execute repository code, but currently run inside the long-lived worker container rather than a disposable per-job sandbox.
+- 🟡 Dynamic harness argv applies no network, read-only source, non-root UID, dropped capabilities, no-new-privileges and basic resource limits.
+- 🔴 Provision and verify a dedicated rootless runtime or microVM/gVisor host.
+- 🔴 Enforce host-level egress denial/allowlists, seccomp and AppArmor/SELinux policy, disk quotas and per-job process-tree cleanup.
+- 🔴 Add adversarial isolation tests against the actual deployed runtime, including cross-tenant and host/metadata access attempts.
 
-Goal: move findings from `detected` to `confirmed` with evidence.
+**Release gate:** do not run customer-controlled executable workloads until the host/runtime controls are deployed and independently tested. Current static analysis remains the only supported customer-source execution mode.
 
-- Per-class confirmation strategies (e.g. SQL injection payloads against the extracted function or a
-  generated harness; dependency-reachability checks for CVEs).
-- Runs **only** in disposable sandboxes: no network, non-root, dropped capabilities, CPU/memory/time
-  limits, read-only source mount.
-- **Explicit authorization required**; never against third-party production systems.
-- Output: a reproducible exploit regression test per confirmed finding.
+## Phase 2 — Detection quality and measurable coverage
 
-Why it matters commercially: once findings are *confirmed*, the observed-risk score becomes
-computable (it is withheld today while signals are unresolved), and the fix proof becomes
-"exploit passes before, fails after".
+**Goal:** measure rule quality rather than infer it from scanner output volume.
 
-## Phase 3 — Fix suggestions (🛣️)
+- ✅ Local Semgrep rules and explicit engine/language/rule coverage metadata.
+- 🟡 Positive and negative Python fixtures exist for selected rules.
+- 🔴 Expand labelled vulnerable, safe, fixed and boundary fixtures across Python, JavaScript/TypeScript, dependency manifests, secrets, IaC and deployment configuration.
+- 🔴 Add a reproducible benchmark runner and publish per-rule precision, recall, false-positive rate, false-negative rate, runtime and indeterminate rate.
+- 🔴 Keep a held-out evaluation set and require review for rule changes that materially alter quality.
 
-- AI-proposed patches with explanation; AI may propose, **never** upgrades severity or confidence.
-- Every suggested patch is re-audited with `cerbere-compare`; only patches with no regressions are
-  offered.
-- Pull-request creation through a GitHub App.
-- Repository content is treated as untrusted data in every prompt (prompt-injection boundary).
+**Release gate:** no production-grade or broad language-coverage claim without a labelled benchmark and documented limitations.
 
-## Phase 4 — Hosted product (🔨)
+## Phase 3 — Dynamic validation
 
-- ✅ PostgreSQL persistence for completed reports and normalized findings, with actor-scoped reads
-- ✅ Read-only FastAPI endpoints for reports and findings; protected routes default-deny
-- ✅ OIDC JWT verification (RS256/ES256, issuer/audience/expiry, HTTPS JWKS) and verified tenant scoping
-- 🔨 Identity-provider configuration, tenant provisioning and production session lifecycle
-- 🔨 Background queue, audit submission API and disposable worker deployment
-- 🛣️ Web dashboard, private-repository access, GitHub App and billing
+**Goal:** distinguish a static signal from a reproducible vulnerability in the exact customer revision.
 
-- Web app: "Connect GitHub" (GitHub App, least-privilege) or "Upload ZIP"; report page with
-  coverage, findings, evidence and before/after proof.
-- Private-repository access, queue + disposable workers, signed provenance-rich reports.
-- Public scoring **only after** the release gates in [Scoring](SCORING.md) are met (labelled
-  benchmark, per-rule precision/recall, comparison with established tools).
-- No customer source used for model training by default.
+- 🟡 Authorization model is revision- and scenario-scoped; the SQL harness exercises Cerbere-owned vulnerable/fixed SQLite controls.
+- 🟡 Runner validates image digest, bounds output, enforces a timeout and performs best-effort cleanup.
+- 🔴 Persist approvals and evidence through the product/API.
+- 🔴 Build and sign the harness image; pin its digest in deployment policy.
+- 🔴 Implement rule-specific adapters that safely validate customer code without running arbitrary repository scripts.
+- 🔴 Run the harness on the isolated runtime from Phase 1 and test cleanup under timeout, crash and worker restart.
+- 🔴 Bind validated evidence to finding identity and exact before/after source revisions.
 
-## Phase 5 — Subscription (🛣️)
+**Release gate:** the current harness is a control test only. It must never label a customer finding as confirmed.
 
-Candidate plan structure (to validate with users):
+## Phase 4 — Remediation and regression proof
 
-| Tier | Includes |
-| --- | --- |
-| Free | Public repos, limited audits per month |
-| Pro | Private repos, fix suggestions, before/after proofs, history |
-| Team | Continuous monitoring on every push/PR, rule-pack updates, alerts, PR comments, CI gate |
+**Goal:** every offered patch is reviewable, tested and re-audited; unsafe or unverified changes are withheld.
 
-"Preventing attacks" is delivered as **prevention before merge** (CI gates, blocking regressions,
-dependency-update alerts, rule updates) — Cerbere does not claim to stop attacks in production.
+- ✅ Pinned Python dependency updates with patch output and same-configuration re-audit.
+- 🟡 Supported dependency fixes can produce draft pull requests after verification.
+- 🔴 Add rule-specific code and configuration fixes with narrow diffs and explicit confidence.
+- 🔴 Add test selection and regression execution in the isolated environment.
+- 🔴 Extend verification to Docker, CI, IaC and cloud configuration without claiming universal auto-fix.
+- 🔴 Require zero introduced findings and complete comparable evidence before a patch is marked verified.
+
+**Release gate:** AI or heuristics may propose a patch; only deterministic checks and reviewable evidence may approve its status.
+
+## Phase 5 — Provenance, attestations and supply chain
+
+**Goal:** a report can be independently tied to the exact source, rules, tools, databases and remediation evidence that produced it.
+
+- ✅ Reports retain source revision/digest, scanner versions, rule-pack digest, finding evidence hashes and Trivy database metadata.
+- 🟡 Stable fingerprints support before/after comparison.
+- 🔴 Define a versioned provenance schema covering source snapshot, engines, rule pack, database versions, runtime/harness image digest, timestamps, findings and remediation evidence.
+- 🔴 Generate CycloneDX or SPDX SBOMs for scanned dependencies and the grepurpl release artifacts.
+- 🔴 Sign reports and release attestations with managed keys; publish verification instructions and key-rotation policy.
+- 🔴 Add tamper-evident storage/retention and verify signatures before displaying trusted status.
+
+**Release gate:** hashes alone are not signatures. Do not claim signed reports or complete software supply-chain attestation until keys, signatures and verification are implemented.
+
+## Phase 6 — Production operations and integrations
+
+**Goal:** turn the existing API and web surface into a dependable multi-tenant service.
+
+- ✅ FastAPI submission/read endpoints, PostgreSQL queue, worker, scheduled scans and tenant-scoped persistence are present.
+- 🟡 OIDC token validation and tenant scoping exist; production identity-provider provisioning and operational lifecycle need deployment validation.
+- 🔴 GitHub App installation and least-privilege repository permissions.
+- 🔴 CI/PR integration with status checks, policy gates and verified regression reporting.
+- 🔴 Production tenant onboarding, SSO/RBAC, audit logs, quotas, abuse controls, observability, backup/restore and incident runbooks.
+- 🔴 Billing, subscription lifecycle and customer support operations.
+- 🔴 Reliability and security validation under realistic concurrent load.
+
+**Release gate:** deploy with managed secrets, TLS, database backups, alerting, tested disaster recovery and a documented incident process.
 
 ## Claims we will not make
 
-- "Your code is X % secure" / "100 % secure".
-- A public grade before calibration.
-- That a fix is effective without naming the checks that support it.
+- "Your code is X% secure" or "100% secure".
+- That a static match is an exploitable vulnerability without rule-specific confirmation.
+- That the dynamic harness validates customer applications before the adapter exists.
+- That Docker flags alone create a complete hostile-code sandbox.
+- That reports are signed or supply-chain attestations are complete before cryptographic verification exists.
+- That remediation is a universal autonomous code repair system.
 
-
-## Status update (v0.4)
-
-- ✅ Audit submission API (GitHub URL, ZIP upload), PostgreSQL job queue, worker, quotas
-- ✅ Dependency fix agent with re-audit verification; draft PR publisher
-- ✅ Real-PostgreSQL integration tests in CI
-- 🔨 Frontend wired to the API (list audits, status, report)
-- 🔨 GitHub App installation flow (replaces personal tokens for PRs)
-- 🔨 Rule-specific exploit reproduction before any finding is called `confirmed`
-- 🔨 Scheduled re-scans of monitored repositories and diff against the previous audit
+See [Production readiness](PRODUCTION-READINESS.md), [Sandbox threat model](SANDBOX-THREAT-MODEL.md), [Validation policy](VALIDATION.md) and [Dynamic validation runbook](DYNAMIC-VALIDATION-RUNBOOK.md).

@@ -1,16 +1,74 @@
-# grepurpl
+<p align="center">
+  <img src="Assets/Logo%20Icon.png" alt="grepurpl logo" width="112" />
+</p>
 
-**Evidence-driven static security audits — with a before/after record of what disappeared, what remains and what was introduced.**
+<h1 align="center">grepurpl</h1>
 
-Point grepurpl at a GitHub repository, a ZIP upload or a local folder. It inspects the
-source **without ever running it**, reports security signals with traceable evidence, and —
-once you have fixed your code — re-audits it and tells you *how many* of the original findings
-are really gone, and whether the fix introduced new ones.
+<p align="center">
+  <strong>Security findings you can inspect. Fixes you can verify.</strong>
+</p>
 
-```text
-$ cerbere-audit --zip my-app.zip --output before.json
-$ cerbere-audit --zip my-app-fixed.zip --output after.json
-$ cerbere-compare before.json after.json
+<p align="center">
+  Evidence-driven security assessment for software repositories — from static detection to controlled validation and before/after remediation proof.
+</p>
+
+<p align="center">
+  <a href="https://github.com/christopherdikesa/grepurpl/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/christopherdikesa/grepurpl/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/christopherdikesa/grepurpl/actions/workflows/frontend.yml"><img alt="Frontend CI" src="https://github.com/christopherdikesa/grepurpl/actions/workflows/frontend.yml/badge.svg?branch=main"></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></a>
+  <a href="https://github.com/christopherdikesa/grepurpl/releases"><img alt="GitHub release" src="https://img.shields.io/github/v/release/christopherdikesa/grepurpl?include_prereleases"></a>
+</p>
+
+---
+
+## The problem
+
+Security scanners produce alerts. Teams still need to understand what was inspected, whether a finding is actionable, what remains after a fix, and whether a change introduced new risk.
+
+grepurpl is built around an evidence-first workflow:
+
+1. **Inspect** a repository snapshot without running its code.
+2. **Record** findings with scanner identity, source revision, file location and evidence fingerprints.
+3. **Fix** supported dependency issues through a reviewable patch.
+4. **Re-scan** the changed snapshot with the same checks.
+5. **Compare** what disappeared, what remains and what was introduced.
+
+A clean scan is not proof that software is secure. A static finding is not automatically a confirmed vulnerability. grepurpl reports coverage and uncertainty instead of hiding them behind a score.
+
+## What is implemented
+
+| Capability | Current state |
+| --- | --- |
+| Public GitHub repository ingestion pinned to a commit | Available |
+| ZIP and local-folder ingestion with archive/path protections | Available |
+| Static analysis using local Semgrep rules | Available for selected Python, JavaScript and TypeScript patterns |
+| Dependency vulnerability analysis | Trivy, using a freshness-checked offline database |
+| Secret detection | Gitleaks; secret values are redacted and discarded |
+| Normalised evidence and stable finding fingerprints | Available |
+| Before/after comparison | Available; refuses incomplete or incompatible comparisons |
+| Audit API, PostgreSQL queue and worker | Available |
+| Dependency remediation | Pinned Python dependency updates with re-audit; supported draft PR flow |
+| Dynamic validation | Experimental control harness only; does not confirm customer findings |
+| Hosted dashboard and platform workflows | Present; production identity, worker isolation and operations still require deployment hardening |
+| Signed reports, SBOM and end-to-end provenance | Not yet complete |
+
+The distribution and compatibility namespaces remain `cerbere-flow`, `cerbere_flow` and `cerbere-*`. The product/repository brand is **grepurpl**.
+
+## How verification works
+
+Run the same audit configuration against the baseline and candidate snapshots:
+
+```bash
+cerbere-audit --path ./app --output before.json
+# Apply and review your fix.
+cerbere-audit --path ./app-fixed --output after.json
+cerbere-compare before.json after.json
+```
+
+Example output:
+
+```json
 {
   "status": "partially_verified",
   "baseline_findings": 5,
@@ -21,169 +79,136 @@ $ cerbere-compare before.json after.json
 }
 ```
 
-> **Non-negotiable principle.** A clean scan is not proof that software is secure, and a scanner
-> finding is not automatically a confirmed vulnerability. grepurpl always shows what it
-> inspected, what it did **not** inspect, which checks failed or were skipped, and how each
-> conclusion was reached. See [Scoring](docs/SCORING.md).
-
-## What it does today (v0.6.0)
-
-| Capability | Status |
-| --- | --- |
-| Audit a **public GitHub repo** (pinned to an immutable commit SHA) | ✅ |
-| Audit an **uploaded ZIP** (zip-slip, zip-bomb, symlink protection) | ✅ new in 0.2 |
-| Audit a **local folder** (isolated copy, symlinks never followed) | ✅ new in 0.2 |
-| Static analysis with local Semgrep rules for selected Python, JavaScript and TypeScript patterns (SQL injection, command injection, dynamic evaluation, unsafe deserialization, raw HTML, SSRF signals and disabled TLS verification) | ✅ |
-| Dependency vulnerabilities via Trivy (offline database) | ✅ |
-| **Hard-coded secrets** via Gitleaks — values redacted at the source, never stored | ✅ new in 0.3 |
-| Normalised findings: scanner, version, commit/digest, file, line, CWE, evidence hash, stable fingerprint | ✅ |
-| **Before/after fix verification** with separate fully verified, partially verified, regression and non-comparable states | ✅ |
-| **Audit API + PostgreSQL queue + worker** (GitHub link or ZIP upload, per-tenant isolation) | ✅ new in 0.4 |
-| **Pinned Python dependency updates** with re-audit comparison and supported draft PRs | ✅ new in 0.4 |
-| Explicit engine, per-language and per-rule execution coverage; incomplete audits withhold the numeric score | ✅ |
-| Dynamic "break it" validation, private repos, auto-fix PRs, hosted dashboard and subscription | 🛣️ see the [Roadmap](docs/ROADMAP.md) |
-
-The repository/product brand is grepurpl. The Python distribution, import namespace and legacy CLI entry points retain the compatibility names `cerbere-flow`, `cerbere_flow` and `cerbere-*`.
+The percentage is the share of baseline findings no longer reported by the same completed checks. It is **not** a measure of how secure the application is. If rule packs, engines or coverage differ, the comparison is withheld.
 
 ## Quick start
 
-Requires Python 3.11+.
+Requires Python 3.11 or newer.
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-python -m pip install -e ".[dev]"      # installs Semgrep too
-pytest && ruff check . && mypy src
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+pytest
+ruff check .
+mypy src
 ```
 
-Install [Trivy](https://trivy.dev) and [Gitleaks](https://github.com/gitleaks/gitleaks) separately
-(any version of Gitleaks >= 8.19, which provides the `dir` command), and provision Trivy's
-vulnerability database out of band, then point Cerbere at it:
+Install the scanner binaries separately:
+
+- [Semgrep](https://semgrep.dev)
+- [Trivy](https://trivy.dev)
+- [Gitleaks](https://github.com/gitleaks/gitleaks) (8.19+)
+
+Trivy must use a provisioned offline vulnerability database. Configure its cache:
 
 ```bash
-export CERBERE_TRIVY_CACHE_DIR=/opt/trivy-cache   # where the offline DB lives
-export GITHUB_TOKEN=ghp_...                        # optional, raises the GitHub API rate limit
+export CERBERE_TRIVY_CACHE_DIR=/opt/trivy-cache
+export GITHUB_TOKEN=ghp_... # optional, read-only; increases GitHub API rate limits
 ```
 
-### Run an audit
+### Audit a repository
 
 ```bash
-cerbere-audit https://github.com/OWNER/REPOSITORY --output report.json   # public GitHub repo
-cerbere-audit --zip app.zip --output report.json                         # uploaded archive
-cerbere-audit --path ./my-project --output report.json                   # local folder
-cerbere-audit --path ./my-project --engines semgrep,gitleaks             # choose engines
+# Public GitHub repository
+cerbere-audit https://github.com/OWNER/REPOSITORY --output report.json
+
+# ZIP archive
+cerbere-audit --zip app.zip --output report.json
+
+# Local directory
+cerbere-audit --path ./my-project --output report.json
+
+# Select engines
+cerbere-audit --path ./my-project --engines semgrep,gitleaks
 ```
 
-Run from the repository root (the default ruleset is `rules/semgrep.yml`), or pass `--rules`.
+Run from the repository root to use `rules/semgrep.yml`, or pass a rules file with `--rules`.
 
 | Exit code | Meaning |
 | ---: | --- |
-| 0 | Audit completed and the assessment is score-ready |
-| 2 | Report produced, but incomplete coverage or unresolved signals (numeric score withheld) |
-| 1 | The audit could not be completed (bad input, network error, …) |
+| `0` | Audit completed and assessment is score-ready |
+| `2` | Report exists, but coverage is incomplete or signals remain unresolved |
+| `1` | Audit could not be completed |
 
-### Verify a fix
+### Try the bundled example
 
 ```bash
-cerbere-audit --path ./app          --output before.json
-# ... fix the code ...
-cerbere-audit --path ./app-fixed    --output after.json
+cerbere-audit --path examples/vulnerable-app --engines semgrep --output before.json
+cerbere-audit --path examples/partially-fixed-app --engines semgrep --output after.json
 cerbere-compare before.json after.json
 ```
 
-`cerbere-compare` only produces a percentage when both audits used **the same rule pack**, the
-same engines, and every engine completed. Otherwise it answers `not_comparable` — a scanner that
-crashed after your fix must never look like a perfect fix. Details: [Remediation verification](docs/REMEDIATION.md).
+## Run the API and worker
 
-Try it on the bundled examples:
+Install server dependencies and apply the database migrations:
 
 ```bash
-cerbere-audit --path examples/vulnerable-app       --engines semgrep --output before.json
-cerbere-audit --path examples/partially-fixed-app  --engines semgrep --output partial.json
-cerbere-compare before.json partial.json     # 3 of 5 findings resolved -> 60 %
+python -m pip install -e ".[server]"
+psql "$CERBERE_DATABASE_URL" \
+  -f migrations/001_audit_storage.sql \
+  -f migrations/002_audit_jobs.sql \
+  -f migrations/003_public_scans_schedules_inbox.sql
 ```
 
-## Run the platform (API + worker)
-
-Users submit a GitHub link or a ZIP; a worker audits it; they read the report.
+Start the worker and API as separate processes:
 
 ```bash
-pip install ".[server]"
-psql "$CERBERE_DATABASE_URL" -f migrations/001_audit_storage.sql -f migrations/002_audit_jobs.sql
-cerbere-worker --rules rules/semgrep.yml &                                   # runs the audits
-uvicorn --factory cerbere_flow.server:create_app_from_env                    # serves the API
-
-curl -X POST $API/v1/audits -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-     -d '{"repository_url": "https://github.com/OWNER/REPO"}'                # 202 queued
-curl $API/v1/audits/$ID -H "Authorization: Bearer $TOKEN"                    # report when done
+cerbere-worker --rules rules/semgrep.yml
+uvicorn --factory cerbere_flow.server:create_app_from_env
 ```
 
-See [API](docs/API.md), [Deployment](docs/DEPLOYMENT.md) and [Persistence](docs/PERSISTENCE.md).
-The API never runs scanners inside a request, never trusts a client-supplied identity, and keeps
-each tenant's audits invisible to the others.
-
-## Run everything with Docker
-
-`docker compose up --build` starts the database, API, worker and scheduler with all engines installed
-(needed on Windows, where Semgrep does not run). See [Docker](docs/DOCKER.md).
-
-## Platform features
-
-Anonymous public scans, scheduled scans, four SecOps agents with an inbox, and an MCP server so your
-coding agent can audit code locally. See [Platform features](docs/PLATFORM.md) and
-[Supabase + Vercel deployment](docs/SUPABASE-VERCEL.md).
-
-## Fix and prove
+Submit and retrieve an audit:
 
 ```bash
-cerbere-fix --path ./my-app --patch-out fix.patch   # propose + re-audit + verify, files untouched
-cerbere-fix https://github.com/OWNER/REPO --open-pr # draft PR, only if the fix is verified
+curl -X POST "$API/v1/audits" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"repository_url":"https://github.com/OWNER/REPO"}'
+
+curl "$API/v1/audits/$ID" -H "Authorization: Bearer $TOKEN"
 ```
 
-Today it upgrades vulnerable Python dependencies pinned in `requirements*.txt`. A change is
-offered only when a second audit (same rules, same engines) no longer reports the vulnerability and
-introduces nothing new. See [Fix agent](docs/FIX-AGENT.md).
+For local development, `docker compose up --build` starts PostgreSQL, API, worker and scheduler. It uses development credentials and is **not a production deployment template**.
 
-## Safety boundaries
+## Security model and limitations
 
-- Source code, build scripts, package hooks and tests are **never executed**.
-- Only canonical public `https://github.com/OWNER/REPO` URLs are accepted (SSRF boundary).
-- ZIP uploads: path traversal is rejected, symlinks/encrypted entries are skipped, limits apply to
-  the bytes *actually* decompressed.
-- Secret values are redacted by Gitleaks itself and discarded by Cerbere: reports contain the rule, file
-  and line only. Never commit reports of a real audit to a public place anyway.
-- Analyzers run with a minimal environment (no inherited tokens or credentials).
-- Semgrep uses the checked-in local ruleset — no remote rule downloads at audit time.
-- A missing or stale Trivy database is reported as a failure, never as "no vulnerabilities".
-- Production deployments must run analyzers in disposable, resource-limited, network-isolated workers.
+- Repository source, manifests, archives and metadata are untrusted input.
+- Static analysis does not run repository code, build scripts, package hooks or tests.
+- ZIP extraction rejects traversal and applies limits to bytes actually decompressed.
+- Secret values are redacted by Gitleaks and are not retained in findings.
+- Semgrep uses the checked-in ruleset; audit-time remote rule downloads are not required.
+- Missing or stale Trivy data is an engine failure, never a clean vulnerability result.
+- The dynamic SQL harness exercises Cerbere-owned vulnerable/fixed controls. It does **not** validate customer application code and cannot mark customer findings confirmed.
+- Docker flags are defense in depth, not a complete sandbox. Production workers still require a dedicated rootless runtime or microVM/gVisor, host-level egress controls, mandatory access controls, ephemeral per-job isolation and tested cleanup.
+- Remediation currently targets supported pinned Python dependency updates; it is not a general-purpose code repair agent.
+- Signed provenance, SBOM publication, production tenant lifecycle, GitHub App integration and billing are not represented as completed capabilities.
+
+Read the [sandbox threat model](docs/SANDBOX-THREAT-MODEL.md) and [production readiness gates](docs/PRODUCTION-READINESS.md) before deploying with untrusted repositories.
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Source ingestion: GitHub, ZIP, folder](docs/REPOSITORY-INGESTION.md)
-- [Analysis engines](docs/ENGINES.md)
-- [Scoring contract](docs/SCORING.md)
-- [Remediation verification (the "% effective" proof)](docs/REMEDIATION.md)
-- [API](docs/API.md) · [Deployment](docs/DEPLOYMENT.md) · [Persistence](docs/PERSISTENCE.md)
-- [Fix agent](docs/FIX-AGENT.md) · [Sandbox threat model](docs/SANDBOX-THREAT-MODEL.md) · [Dynamic validation runbook](docs/DYNAMIC-VALIDATION-RUNBOOK.md)
-- [Validation and benchmark policy](docs/VALIDATION.md)
-- [Roadmap: from CLI to hosted service](docs/ROADMAP.md)
-- [Benchmark corpus](benchmarks/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+| Document | Description |
+| --- | --- |
+| [Architecture](docs/ARCHITECTURE.md) | Components and trust boundaries |
+| [API](docs/API.md) | HTTP API contract |
+| [Deployment](docs/DEPLOYMENT.md) | Roles, environment and deployment guidance |
+| [Docker](docs/DOCKER.md) | Local container workflow |
+| [Engines](docs/ENGINES.md) | Scanner adapters and coverage |
+| [Scoring](docs/SCORING.md) | Assessment and score semantics |
+| [Remediation](docs/REMEDIATION.md) | Before/after verification contract |
+| [Fix agent](docs/FIX-AGENT.md) | Supported automated dependency updates |
+| [Sandbox threat model](docs/SANDBOX-THREAT-MODEL.md) | Attacker model and required isolation |
+| [Dynamic validation runbook](docs/DYNAMIC-VALIDATION-RUNBOOK.md) | Experimental harness and rollout gates |
+| [Validation policy](docs/VALIDATION.md) | Finding lifecycle and benchmark requirements |
+| [Production readiness](docs/PRODUCTION-READINESS.md) | Six engineering phases and release gates |
+| [Roadmap](docs/ROADMAP.md) | Product direction |
+| [Benchmark corpus](benchmarks/README.md) | Fixture and evaluation policy |
+| [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) | Project policies |
 
-## About the percentages
+## Contributing
 
-Two numbers exist, and they mean different things:
-
-1. **Fix effectiveness (%)** — share of baseline findings no longer reported by the *same*
-   checks. Reproducible and verifiable today.
-2. **Observed-risk score (`observed-risk-v0.1`)** — experimental and internal-only. Its weights are
-   provisional engineering defaults, not CVSS, not a compliance result and not a validated security
-   grade. It must not be shown publicly until calibrated on an independently labelled benchmark.
-
-Neither means "your code is X % secure".
-
-## Security
-
-Please do not report vulnerabilities in public issues. See [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome. Security vulnerabilities should be reported privately; see [SECURITY.md](SECURITY.md).
 
 ## License
 

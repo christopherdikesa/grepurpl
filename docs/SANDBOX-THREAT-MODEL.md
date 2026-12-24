@@ -92,3 +92,12 @@ evidence handling, and integration tests are implemented.
   provisioning, custom seccomp/AppArmor policy management, container-level
   wall-clock/process-tree enforcement, disposable database orchestration,
   authorization persistence, or dynamic finding confirmation.
+
+
+### Rootless daemon preflight
+
+The opt-in runner now checks Docker SecurityOptions before starting a container
+and returns an indeterminate result if rootless mode is not reported. This
+prevents accidental launch through a rootful daemon. It does not provision or
+attest the daemon, apply host firewall policy, or prove isolation against a
+container escape. Those remain deployment gates.

@@ -80,3 +80,80 @@ def test_runner_output_capture_is_bounded() -> None:
     _drain_bounded(io.BytesIO(b"x" * 32), 16, overflow, chunks)
     assert b"".join(chunks) == b"x" * 16
     assert overflow.is_set()
+
+
+
+def test_runner_refuses_rootful_docker_daemon_before_container_start(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    import subprocess
+
+    def rootful_info(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout='["name=seccomp,profile=builtin"]',
+            stderr="",
+        )
+
+    def forbidden_popen(*args, **kwargs):
+        raise AssertionError("A rootful Docker daemon must never launch the harness")
+
+    monkeypatch.setattr("cerbere_flow.runner.subprocess.run", rootful_info)
+    monkeypatch.setattr("cerbere_flow.runner.subprocess.Popen", forbidden_popen)
+    grant = AuthorizationGrant(
+        repository="owner/project",
+        commit_sha="a" * 40,
+        scenario="sql-injection",
+        approved_by="security-owner",
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
+        authorized=True,
+    )
+    result = run_sql_injection_validation(
+        image=IMAGE,
+        workspace=tmp_path,
+        repository="owner/project",
+        commit_sha="a" * 40,
+        grant=grant,
+        harness_digest=DIGEST,
+    )
+    assert result.status is ValidationStatus.INDETERMINATE
+    assert "rootless" in result.reason.lower()
+
+
+def test_runner_accepts_rootless_daemon_preflight(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    import subprocess
+
+    def rootless_info(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout='["name=seccomp,profile=builtin", "name=rootless"]',
+            stderr="",
+        )
+
+    def forbidden_popen(*args, **kwargs):
+        raise OSError("simulated Docker launch failure after successful preflight")
+
+    monkeypatch.setattr("cerbere_flow.runner.subprocess.run", rootless_info)
+    monkeypatch.setattr("cerbere_flow.runner.subprocess.Popen", forbidden_popen)
+    grant = AuthorizationGrant(
+        repository="owner/project",
+        commit_sha="a" * 40,
+        scenario="sql-injection",
+        approved_by="security-owner",
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
+        authorized=True,
+    )
+    result = run_sql_injection_validation(
+        image=IMAGE,
+        workspace=tmp_path,
+        repository="owner/project",
+        commit_sha="a" * 40,
+        grant=grant,
+        harness_digest=DIGEST,
+    )
+    assert result.status is ValidationStatus.INDETERMINATE
+    assert "execution or report failure" in result.reason.lower()
