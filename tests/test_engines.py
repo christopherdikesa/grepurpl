@@ -197,7 +197,7 @@ def test_trivy_database_missing_metadata_fails_closed(tmp_path: Path) -> None:
 def test_trivy_database_expired_next_update_fails_closed(tmp_path: Path) -> None:
     metadata = tmp_path / "db" / "metadata.json"
     metadata.parent.mkdir()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     metadata.write_text(json.dumps({
         "Version": 2,
         "UpdatedAt": (now - timedelta(days=2)).isoformat(),
@@ -210,7 +210,7 @@ def test_trivy_database_expired_next_update_fails_closed(tmp_path: Path) -> None
 def test_trivy_database_maximum_age_is_enforced(tmp_path: Path) -> None:
     metadata = tmp_path / "db" / "metadata.json"
     metadata.parent.mkdir()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     metadata.write_text(json.dumps({
         "Version": 2,
         "UpdatedAt": (now - timedelta(days=4)).isoformat(),
