@@ -10,7 +10,7 @@ Status legend: ✅ implemented in the repository · 🟡 partial / experimental 
 
 - 🟡 Separate API, worker and database roles; the Compose worker is non-root, read-only, capability-restricted and resource-limited.
 - 🟡 Static analyzers do not intentionally execute repository code, but currently run inside the long-lived worker container rather than a disposable per-job sandbox.
-- 🟡 Dynamic harness argv applies no network, read-only source, non-root UID, dropped capabilities, no-new-privileges and basic resource limits.
+- 🟡 Dynamic harness argv applies no network, read-only source, non-root UID, dropped capabilities, no-new-privileges and basic resource limits; runner refuses rootful Docker.\n- 🟡 A production Compose overlay, selected-syscall seccomp deny-list and rootless startup guard are available; host policy and disposable per-job isolation are not verified.
 - 🔴 Provision and verify a dedicated rootless runtime or microVM/gVisor host.
 - 🔴 Enforce host-level egress denial/allowlists, seccomp and AppArmor/SELinux policy, disk quotas and per-job process-tree cleanup.
 - 🔴 Add adversarial isolation tests against the actual deployed runtime, including cross-tenant and host/metadata access attempts.
@@ -34,7 +34,7 @@ Status legend: ✅ implemented in the repository · 🟡 partial / experimental 
 **Goal:** distinguish a static signal from a reproducible vulnerability in the exact customer revision.
 
 - 🟡 Authorization model is revision- and scenario-scoped; the SQL harness exercises Cerbere-owned vulnerable/fixed SQLite controls.
-- 🟡 Runner validates image digest, bounds output, enforces a timeout and performs best-effort cleanup.
+- 🟡 Runner validates image digest, bounds output, enforces a timeout, requires a rootless Docker daemon and performs best-effort cleanup.
 - 🔴 Persist approvals and evidence through the product/API.
 - 🔴 Build and sign the harness image; pin its digest in deployment policy.
 - 🔴 Implement rule-specific adapters that safely validate customer code without running arbitrary repository scripts.
@@ -92,4 +92,4 @@ Status legend: ✅ implemented in the repository · 🟡 partial / experimental 
 - That reports are signed or supply-chain attestations are complete before cryptographic verification exists.
 - That remediation is a universal autonomous code repair system.
 
-See [Production readiness](PRODUCTION-READINESS.md), [Sandbox threat model](SANDBOX-THREAT-MODEL.md), [Validation policy](VALIDATION.md) and [Dynamic validation runbook](DYNAMIC-VALIDATION-RUNBOOK.md).
+See [Worker hardening](WORKER-HARDENING.md), [GitHub Actions integration](GITHUB-ACTION.md), [Production readiness](PRODUCTION-READINESS.md), [Sandbox threat model](SANDBOX-THREAT-MODEL.md), [Validation policy](VALIDATION.md) and [Dynamic validation runbook](DYNAMIC-VALIDATION-RUNBOOK.md).

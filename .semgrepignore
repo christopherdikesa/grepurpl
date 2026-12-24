@@ -1,0 +1,2 @@
+# Use the repository's explicit ignore policy instead of Semgrep's default test/fixture exclusions.
+:include .gitignore

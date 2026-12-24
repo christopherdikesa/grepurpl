@@ -72,6 +72,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Validate hardened worker deployment files
+        run: |
+          python -m json.tool deploy/seccomp-worker.json > /dev/null
+          docker compose -f docker-compose.yml -f docker-compose.production-worker.yml config --quiet
+
+      - name: Run labelled rule benchmark
+        run: grepurpl-benchmark --manifest benchmarks/manifest.jsonl --root . --rules rules/semgrep.yml --output benchmark-report.json
+
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grepurpl-rule-benchmark
+          path: benchmark-report.json
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: Run tests (including PostgreSQL integration)
         env:
           CERBERE_TEST_DSN: postgresql://cerbere:ci-only-password@localhost:5432/cerbere_test

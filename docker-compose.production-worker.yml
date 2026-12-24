@@ -1,0 +1,7 @@
+# Production worker overlay. Run only after configuring a dedicated rootless Docker
+# daemon and the host firewall/egress policy described in docs/PRODUCTION-READINESS.md.
+services:
+  worker:
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s

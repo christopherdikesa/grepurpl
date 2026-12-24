@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/christopherdikesa/grepurpl/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/christopherdikesa/grepurpl/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/christopherdikesa/grepurpl/actions/workflows/frontend.yml"><img alt="Frontend CI" src="https://github.com/christopherdikesa/grepurpl/actions/workflows/frontend.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/christopherdikesa/grepurpl/actions/workflows/frontend.yml"><img alt="Frontend CI" src="https://github.com/christopherdikesa/grepurpl/actions/workflows/frontend.yml/badge.svg?branch=main"></a>\n  <a href="https://github.com/christopherdikesa/grepurpl/actions/workflows/grepurpl-security.yml"><img alt="Security workflow" src="https://github.com/christopherdikesa/grepurpl/actions/workflows/grepurpl-security.yml/badge.svg?branch=main"></a>\n  <a href="https://github.com/christopherdikesa/grepurpl/actions/workflows/release-sbom.yml"><img alt="Release SBOM" src="https://github.com/christopherdikesa/grepurpl/actions/workflows/release-sbom.yml/badge.svg?branch=main"></a>
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg"></a>
   <a href="https://github.com/christopherdikesa/grepurpl/releases"><img alt="GitHub release" src="https://img.shields.io/github/v/release/christopherdikesa/grepurpl?include_prereleases"></a>
@@ -51,9 +51,25 @@ A clean scan is not proof that software is secure. A static finding is not autom
 | Dependency remediation | Pinned Python dependency updates with re-audit; supported draft PR flow |
 | Dynamic validation | Experimental control harness only; does not confirm customer findings |
 | Hosted dashboard and platform workflows | Present; production identity, worker isolation and operations still require deployment hardening |
-| Signed reports, SBOM and end-to-end provenance | Not yet complete |
+| Canonical report provenance and Ed25519 signing/verification CLI | Available; operator-managed key required |\n| SPDX 2.3 installed-Python-environment SBOM | Available; does not cover OS/container/source files |\n| Full end-to-end provenance and container/source SBOM | Not yet complete |
 
 The distribution and compatibility namespaces remain `cerbere-flow`, `cerbere_flow` and `cerbere-*`. The product/repository brand is **grepurpl**.
+
+## Quality and supply-chain evidence
+
+A labelled regression corpus measures selected Semgrep rules per rule, including
+TP/FP/FN/TN, precision, recall, false-positive/negative rates, runtime and
+indeterminate cases:
+
+```bash
+grepurpl-benchmark --manifest benchmarks/manifest.jsonl --root . --rules rules/semgrep.yml --output benchmark-report.json
+```
+
+The benchmark is deliberately small and is not a real-world accuracy guarantee.
+For reports, grepurpl can generate canonical provenance and sign it with an
+operator-managed Ed25519 key. It can also generate an SPDX 2.3 inventory of the
+installed Python environment. See [GitHub Actions integration](docs/GITHUB-ACTION.md)
+and [production readiness gates](docs/PRODUCTION-READINESS.md).
 
 ## How verification works
 

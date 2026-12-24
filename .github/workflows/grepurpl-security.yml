@@ -1,0 +1,63 @@
+name: grepurpl security check
+
+on:
+  workflow_call:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grepurpl-security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  semgrep:
+    name: grepurpl / static security rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out target repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out grepurpl reviewed rules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: christopherdikesa/grepurpl
+          ref: main
+          path: .grepurpl
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install Semgrep
+        run: python -m pip install "semgrep>=1.90,<2"
+
+      - name: Run grepurpl rules
+        id: scan
+        continue-on-error: true
+        run: |
+          semgrep scan --error --sarif --config .grepurpl/rules/semgrep.yml \
+            --exclude tests --exclude test --exclude examples --exclude benchmarks --exclude harness \
+            --exclude frontend/site-original --exclude .grepurpl . > grepurpl.sarif
+
+      - name: Upload SARIF report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grepurpl-sarif-${{ github.run_id }}
+          path: grepurpl.sarif
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Enforce security findings gate
+        if: steps.scan.outcome == 'failure'
+        run: |
+          echo "::error::grepurpl detected one or more security findings. Download the grepurpl SARIF artifact for evidence."
+          exit 1

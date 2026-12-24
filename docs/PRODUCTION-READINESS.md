@@ -8,12 +8,12 @@ This document is the operational acceptance checklist for the six engineering ph
 
 | Phase | Current posture | Blocking evidence |
 | --- | --- | --- |
-| 1. Worker isolation | Partial | Dedicated rootless runtime, host egress policy, mandatory access controls and adversarial runtime tests |
-| 2. Detection quality | Partial | Labelled multi-language corpus and per-rule precision/recall report |
-| 3. Dynamic validation | Experimental | Customer-specific adapters, persisted authorization, signed harness image and deployed sandbox |
+| 1. Worker isolation | Partial | Rootless startup guard, Compose overlay and seccomp deny-list added; still needs deployed rootless host, host egress policy, disposable per-job VM/runtime and adversarial tests |
+| 2. Detection quality | Partial | CI benchmark now reports selected Python/JavaScript rules; needs broader labelled corpus, independent review and held-out evaluation |
+| 3. Dynamic validation | Experimental | Rootless preflight enforced; still needs persisted authorization, customer-specific adapters, signed harness image and deployed sandbox |
 | 4. Remediation | Narrowly implemented | More fix classes and regression execution in isolated workers |
-| 5. Provenance | Partial | Versioned provenance record, SBOMs, signatures, key management and verification |
-| 6. Operations/integrations | Partial | GitHub App, CI gates, production tenant lifecycle, SSO/RBAC, observability, backup/restore and billing |
+| 5. Provenance | Partial | Canonical provenance + Ed25519 sign/verify and Python-environment SPDX SBOM implemented; full source/container SBOM, managed key custody/rotation and independent trust distribution remain |
+| 6. Operations/integrations | Partial | Reusable Semgrep PR workflow and release SBOM workflow added; still needs GitHub App, Code Scanning upload, production tenant lifecycle, SSO/RBAC, observability, backup/restore and billing |
 
 ## Phase 1 — Worker isolation
 
