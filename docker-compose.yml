@@ -43,7 +43,7 @@ services:
     command:
       - sh
       - -c
-      - cp -a /opt/trivy-cache /tmp/trivy-cache && export CERBERE_TRIVY_CACHE_DIR=/tmp/trivy-cache && exec cerbere-worker --rules rules/semgrep.yml --workspace-dir /tmp/grepurpl-workspaces
+      - cp -a /opt/trivy-cache /tmp/trivy-cache && mkdir -p /tmp/grepurpl-workspaces && export CERBERE_TRIVY_CACHE_DIR=/tmp/trivy-cache && exec cerbere-worker --rules rules/semgrep.yml --workspace-dir /tmp/grepurpl-workspaces
     environment:
       CERBERE_DATABASE_URL: postgresql://postgres:dev@db:5432/postgres
       CERBERE_TRIVY_CACHE_DIR: /tmp/trivy-cache
