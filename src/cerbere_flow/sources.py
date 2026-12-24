@@ -143,7 +143,12 @@ def snapshot_directory(source: Path, destination: Path) -> RetrievedRepository:
             continue
         # The file may grow or be replaced after stat(); cap the actual read.
         try:
-            with path.open("rb") as handle:
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(path, flags)
+            with os.fdopen(descriptor, "rb") as handle:
+                if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                    skipped.append(name)
+                    continue
                 data = handle.read(MAX_SINGLE_FILE_BYTES + 1)
         except OSError:
             skipped.append(name)
