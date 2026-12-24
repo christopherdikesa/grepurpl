@@ -266,7 +266,6 @@ def test_tool_versions_are_recorded_without_labels() -> None:
     assert engines._clean_version("") == "unknown"
 
 
-
 def test_analyzer_timeout_uses_process_group_kill_on_posix(monkeypatch) -> None:
     if engines.os.name != "posix":
         pytest.skip("POSIX process groups are not available")
