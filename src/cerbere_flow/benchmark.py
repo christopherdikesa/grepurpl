@@ -55,7 +55,15 @@ def calculate_metrics(
     positives, negatives = tp + fn, fp + tn
     predicted_positive = tp + fp
     return ConfusionMetrics(
-        true_positive=tp,\n        false_positive=fp,\n        false_negative=fn,\n        true_negative=tn,\n        precision=tp / predicted_positive if predicted_positive else None,\n        recall=tp / positives if positives else None,\n        false_positive_rate=fp / negatives if negatives else None,\n        false_negative_rate=fn / positives if positives else None,\n    )
+        true_positive=tp,
+        false_positive=fp,
+        false_negative=fn,
+        true_negative=tn,
+        precision=tp / predicted_positive if predicted_positive else None,
+        recall=tp / positives if positives else None,
+        false_positive_rate=fp / negatives if negatives else None,
+        false_negative_rate=fn / positives if positives else None,
+    )
 
 
 def load_manifest(path: Path, root: Path) -> tuple[BenchmarkCase, ...]:
