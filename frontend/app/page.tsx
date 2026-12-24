@@ -57,7 +57,7 @@ export default function Home() {
 
       <section className="sec">
         <h2>From code to confidence.</h2>
-        <p>See what&apos;s hiding in your code. Prove what&apos;s fixed. grepurpl maps your application, uncovers security vulnerabilities, validates real-world exploitability, and delivers actionable fixes through pull requests. Every fix is retested. Every improvement is measurable. Your security doesn&apos;t stop at a one-time audit.</p>
+        <p>See the security signals in your source. grepurpl combines static code analysis, dependency scanning and secret detection, then compares reports to show which findings disappeared, remain or were introduced. Static results are not proof of exploitability or overall security.</p>
         <div className="app-bar"><span>app.grepurpl.com</span><Link className="pill" href="/login">sign in</Link></div>
         <Image className="shot" src="/images/dashboard-preview.jpg" alt="grepurpl security overview" width={1264} height={676} />
       </section>
@@ -65,7 +65,7 @@ export default function Home() {
 
       <section className="sec">
         <h2>From vulnerable to verified.</h2>
-        <p>Connect. Analyze. Validate. Remediate. From your first repository scan to continuous security verification, grepurpl helps you understand your attack surface, uncover vulnerabilities, validate real risks, and fix them with confidence. No endless lists of unverified alerts. Just actionable findings and measurable security improvements.</p>
+        <p>Connect. Analyze. Review. Verify. grepurpl records source scope, findings, evidence and limitations, then compares before-and-after scans. It does not perform dynamic exploit validation or guarantee that a repository is secure.</p>
         <div className="steps">{steps.map(([n, t, d], i) => (
           <div className="step" key={n}><div className={`thumb ${i < 2 ? "l" : ""}`} /><b>{n}. {t}</b><p>{d}</p></div>
         ))}</div>
@@ -75,7 +75,7 @@ export default function Home() {
       <div className="darkband">
         <section className="sec">
           <h2>Stop collecting alerts. Start closing security gaps.</h2>
-          <p>grepurpl is built to bridge the gap between vulnerability detection and verified remediation. Because a vulnerability isn&apos;t truly addressed just because a scanner stops reporting it. The fix must work, and the result must be verified.</p>
+          <p>grepurpl connects detection to a repeatable before-and-after workflow. It records the rule pack, engine versions, evidence and coverage limitations. A clean static scan is not proof that software is secure.</p>
           <p>The difference is the workflow.</p>
           <div className="flow">{flow.map(([t, items], i) => (
             <div key={t} style={{ display: "contents" }}>
@@ -83,7 +83,7 @@ export default function Home() {
               {i < 3 && <span className="arrow">→</span>}
             </div>))}</div>
           <p style={{ textAlign: "center", fontSize: 10 }}>CONTINUOUS SECURITY FEEDBACK LOOP</p>
-          <p>Finding vulnerabilities is only the beginning. Traditional scanners tell you what&apos;s wrong. grepurpl aims to take security further: validate risks, help fix vulnerabilities, and verify that the fixes actually work.</p>
+          <p>grepurpl helps teams review static findings, apply supported dependency updates, and check whether a change removed existing signals without introducing new ones.</p>
           <div className="agents">Plugs directly into the coding agents you already use.<Link className="btn" href="/docs#mcp">Learn more</Link><Link className="btn" href="/docs">Read Docs</Link></div>
         </section>
         <section className="sec" style={{ paddingTop: 0 }}>
