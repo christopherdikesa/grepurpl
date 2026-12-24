@@ -52,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
             encoding="utf-8",
         )
         return 0
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"grepurpl-attest: {exc}", file=sys.stderr)
         return 2
 
