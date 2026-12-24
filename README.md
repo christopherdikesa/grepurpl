@@ -1,4 +1,4 @@
-# Cerbere Flow
+# grepurpl
 
 **Evidence-driven security audits for your code — with a before/after proof that a fix actually worked.**
 
@@ -26,21 +26,21 @@ $ cerbere-compare before.json after.json
 > inspected, what it did **not** inspect, which checks failed or were skipped, and how each
 > conclusion was reached. See [Scoring](docs/SCORING.md).
 
-## What it does today (v0.4)
+## What it does today (v0.5.2)
 
 | Capability | Status |
 | --- | --- |
 | Audit a **public GitHub repo** (pinned to an immutable commit SHA) | ✅ |
 | Audit an **uploaded ZIP** (zip-slip, zip-bomb, symlink protection) | ✅ new in 0.2 |
 | Audit a **local folder** (isolated copy, symlinks never followed) | ✅ new in 0.2 |
-| Static analysis with local Semgrep rules (SQL injection, command injection, `eval`/`exec`, unsafe `pickle`/`yaml.load`, disabled TLS verification) | ✅ |
+| Static analysis with local Semgrep rules for selected Python, JavaScript and TypeScript patterns (SQL injection, command injection, dynamic evaluation, unsafe deserialization, raw HTML, SSRF signals and disabled TLS verification) | ✅ |
 | Dependency vulnerabilities via Trivy (offline database) | ✅ |
 | **Hard-coded secrets** via Gitleaks — values redacted at the source, never stored | ✅ new in 0.3 |
 | Normalised findings: scanner, version, commit/digest, file, line, CWE, evidence hash, stable fingerprint | ✅ |
-| **Before/after fix verification** with an effectiveness percentage | ✅ |
+| **Before/after fix verification** with separate fully verified, partially verified, regression and non-comparable states | ✅ |
 | **Audit API + PostgreSQL queue + worker** (GitHub link or ZIP upload, per-tenant isolation) | ✅ new in 0.4 |
 | **Dependency fix agent** with re-audit proof and draft PR | ✅ new in 0.4 |
-| Explicit coverage states; incomplete audits withhold the numeric score | ✅ |
+| Explicit engine and per-language rule-count coverage; incomplete audits withhold the numeric score | ✅ |
 | Dynamic "break it" validation, private repos, auto-fix PRs, hosted dashboard and subscription | 🛣️ see the [Roadmap](docs/ROADMAP.md) |
 
 ## Quick start
