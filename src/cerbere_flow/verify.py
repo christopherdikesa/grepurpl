@@ -178,7 +178,9 @@ def compare_reports(
         if isinstance(schema_version, int) and schema_version >= 4:
             if not isinstance(score_status, str) or not score_status:
                 return _not_comparable(f"The '{name}' audit is missing score coverage metadata.")
-        if score_status in {"unresolved_signals", "unknown_severity"}:
+        if isinstance(score_status, str) and score_status in {
+            "unresolved_signals", "unknown_severity"
+        }:
             caveats.append(
                 f"The '{name}' audit contains unresolved or unclassified static signals; "
                 "comparison measures detection changes, not confirmed remediation."
