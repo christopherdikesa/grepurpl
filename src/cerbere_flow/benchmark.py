@@ -144,7 +144,7 @@ def run_semgrep_benchmark(
                 "status": "matched" if case.expected == observed else "mismatch",
                 "runtime_seconds": round(elapsed, 4),
             })
-        except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError, RuntimeError) as exc:
+        except (OSError, subprocess.SubprocessError, ValueError, RuntimeError) as exc:
             elapsed = time.perf_counter() - started
             total_seconds += elapsed
             indeterminate[case.rule_id] += 1
