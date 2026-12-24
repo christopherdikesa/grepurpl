@@ -104,8 +104,7 @@ def run_sql_injection_validation(
         daemon = subprocess.run(
             [docker_binary, "info", "--format", "{{json .SecurityOptions}}"],
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             text=True,
             shell=False,
             close_fds=True,
