@@ -8,7 +8,7 @@ already available in production.
 Provision a dedicated worker host or VM. Do not run untrusted workloads on the
 API host. The worker must have:
 
-- a rootless Docker daemon owned by a dedicated service account;
+- a rootless Docker daemon owned by a dedicated service account; the runner now checks Docker SecurityOptions and fails closed if the daemon does not report rootless mode;
 - no Docker socket mounted into any validation container;
 - seccomp plus AppArmor/SELinux where supported;
 - outbound network denied at the host/firewall layer as well as in Docker;
