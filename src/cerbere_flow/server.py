@@ -5,7 +5,8 @@
 Required: CERBERE_DATABASE_URL, CERBERE_OIDC_ISSUER, CERBERE_OIDC_AUDIENCE,
 CERBERE_OIDC_JWKS_URL. Optional: CERBERE_OIDC_TENANT_CLAIM (default tenant_id),
 CERBERE_UPLOAD_DIR (enables ZIP upload), CERBERE_CORS_ORIGINS (comma-separated),
-GREPURPL_IP_SALT (enables anonymous public scans), GREPURPL_TRUST_PROXY=1 and GREPURPL_TRUSTED_PROXY_CIDRS (behind explicitly trusted proxies).
+GREPURPL_IP_SALT (enables anonymous public scans), GREPURPL_TRUST_PROXY=1 and
+GREPURPL_TRUSTED_PROXY_CIDRS (behind explicitly trusted proxies).
 """
 
 from __future__ import annotations
@@ -53,7 +54,9 @@ def _validate_production_env(env: Mapping[str, str]) -> None:
         cidrs = [part.strip() for part in env.get("GREPURPL_TRUSTED_PROXY_CIDRS", "").split(",")
                  if part.strip()]
         if not cidrs:
-            raise RuntimeError("GREPURPL_TRUSTED_PROXY_CIDRS is required when proxy trust is enabled")
+            raise RuntimeError(
+                "GREPURPL_TRUSTED_PROXY_CIDRS is required when proxy trust is enabled"
+            )
         try:
             for cidr in cidrs:
                 ipaddress.ip_network(cidr, strict=False)
