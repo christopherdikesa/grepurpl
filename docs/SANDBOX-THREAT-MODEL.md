@@ -83,7 +83,12 @@ evidence handling, and integration tests are implemented.
 - Implemented: deterministic Docker argv builder with digest-pinned image,
   read-only source mount, network disabled, non-root UID, dropped capabilities,
   no-new-privileges, and basic CPU/memory/PID/file-descriptor bounds.
-- Not implemented: Docker execution, rootless daemon provisioning, seccomp/
-  AppArmor policy management, wall-clock/process-tree enforcement, disposable
-  database orchestration, authorization persistence, or dynamic finding
-  confirmation.
+- Implemented for static analyzers: POSIX subprocesses run in a new process
+  group and the complete group is killed on timeout or output overflow.
+- Defense in depth in local Compose: read-only worker root, non-root identity,
+  dropped capabilities, no-new-privileges, resource limits and bounded noexec
+  temporary filesystems.
+- Not implemented: Docker execution of dynamic harnesses, rootless daemon
+  provisioning, custom seccomp/AppArmor policy management, container-level
+  wall-clock/process-tree enforcement, disposable database orchestration,
+  authorization persistence, or dynamic finding confirmation.
