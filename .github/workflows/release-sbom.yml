@@ -11,6 +11,9 @@ permissions:
 jobs:
   sbom:
     runs-on: ubuntu-latest
+    env:
+      GREPURPL_SIGNING_KEY: ${{ secrets.GREPURPL_SIGNING_KEY }}
+      GREPURPL_SIGNING_KEY_ID: ${{ secrets.GREPURPL_SIGNING_KEY_ID }}
     timeout-minutes: 10
     steps:
       - name: Check out source
@@ -25,9 +28,6 @@ jobs:
         run: grepurpl-attest sbom --output grepurpl-python-environment.spdx.json
       - name: Sign SBOM when a release signing key is configured
         if: ${{ env.GREPURPL_SIGNING_KEY != '' && env.GREPURPL_SIGNING_KEY_ID != '' }}
-        env:
-          GREPURPL_SIGNING_KEY: ${{ secrets.GREPURPL_SIGNING_KEY }}
-          GREPURPL_SIGNING_KEY_ID: ${{ secrets.GREPURPL_SIGNING_KEY_ID }}
         run: |
           printf '%s' "$GREPURPL_SIGNING_KEY" > signing-key.pem
           chmod 600 signing-key.pem
