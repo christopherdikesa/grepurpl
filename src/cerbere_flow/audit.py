@@ -54,8 +54,8 @@ def _validated_rules(rules_path: Path) -> tuple[Path, str]:
     return resolved, "sha256:" + hashlib.sha256(resolved.read_bytes()).hexdigest()
 
 
-def _rule_languages(rules_path: Path) -> dict[str, int]:
-    """Count configured Semgrep rules per language from the versioned local pack."""
+def _rule_languages(rules_path: Path) -> dict[str, list[str]]:
+    """Return configured Semgrep rule IDs grouped by language from the local pack."""
     try:
         config = yaml.safe_load(rules_path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
@@ -63,17 +63,20 @@ def _rule_languages(rules_path: Path) -> dict[str, int]:
     raw_rules = config.get("rules") if isinstance(config, dict) else None
     if not isinstance(raw_rules, list):
         raise ValueError("Semgrep rule pack must contain a rules list")
-    counts: dict[str, int] = {}
+    rules_by_language: dict[str, list[str]] = {}
     for rule in raw_rules:
         if not isinstance(rule, dict):
             raise ValueError("Semgrep rule pack contains an invalid rule")
+        rule_id = rule.get("id")
         languages = rule.get("languages")
+        if not isinstance(rule_id, str) or not rule_id:
+            raise ValueError("Semgrep rule pack contains a rule without an id")
         if not isinstance(languages, list) or not languages:
-            raise ValueError(f"Semgrep rule '{rule.get('id', 'unknown')}' has no languages")
+            raise ValueError(f"Semgrep rule '{rule_id}' has no languages")
         for language in languages:
             if isinstance(language, str):
-                counts[language.lower()] = counts.get(language.lower(), 0) + 1
-    return counts
+                rules_by_language.setdefault(language.lower(), []).append(rule_id)
+    return rules_by_language
 
 
 def _assess(
@@ -89,7 +92,8 @@ def _assess(
     if unknown or not selected_engines:
         raise ValueError(f"Engines must be a non-empty subset of {ALL_ENGINES}")
     inventory = build_inventory(workspace)
-    rule_counts = _rule_languages(rules_path)
+    rule_catalog = _rule_languages(rules_path)
+    rule_counts = {language: len(rule_ids) for language, rule_ids in rule_catalog.items()}
     results: list[EngineResult] = []
     if "semgrep" in selected_engines:
         results.append(
@@ -121,6 +125,15 @@ def _assess(
                 "not_executed"
             ),
             "source_complete": source_complete,
+            "rules": [
+                {
+                    "rule_id": rule_id,
+                    "status": (
+                        "executed" if source_complete else "executed_partial_scope"
+                    ) if semgrep is not None and semgrep.status == "success" else "not_executed",
+                }
+                for rule_id in rule_catalog.get(language, [])
+            ],
         }
     unsupported_languages = {
         language for language in inventory.languages
