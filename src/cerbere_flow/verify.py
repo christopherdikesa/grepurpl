@@ -123,7 +123,8 @@ def compare_reports(
         if not isinstance(version, str) or not version.strip() or version.strip().lower() == "unknown":
             return _not_comparable("An engine version was not recorded.")
     for report in (before, after):
-        if report.get("schema_version", 0) >= 4:
+        schema_version = report.get("schema_version")
+        if isinstance(schema_version, int) and schema_version >= 4:
             for engine in _engines(report):
                 if engine.get("engine") == "trivy" and not all(
                     isinstance(engine.get(key), str) and engine.get(key)
