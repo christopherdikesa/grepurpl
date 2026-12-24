@@ -45,6 +45,8 @@ services:
       CERBERE_DATABASE_URL: postgresql://postgres:dev@db:5432/postgres
       CERBERE_TRIVY_CACHE_DIR: /opt/trivy-cache
       GREPURPL_TRIVY_MAX_DB_AGE_HOURS: ${GREPURPL_TRIVY_MAX_DB_AGE_HOURS:-72}
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp/.cache
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     volumes: ["uploads:/data/uploads"]
     depends_on:
