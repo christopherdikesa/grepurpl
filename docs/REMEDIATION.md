@@ -40,6 +40,7 @@ The comparison is refused when:
 
 - the two audits used different rule packs (`rules_digest` differs);
 - they ran different engine sets or engine versions;
+- the Trivy database version or update timestamps differ (schema v4+);
 - an engine version is missing or unknown;
 - any engine did not finish with `success` in either audit.
 
