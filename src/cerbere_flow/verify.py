@@ -170,16 +170,19 @@ def compare_reports(
     for name, report in (("before", before), ("after", after)):
         score = report.get("score")
         schema_version = report.get("schema_version")
-        if isinstance(score, Mapping) and score.get("score_status") != "ready":
+        score_status = score.get("score_status") if isinstance(score, Mapping) else None
+        if score_status == "incomplete_coverage":
             return _not_comparable(
-                f"The '{name}' audit does not have complete, resolved coverage; "
-                "remediation cannot be fully verified."
+                f"The '{name}' audit has incomplete coverage; remediation cannot be verified."
             )
         if isinstance(schema_version, int) and schema_version >= 4:
-            if not isinstance(score, Mapping) or score.get("score_status") != "ready":
-                return _not_comparable(
-                    f"The '{name}' audit is missing a ready score; coverage is not complete."
-                )
+            if not isinstance(score_status, str) or not score_status:
+                return _not_comparable(f"The '{name}' audit is missing score coverage metadata.")
+        if score_status in {"unresolved_signals", "unknown_severity"}:
+            caveats.append(
+                f"The '{name}' audit contains unresolved or unclassified static signals; "
+                "comparison measures detection changes, not confirmed remediation."
+            )
     if introduced:
         caveats.append(f"{introduced} new finding(s) appeared after the change (regressions).")
 
