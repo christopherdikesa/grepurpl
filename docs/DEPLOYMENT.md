@@ -16,7 +16,8 @@ host or other tenants' data.
 ## Environment
 
 | Variable | Used by | Meaning |
-| --- | --- | --- |
+| --- | --- | --- | 
+| `CERBERE_ENV` | API | Set to `production` to enforce production secret and proxy configuration checks |
 | `CERBERE_DATABASE_URL` | API, worker | PostgreSQL DSN |
 | `CERBERE_OIDC_ISSUER`, `CERBERE_OIDC_AUDIENCE`, `CERBERE_OIDC_JWKS_URL` | API | Token verification (required) |
 | `CERBERE_OIDC_TENANT_CLAIM` | API | Claim holding the tenant id (default `tenant_id`) |
