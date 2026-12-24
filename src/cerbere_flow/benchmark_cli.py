@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
         args.output.write_text(rendered, encoding="utf-8")
     else:
         print(rendered, end="")
-    return 2 if report["indeterminate_count"] else 0
+    has_mismatch = any(case["status"] == "mismatch" for case in report["cases"])\n    return 2 if report["indeterminate_count"] or has_mismatch else 0
 
 
 if __name__ == "__main__":
