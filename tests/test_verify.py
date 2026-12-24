@@ -32,7 +32,7 @@ def test_effectiveness_percentage_and_regressions() -> None:
     before = report([finding("a"), finding("b"), finding("c"), finding("d", "medium")])
     after = report([finding("d", "medium"), finding("new", "low")])
     result = compare_reports(before, after)
-    assert result.status == "verified"
+    assert result.status == "regressions_detected"
     assert result.baseline_findings == 4
     assert result.resolved_findings == 3
     assert result.remaining_findings == 1
@@ -65,15 +65,28 @@ def test_different_rule_packs_are_not_comparable() -> None:
 
 def test_no_baseline_findings_has_no_percentage() -> None:
     result = compare_reports(report([]), report([finding("x")]))
-    assert result.status == "no_baseline_findings"
+    assert result.status == "regressions_detected"
     assert result.effectiveness_percent is None
     assert result.introduced_findings == 1
 
 
-def test_engine_version_change_is_a_caveat() -> None:
+def test_engine_version_change_is_not_comparable() -> None:
     result = compare_reports(report([finding("a")]), report([], version="2.0"))
-    assert result.status == "verified"
-    assert any("versions differ" in c for c in result.caveats)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
+
+
+def test_partial_remediation_is_not_marked_fully_verified() -> None:
+    result = compare_reports(report([finding("a"), finding("b")]), report([finding("b")]))
+    assert result.status == "partially_verified"
+    assert result.remaining_findings == 1
+    assert result.introduced_findings == 0
+
+
+def test_clean_baseline_with_new_finding_is_a_regression() -> None:
+    result = compare_reports(report([]), report([finding("new")]))
+    assert result.status == "regressions_detected"
+    assert result.introduced_findings == 1
 
 
 def test_missing_fingerprint_and_schema_are_rejected() -> None:
