@@ -100,7 +100,9 @@ def load_manifest(path: Path, root: Path) -> tuple[BenchmarkCase, ...]:
     if not cases:
         raise ValueError("Benchmark manifest has no cases")
     return tuple(cases)
-\n\ndef run_semgrep_benchmark(
+
+
+def run_semgrep_benchmark(
     *, manifest: Path, root: Path, rules: Path, binary: str = "semgrep"
 ) -> dict[str, Any]:
     """Run one isolated Semgrep invocation per fixture and aggregate per-rule metrics."""
