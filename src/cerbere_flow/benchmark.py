@@ -119,7 +119,7 @@ def run_semgrep_benchmark(
         started = time.perf_counter()
         try:
             completed = subprocess.run(
-                [binary, "scan", "--json", "--config", str(rules_path), "--no-git-ignore", str(target)],
+                [binary, "scan", "--json", "--config", str(rules_path), str(target)],
                 stdin=subprocess.DEVNULL, capture_output=True, text=True,
                 shell=False, close_fds=True, timeout=90, check=False,
             )
