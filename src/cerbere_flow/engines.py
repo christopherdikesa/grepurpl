@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import threading
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -459,6 +460,44 @@ def parse_trivy_payload(
 
 
 
+def _trivy_database_error(
+    cache_dir: Path | None, *, now: datetime | None = None, max_age_hours: int = 72
+) -> str | None:
+    """Return a fail-closed reason when the offline Trivy DB is absent or stale."""
+    if cache_dir is None:
+        return "Trivy cache directory is not configured"
+    metadata_path = cache_dir / "db" / "metadata.json"
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return "Trivy vulnerability database metadata is missing or invalid; refresh the cache"
+    if not isinstance(metadata, dict):
+        return "Trivy vulnerability database metadata is invalid; refresh the cache"
+
+    def timestamp(key: str) -> datetime | None:
+        value = metadata.get(key)
+        if not isinstance(value, str):
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
+
+    next_update = timestamp("NextUpdate")
+    downloaded = timestamp("DownloadedAt") or timestamp("UpdatedAt")
+    current = now or datetime.now(timezone.utc)
+    if next_update is None or downloaded is None:
+        return "Trivy vulnerability database timestamps are missing; refresh the cache"
+    if downloaded > current + timedelta(minutes=5):
+        return "Trivy vulnerability database timestamp is in the future; refresh the cache"
+    if current >= next_update:
+        return "Trivy vulnerability database has passed NextUpdate; refresh the cache"
+    if current - downloaded > timedelta(hours=max_age_hours):
+        return f"Trivy vulnerability database is older than {max_age_hours} hours; refresh the cache"
+    return None
+
+
 def run_trivy_filesystem(
     root: Path,
     *,
@@ -477,6 +516,9 @@ def run_trivy_filesystem(
     version = scanner_version or _tool_version(["trivy", "--version"])
     cache = cache_dir or (Path(os.environ[TRIVY_CACHE_ENV]) if TRIVY_CACHE_ENV in os.environ
                           else None)
+    freshness_error = _trivy_database_error(cache)
+    if freshness_error:
+        return EngineResult("trivy", version, "error", (), freshness_error)
     command = [
         "trivy", "fs", "--format", "json", "--scanners", "vuln",
         "--skip-dirs", ".git,node_modules,.venv,venv",
