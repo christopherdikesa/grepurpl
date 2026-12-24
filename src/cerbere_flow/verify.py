@@ -130,13 +130,16 @@ def compare_reports(
                     for key in ("database_version", "database_updated_at", "database_next_update")
                 ):
                     return _not_comparable("Trivy database provenance is missing.")
-    def engine_identity(engine: Mapping[str, object]) -> tuple[str, str, str | None, str | None]:
+    def engine_identity(
+        engine: Mapping[str, object]
+    ) -> tuple[str, str, str | None, str | None, str | None]:
         name = str(engine.get("engine"))
         return (
             name,
             str(engine.get("version")),
             str(engine.get("database_version")) if name == "trivy" and engine.get("database_version") is not None else None,
             str(engine.get("database_updated_at")) if name == "trivy" and engine.get("database_updated_at") is not None else None,
+            str(engine.get("database_next_update")) if name == "trivy" and engine.get("database_next_update") is not None else None,
         )
     versions_before = {engine_identity(e) for e in _engines(before)}
     versions_after = {engine_identity(e) for e in _engines(after)}
