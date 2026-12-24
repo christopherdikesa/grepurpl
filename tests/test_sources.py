@@ -1,3 +1,4 @@
+import os
 import stat
 import zipfile
 from pathlib import Path
@@ -105,3 +106,29 @@ def test_directory_snapshot_is_deterministic_and_skips_symlinks(tmp_path: Path) 
     assert not (tmp_path / "w1" / ".git").exists()
     (src / "pkg" / "a.py").write_text("a=2", encoding="utf-8")
     assert snapshot_directory(src, tmp_path / "w3").commit_sha != one.commit_sha
+
+
+
+def test_directory_snapshot_caps_actual_read_after_stat_race(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    target = source / "large.py"
+    target.write_bytes(b"x" * 20)
+    monkeypatch.setattr(sources, "MAX_SINGLE_FILE_BYTES", 10)
+    real_stat = Path.stat
+
+    def report_smaller(path: Path, *args, **kwargs):
+        result = real_stat(path, *args, **kwargs)
+        if path == target:
+            values = list(result)
+            values[6] = 1
+            return os.stat_result(values)
+        return result
+
+    monkeypatch.setattr(Path, "stat", report_smaller)
+    result = snapshot_directory(source, tmp_path / "snapshot")
+    assert result.files_written == 0
+    assert result.skipped_files == ("large.py",)
+    assert not (tmp_path / "snapshot" / "large.py").exists()
