@@ -72,3 +72,71 @@ rules:
       category: security
       cwe: ["CWE-295"]
     pattern: requests.$FUNC(..., verify=False, ...)
+
+  - id: grepurpl.javascript.sql-string-concatenation
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: SQL query is built by concatenating input; use parameterized queries.
+    metadata:
+      category: security
+      cwe: ["CWE-89"]
+    pattern-either:
+      - pattern: $DB.query($QUERY + $VALUE)
+      - pattern: $DB.execute($QUERY + $VALUE)
+      - pattern: $DB.raw($QUERY + $VALUE)
+  - id: grepurpl.javascript.command-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Dynamic command passed to a shell execution API; avoid shell interpretation of untrusted input.
+    metadata:
+      category: security
+      cwe: ["CWE-78"]
+    pattern-either:
+      - pattern: child_process.exec($COMMAND + $VALUE, ...)
+      - pattern: child_process.execSync($COMMAND + $VALUE, ...)
+      - pattern: exec($COMMAND + $VALUE, ...)
+      - pattern: execSync($COMMAND + $VALUE, ...)
+  - id: grepurpl.javascript.dynamic-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Dynamic eval or Function constructor can execute attacker-controlled code.
+    metadata:
+      category: security
+      cwe: ["CWE-95"]
+    pattern-either:
+      - pattern: eval($VALUE)
+      - pattern: new Function(..., $VALUE, ...)
+  - id: grepurpl.javascript.react-raw-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: React renders raw HTML; sanitize the value before using dangerouslySetInnerHTML.
+    metadata:
+      category: security
+      cwe: ["CWE-79"]
+    pattern: dangerouslySetInnerHTML={{..., __html: $VALUE, ...}}
+  - id: grepurpl.javascript.tls-verification-disabled
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: TLS certificate verification is disabled.
+    metadata:
+      category: security
+      cwe: ["CWE-295"]
+    pattern-either:
+      - pattern: new https.Agent({..., rejectUnauthorized: false, ...})
+      - pattern: new tls.TLSSocket(..., { ..., rejectUnauthorized: false, ... })
+  - id: grepurpl.javascript.request-data-to-fetch
+    languages: [javascript, typescript]
+    mode: taint
+    severity: WARNING
+    message: Request-controlled URL reaches fetch; validate destinations to prevent SSRF.
+    metadata:
+      category: security
+      cwe: ["CWE-918"]
+    pattern-sources:
+      - pattern: $REQ.query
+      - pattern: $REQ.params
+      - pattern: $REQ.body
+    pattern-sinks:
+      - pattern: fetch($URL, ...)
+      - pattern: axios.get($URL, ...)
+      - pattern: axios.post($URL, ...)
