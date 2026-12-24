@@ -181,9 +181,12 @@ def test_trivy_uses_configured_cache_dir(tmp_path: Path, monkeypatch) -> None:
         return 0, {}
 
     monkeypatch.setattr(engines, "_run_json_command", fake)
-    run_trivy_filesystem(tmp_path, commit_sha=SHA, scanner_version="1", cache_dir=cache)
+    result = run_trivy_filesystem(tmp_path, commit_sha=SHA, scanner_version="1", cache_dir=cache)
     assert "--cache-dir" in captured[0]
     assert str(cache) in captured[0]
+    assert result.database_version == "2"
+    assert result.database_updated_at == (now - timedelta(hours=1)).isoformat()
+    assert result.database_next_update == (now + timedelta(hours=5)).isoformat()
 
 
 def test_trivy_database_missing_metadata_fails_closed(tmp_path: Path) -> None:
