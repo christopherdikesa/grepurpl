@@ -83,7 +83,9 @@ def test_job_lifecycle_and_report_visibility(dsn: str) -> None:
     job = store.claim_next_job()
     assert job is not None and job.audit_id == audit_id
     assert job.engines == ("semgrep", "gitleaks")
-    assert store.get_state(audit_id, actor_id="tenant-a")["status"] == "running"  # type: ignore[index]
+    assert (
+        store.get_state(audit_id, actor_id="tenant-a")["status"] == "running"
+    )  # type: ignore[index]
     assert store.claim_next_job() is None
 
     store.complete_job(audit_id, _report(Severity.HIGH))
