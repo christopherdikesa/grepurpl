@@ -17,7 +17,7 @@ from cerbere_flow.scoring import DEFAULT_SEVERITY_WEIGHTS
 
 # Schema 2 only added inventory/taint data; the comparison reads engines, findings and
 # rules_digest, which are unchanged. Keep this in sync with audit.REPORT_SCHEMA_VERSION.
-SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3}
+SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3, 4}
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,18 +118,31 @@ def compare_reports(
 
     caveats: list[str] = []
     all_engines = _engines(before) + _engines(after)
-    if any(
-        not isinstance(engine.get("version"), str)
-        or not engine.get("version", "").strip()
-        or engine.get("version", "").strip().lower() == "unknown"
-        for engine in all_engines
-    ):
-        return _not_comparable("An engine version was not recorded.")
-    versions_before = {(str(e.get("engine")), str(e.get("version"))) for e in _engines(before)}
-    versions_after = {(str(e.get("engine")), str(e.get("version"))) for e in _engines(after)}
+    for engine in all_engines:
+        version = engine.get("version")
+        if not isinstance(version, str) or not version.strip() or version.strip().lower() == "unknown":
+            return _not_comparable("An engine version was not recorded.")
+    for report in (before, after):
+        if report.get("schema_version", 0) >= 4:
+            for engine in _engines(report):
+                if engine.get("engine") == "trivy" and not all(
+                    isinstance(engine.get(key), str) and engine.get(key)
+                    for key in ("database_version", "database_updated_at", "database_next_update")
+                ):
+                    return _not_comparable("Trivy database provenance is missing.")
+    def engine_identity(engine: Mapping[str, object]) -> tuple[str, str, str | None, str | None]:
+        name = str(engine.get("engine"))
+        return (
+            name,
+            str(engine.get("version")),
+            str(engine.get("database_version")) if name == "trivy" and engine.get("database_version") is not None else None,
+            str(engine.get("database_updated_at")) if name == "trivy" and engine.get("database_updated_at") is not None else None,
+        )
+    versions_before = {engine_identity(e) for e in _engines(before)}
+    versions_after = {engine_identity(e) for e in _engines(after)}
     if versions_before != versions_after:
         return _not_comparable(
-            "The two audits used different engine versions; results are not strictly comparable."
+            "The two audits used different engine or Trivy database versions; results are not strictly comparable."
         )
     for name, report in (("before", before), ("after", after)):
         score = report.get("score")
