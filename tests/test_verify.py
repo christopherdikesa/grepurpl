@@ -130,3 +130,23 @@ def test_compare_works_on_a_real_report_end_to_end(tmp_path: Path, monkeypatch) 
     report = report_to_dict(audit_directory(project, rules_path=rules, engines=("semgrep",)))
     result = compare_reports(json.loads(json.dumps(report, default=str)), report)
     assert result.status == "no_baseline_findings"
+
+
+
+def test_missing_engine_version_is_not_comparable() -> None:
+    before = report([finding("a")])
+    after = report([])
+    after["engines"][0].pop("version")
+    result = compare_reports(before, after)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
+
+
+def test_missing_rule_digest_is_not_comparable() -> None:
+    before = report([finding("a")])
+    after = report([])
+    before.pop("rules_digest")
+    after.pop("rules_digest")
+    result = compare_reports(before, after)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
