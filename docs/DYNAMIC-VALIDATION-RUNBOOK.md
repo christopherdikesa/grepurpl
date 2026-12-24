@@ -131,3 +131,13 @@ Still required before production:
 
 The runner is implemented but has not been validated against a live Docker
 daemon in CI; CI tests cover the control harness and fail-closed authorization.
+
+
+### Rootless daemon preflight (implemented)
+
+Before creating a validation container, the runner executes Docker's read-only
+info query and requires a SecurityOptions entry containing name=rootless.
+Missing Docker, malformed output, daemon errors or a rootful daemon all fail
+closed as indeterminate. Unit tests cover both rejection of a rootful daemon
+and progression past preflight for a rootless daemon. A live rootless daemon
+integration test and host-level adversarial isolation tests remain required.
