@@ -1,0 +1,16 @@
+{"id":"python-sql-format-vulnerable","path":"tests/fixtures/vulnerable_sql.py","rule_id":"cerbere.python.sql-string-formatting","expected":true}
+{"id":"python-sql-format-safe","path":"tests/fixtures/safe_sql.py","rule_id":"cerbere.python.sql-string-formatting","expected":false}
+{"id":"python-eval-vulnerable","path":"tests/fixtures/vulnerable_misc.py","rule_id":"cerbere.python.eval-exec","expected":true}
+{"id":"python-eval-safe","path":"tests/fixtures/safe_misc.py","rule_id":"cerbere.python.eval-exec","expected":false}
+{"id":"python-pickle-vulnerable","path":"tests/fixtures/vulnerable_misc.py","rule_id":"cerbere.python.pickle-loads","expected":true}
+{"id":"python-pickle-safe","path":"tests/fixtures/safe_misc.py","rule_id":"cerbere.python.pickle-loads","expected":false}
+{"id":"python-yaml-vulnerable","path":"tests/fixtures/vulnerable_misc.py","rule_id":"cerbere.python.yaml-unsafe-load","expected":true}
+{"id":"python-yaml-safe","path":"tests/fixtures/safe_misc.py","rule_id":"cerbere.python.yaml-unsafe-load","expected":false}
+{"id":"python-tls-vulnerable","path":"tests/fixtures/vulnerable_misc.py","rule_id":"cerbere.python.requests-verify-false","expected":true}
+{"id":"python-tls-safe","path":"tests/fixtures/safe_misc.py","rule_id":"cerbere.python.requests-verify-false","expected":false}
+{"id":"javascript-command-vulnerable","path":"benchmarks/fixtures/vulnerable.js","rule_id":"grepurpl.javascript.command-injection","expected":true}
+{"id":"javascript-command-safe","path":"benchmarks/fixtures/safe.js","rule_id":"grepurpl.javascript.command-injection","expected":false}
+{"id":"javascript-eval-vulnerable","path":"benchmarks/fixtures/vulnerable.js","rule_id":"grepurpl.javascript.dynamic-eval","expected":true}
+{"id":"javascript-eval-safe","path":"benchmarks/fixtures/safe.js","rule_id":"grepurpl.javascript.dynamic-eval","expected":false}
+{"id":"javascript-sql-vulnerable","path":"benchmarks/fixtures/vulnerable.js","rule_id":"grepurpl.javascript.sql-string-concatenation","expected":true}
+{"id":"javascript-sql-safe","path":"benchmarks/fixtures/safe.js","rule_id":"grepurpl.javascript.sql-string-concatenation","expected":false}
