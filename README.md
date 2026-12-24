@@ -26,7 +26,7 @@ $ cerbere-compare before.json after.json
 > inspected, what it did **not** inspect, which checks failed or were skipped, and how each
 > conclusion was reached. See [Scoring](docs/SCORING.md).
 
-## What it does today (v0.5.2)
+## What it does today (v0.6.0)
 
 | Capability | Status |
 | --- | --- |
