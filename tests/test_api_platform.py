@@ -197,8 +197,8 @@ pg = pytest.mark.skipif(not os.environ.get("CERBERE_TEST_DSN"), reason="no test 
 
 @pg
 def test_visitor_scans_signs_in_and_claims_the_report(
-    dsn,
-) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    dsn,  # noqa: F811
+) -> None:  # type: ignore[no-untyped-def]
     from cerbere_flow.models import Severity
     from cerbere_flow.platform_store import PostgresPlatformStore
 
