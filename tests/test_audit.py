@@ -148,7 +148,6 @@ def test_report_exposes_flattened_normalized_findings(
     assert normalized["evidence"]["fingerprint"].startswith("sha256:")
 
 
-
 def test_report_exposes_rule_coverage_per_detected_language(tmp_path: Path, monkeypatch) -> None:
     _stub_engines(monkeypatch)
     project = tmp_path / "project"
