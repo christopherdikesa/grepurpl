@@ -113,7 +113,7 @@ rules:
     metadata:
       category: security
       cwe: ["CWE-79"]
-    pattern: dangerouslySetInnerHTML={{..., __html: $VALUE, ...}}
+    pattern: 'dangerouslySetInnerHTML={{..., __html: $VALUE, ...}}'
   - id: grepurpl.javascript.tls-verification-disabled
     languages: [javascript, typescript]
     severity: WARNING
@@ -122,8 +122,8 @@ rules:
       category: security
       cwe: ["CWE-295"]
     pattern-either:
-      - pattern: new https.Agent({..., rejectUnauthorized: false, ...})
-      - pattern: new tls.TLSSocket(..., { ..., rejectUnauthorized: false, ... })
+      - pattern: 'new https.Agent({..., rejectUnauthorized: false, ...})'
+      - pattern: 'new tls.TLSSocket(..., { ..., rejectUnauthorized: false, ... })'
   - id: grepurpl.javascript.request-data-to-fetch
     languages: [javascript, typescript]
     mode: taint
