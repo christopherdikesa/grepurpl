@@ -25,7 +25,9 @@ cerbere-worker = "cerbere_flow.worker:main"
 cerbere-fix = "cerbere_flow.cli:fix_main"
 grepurpl-scheduler = "cerbere_flow.scheduler:main"
 grepurpl-fix = "cerbere_flow.cli:fix_main"
-grepurpl-mcp = "cerbere_flow.mcp_server:main"\ngrepurpl-benchmark = "cerbere_flow.benchmark_cli:main"\ngrepurpl-attest = "cerbere_flow.provenance_cli:main"
+grepurpl-mcp = "cerbere_flow.mcp_server:main"
+grepurpl-benchmark = "cerbere_flow.benchmark_cli:main"
+grepurpl-attest = "cerbere_flow.provenance_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
