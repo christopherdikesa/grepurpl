@@ -1,4 +1,6 @@
 import json
+import signal
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -262,3 +264,21 @@ def test_tool_versions_are_recorded_without_labels() -> None:
     assert engines._clean_version("1.190.0") == "1.190.0"
     assert engines._clean_version("  8.24.2  ") == "8.24.2"
     assert engines._clean_version("") == "unknown"
+
+
+
+def test_analyzer_timeout_uses_process_group_kill_on_posix(monkeypatch) -> None:
+    if engines.os.name != "posix":
+        pytest.skip("POSIX process groups are not available")
+    process = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"],
+        start_new_session=True,
+    )
+    calls: list[tuple[int, int]] = []
+    monkeypatch.setattr(engines.os, "killpg", lambda pid, sig: calls.append((pid, sig)))
+    try:
+        engines._kill_process_tree(process)
+        assert calls == [(process.pid, signal.SIGKILL)]
+    finally:
+        process.kill()
+        process.wait()
