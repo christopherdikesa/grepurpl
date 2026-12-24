@@ -130,6 +130,13 @@ def test_tenants_cannot_see_each_others_audits(dsn: str) -> None:
     assert store.list_findings(audit_id, actor_id="tenant-b") is None
     assert store.active_job_count(actor_id="tenant-b") == 0
 
+    job = store.claim_next_job()
+    assert job is not None and job.audit_id == audit_id
+    store.complete_job(audit_id, _report(Severity.HIGH))
+    assert store.get_report(audit_id, actor_id="tenant-a") is not None
+    assert store.get_report(audit_id, actor_id="tenant-b") is None
+    assert store.list_findings(audit_id, actor_id="tenant-b") is None
+
 
 def test_quota_is_enforced_atomically_under_concurrency(dsn: str) -> None:
     store = PostgresAuditStore(dsn)
