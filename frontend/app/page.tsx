@@ -7,21 +7,21 @@ import { Logo } from "./Logo";
 const steps = [
   ["01", "Connect", "Connect your GitHub repository or upload your code."],
   ["02", "Analyze", "Map your application and identify potential security weaknesses."],
-  ["03", "Validate", "Test findings to determine whether vulnerabilities are actually exploitable."],
-  ["04", "Remediate", "Get actionable fixes through pull requests and retest the updated code."],
+  ["03", "Review", "Inspect findings, evidence, scan scope and limitations."],
+  ["04", "Verify", "Compare before-and-after scans and identify remaining findings or regressions."],
 ];
 const flow = [
-  ["ARCHITECTURE & ATTACK SURFACE", ["Tech Fingerprinting", "Dependency Graph Analysis", "Entry-Point Discovery", "Sensitive-Component Mapping"]],
-  ["EXPLOIT ASSESSMENT & VALIDATION", ["SAST + DAST Correlation", "Vulnerability Validation", "Evidence of Exploitability", "Proof-of-Concept Verification"]],
-  ["AUTOMATED REMEDIATION", ["Context-Aware Code Patches", "Dependency Upgrades", "GitHub Pull Requests", "Fix-to-Finding Traceability"]],
-  ["CONTINUOUS REGRESSION TESTING", ["Re-Test Patched Code", "Regression Detection", "Remediation Verification", "Security Posture Tracking"]],
+  ["REPOSITORY CONTEXT", ["Technology and dependency inventory", "Entry-point discovery", "Sensitive-component mapping", "Per-language rule coverage"]],
+  ["STATIC SECURITY ANALYSIS", ["Semgrep source-code rules", "Trivy dependency vulnerabilities", "Gitleaks secret detection", "Traceable finding evidence"]],
+  ["REMEDIATION SUPPORT", ["Pinned Python dependency updates", "Reviewable patch output", "Re-audit supported changes", "Draft PRs for supported updates"]],
+  ["BEFORE / AFTER VERIFICATION", ["Compare the same rule pack", "Require successful engines", "Track remaining findings", "Flag newly introduced findings"]],
 ] as const;
 const faq = [
-  ["What is grepurpl?", "grepurpl finds vulnerabilities in your code, validates which ones are really exploitable, opens pull requests with fixes, and re-tests every fix."],
-  ["How does grepurpl analyze my code?", "It reads your code without ever executing it, combining dependency, secret and code analysis, then maps your attack surface so findings come with context and evidence."],
-  ["Can grepurpl exploit vulnerabilities?", "Only to validate them: in an isolated sandbox, on code you submitted and authorized, never against third-party systems or your production."],
-  ["Does grepurpl automatically fix vulnerabilities?", "It proposes fixes as draft pull requests. Nothing is merged without your review."],
-  ["Does grepurpl verify that fixes actually work?", "Yes. Each fix is re-audited with the same checks, and it is only presented as verified if the finding is gone and nothing new appeared."],
+  ["What is grepurpl?", "grepurpl performs static security assessments with source-code, dependency and secret scanning, then compares before-and-after reports to measure remediation progress."],
+  ["How does grepurpl analyze my code?", "It reads submitted source without executing it and combines configured Semgrep rules, Trivy dependency scanning and Gitleaks secret detection. Reports include evidence, language coverage and limitations."],
+  ["Does grepurpl perform dynamic exploit validation?", "No. The current assessment is static-only. It does not execute submitted code or prove that a finding is exploitable."],
+  ["What remediation does grepurpl support today?", "The fixer supports a limited set of pinned Python dependency upgrades in requirements files. It re-audits the proposed change; supported GitHub workflows can open a draft pull request. It is not a general code auto-fixer."],
+  ["What does before-and-after verification mean?", "It compares findings from the same rule pack and engine versions. A result is fully verified only when all baseline findings disappear and no new findings appear. Partial fixes and regressions have separate statuses. This is not exploit regression testing."],
 ];
 const cols: [string, string[]][] = [
   ["Product", ["Enterprise", "Pricing", "Docs", "Zapier", "Status", "View status"]],
@@ -48,7 +48,7 @@ export default function Home() {
 
       <header className="hero dots">
         <h1>Know what is vulnerable. Prove what is fixed.</h1>
-        <p>Paste any public GitHub repository URL. Get an instant security score, verified vulnerability breakdown, and automated Pull Requests.</p>
+        <p>Paste a public GitHub repository URL. Get a static security assessment with evidence, dependency and secret findings, and explicit coverage limitations.</p>
         <small>Free instant audit for public repos · No credit card · No signup required</small>
         <ScanBox />
         <Link className="under" href="/login">Or sign in to upload a ZIP of your source code.</Link>
@@ -87,7 +87,7 @@ export default function Home() {
           <div className="agents">Plugs directly into the coding agents you already use.<Link className="btn" href="/docs#mcp">Learn more</Link><Link className="btn" href="/docs">Read Docs</Link></div>
         </section>
         <section className="sec" style={{ paddingTop: 0 }}>
-          <p><b className="display">grepurpl in the loop</b> — No single scanner catches everything. grepurpl combines multiple security analysis techniques to uncover, validate and help remediate vulnerabilities. <Link className="under" href="#">Learn more</Link></p>
+          <p><b className="display">grepurpl in the loop</b> — No scanner catches everything. grepurpl combines configured static source rules, dependency vulnerability checks and secret detection. Coverage varies by language and enabled engine. <Link className="under" href="#">Learn more</Link></p>
         </section>
         <section className="faq">
           <h2>FAQ</h2>
