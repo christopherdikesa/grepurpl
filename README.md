@@ -12,7 +12,7 @@ $ cerbere-audit --zip my-app.zip --output before.json
 $ cerbere-audit --zip my-app-fixed.zip --output after.json
 $ cerbere-compare before.json after.json
 {
-  "status": "verified",
+  "status": "partially_verified",
   "baseline_findings": 5,
   "resolved_findings": 3,
   "remaining_findings": 2,
