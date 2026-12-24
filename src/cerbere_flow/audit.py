@@ -175,7 +175,8 @@ def _assess(
         "Gitleaks rules; secret values are redacted and never stored.",
         "The result covers only the configured local Semgrep rules, Trivy filesystem "
         "checks and Gitleaks secret rules.",
-        "Semgrep language coverage is rule-count based; it does not measure rule quality, precision or recall.",
+        "Semgrep language coverage is rule-count based; it does not measure "
+        "rule quality, precision or recall.",
         "A clean result is not proof that the code is secure.",
     ]
     for name in deselected:
