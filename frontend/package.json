@@ -27,6 +27,6 @@
     "eslint": "^9.19.0",
     "eslint-config-next": "^15.2.0",
     "typescript": "^5.7.3",
-    "jsdom": "^25.0.0"
+    "jsdom": "^31.3.0"
   }
 }
