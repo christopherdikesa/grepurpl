@@ -102,6 +102,7 @@ def load_manifest(path: Path, root: Path) -> tuple[BenchmarkCase, ...]:
     results: list[dict[str, Any]] = []
     grouped: dict[str, list[tuple[bool, bool]]] = defaultdict(list)
     indeterminate: dict[str, int] = defaultdict(int)
+    rule_runtimes: dict[str, list[float]] = defaultdict(list)
     total_seconds = 0.0
     for case in cases:
         target = (base / case.path).resolve(strict=True)
@@ -126,6 +127,7 @@ def load_manifest(path: Path, root: Path) -> tuple[BenchmarkCase, ...]:
                 for finding in payload["results"]
             )
             grouped[case.rule_id].append((case.expected, observed))
+            rule_runtimes[case.rule_id].append(elapsed)
             results.append({
                 "id": case.case_id, "rule_id": case.rule_id,
                 "expected": case.expected, "observed": observed,
@@ -136,6 +138,7 @@ def load_manifest(path: Path, root: Path) -> tuple[BenchmarkCase, ...]:
             elapsed = time.perf_counter() - started
             total_seconds += elapsed
             indeterminate[case.rule_id] += 1
+            rule_runtimes[case.rule_id].append(elapsed)
             results.append({
                 "id": case.case_id, "rule_id": case.rule_id,
                 "expected": case.expected, "observed": None,
@@ -152,6 +155,10 @@ def load_manifest(path: Path, root: Path) -> tuple[BenchmarkCase, ...]:
             "cases": len(pairs) + indeterminate[rule_id],
             "evaluated": len(pairs),
             "indeterminate": indeterminate[rule_id],
+            "runtime_seconds": round(sum(rule_runtimes[rule_id]), 4),
+            "mean_runtime_seconds": round(
+                sum(rule_runtimes[rule_id]) / len(rule_runtimes[rule_id]), 4
+            ) if rule_runtimes[rule_id] else None,
             "metrics": asdict(metrics) if metrics else None,
         }
     return {
