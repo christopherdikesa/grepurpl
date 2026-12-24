@@ -24,7 +24,15 @@ def _stub_engines(monkeypatch) -> None:
 
 def _rules(tmp_path: Path) -> Path:
     rules = tmp_path / "rules.yml"
-    rules.write_text("rules: []\n", encoding="utf-8")
+    rules.write_text(
+        "rules:\n"
+        "  - id: test.python.eval\n"
+        "    languages: [python]\n"
+        "    severity: WARNING\n"
+        "    message: test\n"
+        "    pattern: eval($X)\n",
+        encoding="utf-8",
+    )
     return rules
 
 
