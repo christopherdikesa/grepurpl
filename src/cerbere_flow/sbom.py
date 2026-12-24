@@ -71,7 +71,7 @@ def create_python_sbom(*, tool_version: str) -> dict[str, Any]:
         "documentNamespace": namespace,
         "creationInfo": {
             "creators": [f"Tool: grepurpl-{tool_version}"],
-            "comment": "Installed Python distributions only; does not inventory OS, container or source artifacts.",
+            "comment": (\n                "Installed Python distributions only; does not inventory OS, container " \n                "or source artifacts."\n            ),
         },
         "packages": distributions,
         "relationships": relationships,
