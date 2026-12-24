@@ -48,4 +48,8 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
         cors_origins=origins,
         public_ip_salt=env.get("GREPURPL_IP_SALT", "").strip() or None,
         trust_proxy=env.get("GREPURPL_TRUST_PROXY", "") == "1",
+        trusted_proxy_cidrs=tuple(
+            value.strip() for value in env.get("GREPURPL_TRUSTED_PROXY_CIDRS", "").split(",")
+            if value.strip()
+        ),
     )
