@@ -2,9 +2,6 @@
 # daemon and the host firewall/egress policy described in docs/PRODUCTION-READINESS.md.
 services:
   worker:
-    extends:
-      file: docker-compose.yml
-      service: worker
     init: true
     restart: unless-stopped
     stop_grace_period: 30s
