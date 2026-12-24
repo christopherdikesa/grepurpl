@@ -22,7 +22,10 @@ host or other tenants' data.
 | `CERBERE_OIDC_TENANT_CLAIM` | API | Claim holding the tenant id (default `tenant_id`) |
 | `CERBERE_UPLOAD_DIR` | API | Enables ZIP upload; must be shared with the worker (mode `0700`) |
 | `CERBERE_CORS_ORIGINS` | API | Comma-separated explicit origins (`*` is refused) |
-| `GITHUB_TOKEN` | worker | Optional, raises the GitHub API rate limit |
+| `GITHUB_TOKEN` | worker | Optional, read-only token that raises the GitHub API rate limit |
+| `GREPURPL_TRIVY_MAX_DB_AGE_HOURS` | worker | Maximum permitted offline Trivy database age (default 72 hours) |
+| `GREPURPL_TRUST_PROXY` | API | Enable forwarded-IP parsing only when the immediate peer is trusted |
+| `GREPURPL_TRUSTED_PROXY_CIDRS` | API | Comma-separated CIDRs of trusted reverse proxies; required when proxy trust is enabled |
 | `CERBERE_TRIVY_CACHE_DIR` | worker | Offline Trivy vulnerability database |
 | `CERBERE_GITHUB_TOKEN` | `cerbere-fix --open-pr` | Token allowed to push a branch and open a PR |
 
