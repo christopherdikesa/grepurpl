@@ -530,7 +530,10 @@ def _trivy_database_error(
     if current >= next_update:
         return "Trivy vulnerability database has passed NextUpdate; refresh the cache"
     if current - downloaded > timedelta(hours=max_age_hours):
-        return f"Trivy vulnerability database is older than {max_age_hours} hours; refresh the cache"
+        return (
+            f"Trivy vulnerability database is older than {max_age_hours} hours; "
+            "refresh the cache"
+        )
     return None
 
 
