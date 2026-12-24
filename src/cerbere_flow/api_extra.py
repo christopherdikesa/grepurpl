@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import ipaddress
+from collections.abc import Callable, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -42,12 +43,32 @@ def _repo(url: str) -> Any:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-def client_ip(request: Request, trust_proxy: bool) -> str:
-    if trust_proxy:
-        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        if forwarded:
-            return forwarded
-    return request.client.host if request.client else "unknown"
+def client_ip(
+    request: Request, trust_proxy: bool, trusted_proxy_cidrs: Sequence[str] = ()
+) -> str:
+    peer = request.client.host if request.client else "unknown"
+    if not trust_proxy or not trusted_proxy_cidrs or peer == "unknown":
+        return peer
+    try:
+        peer_ip = ipaddress.ip_address(peer)
+        networks = tuple(ipaddress.ip_network(value, strict=False) for value in trusted_proxy_cidrs)
+    except ValueError:
+        return peer
+    if not any(peer_ip in network for network in networks):
+        return peer
+
+    # Walk X-Forwarded-For from the trusted edge inward. Never trust the
+    # left-most value: clients can prepend arbitrary values before a proxy
+    # appends the address it actually observed.
+    forwarded = request.headers.get("x-forwarded-for", "")
+    for raw in reversed(forwarded.split(",")):
+        try:
+            candidate = ipaddress.ip_address(raw.strip())
+        except ValueError:
+            continue
+        if not any(candidate in network for network in networks):
+            return str(candidate)
+    return peer
 
 
 def register_platform_routes(
@@ -57,6 +78,7 @@ def register_platform_routes(
     *,
     ip_salt: str | None,
     trust_proxy: bool,
+    trusted_proxy_cidrs: Sequence[str] = (),
 ) -> None:
     @app.get("/v1/agents")
     def agents() -> dict[str, Any]:
@@ -70,7 +92,7 @@ def register_platform_routes(
         repo = _repo(body.repository_url)
         try:
             scan_id = store.create_public_scan(
-                ip_hash=hash_ip(client_ip(request, trust_proxy), ip_salt),
+                ip_hash=hash_ip(client_ip(request, trust_proxy, trusted_proxy_cidrs), ip_salt),
                 repository=repo.full_name,
                 source_ref=f"https://github.com/{repo.full_name}",
             )

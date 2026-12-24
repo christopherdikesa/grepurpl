@@ -1,12 +1,12 @@
-# Cerbere web
+# grepurpl web
 
-Next.js App Router frontend for Cerbere.
+Next.js App Router frontend for grepurpl.
 
 ## Local development (PowerShell)
 
 ```powershell
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -14,11 +14,16 @@ Open http://localhost:3000.
 
 ## Routes
 
-- `/` — public product landing page and repository URL input.
-- `/dashboard` — dashboard UI preview with deliberately empty metrics.
+- / — public product page and anonymous public repository scan form.
+- /dashboard — authenticated audit workspace.
+- /login — authentication and public-scan claim flow.
 
-## Integration boundary
+## Product capability boundary
 
-The landing form validates GitHub URL shape but does not start an audit yet. The dashboard is a visual shell and contains no fabricated security metrics. The API currently exposes authenticated read endpoints for persisted audits; audit submission, queue processing, browser session handling, and GitHub App installation still need to be integrated before these screens become live product workflows.
+The current assessment is static-only. It combines the checked-in Semgrep rule pack, Trivy filesystem dependency scanning and Gitleaks secret scanning. The API queues work for a separate worker; it does not run scanners in request handlers.
 
-The dashboard is built from the uploaded Cerbere dashboard mockup as a visual reference. Connect real API data only after authentication and audit lifecycle contracts are finalized.
+The report exposes finding evidence, engine status, inventory and per-language Semgrep rule counts. A clean result does not establish that a repository is secure. Dynamic exploit validation is not implemented.
+
+Remediation is deliberately narrow: pinned Python dependency upgrades in supported requirements files, followed by a second audit. Draft PR creation is available only for supported verified updates; this is not general-purpose code auto-remediation.
+
+Before-and-after verification requires the same rule pack and engine versions, successful engines, no remaining baseline findings and no newly introduced findings for a fully verified status. Partial remediation and regressions are reported separately.

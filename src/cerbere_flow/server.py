@@ -5,14 +5,17 @@
 Required: CERBERE_DATABASE_URL, CERBERE_OIDC_ISSUER, CERBERE_OIDC_AUDIENCE,
 CERBERE_OIDC_JWKS_URL. Optional: CERBERE_OIDC_TENANT_CLAIM (default tenant_id),
 CERBERE_UPLOAD_DIR (enables ZIP upload), CERBERE_CORS_ORIGINS (comma-separated),
-GREPURPL_IP_SALT (enables anonymous public scans), GREPURPL_TRUST_PROXY=1 (behind a proxy).
+GREPURPL_IP_SALT (enables anonymous public scans), GREPURPL_TRUST_PROXY=1 and
+GREPURPL_TRUSTED_PROXY_CIDRS (behind explicitly trusted proxies).
 """
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from collections.abc import Mapping
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI
 
@@ -28,8 +31,42 @@ def _required(environ: Mapping[str, str], name: str) -> str:
     return value
 
 
+def _validate_production_env(env: Mapping[str, str]) -> None:
+    """Reject known development defaults and unsafe proxy configuration in production."""
+    if env.get("CERBERE_ENV", "").strip().lower() not in {"production", "prod"}:
+        return
+    database_url = _required(env, "CERBERE_DATABASE_URL")
+    if (urlsplit(database_url).password or "").lower() in {
+        "dev", "password", "postgres", "changeme", "development"
+    }:
+        raise RuntimeError("Production database credentials must not use a development password")
+
+    for name in ("CERBERE_OIDC_ISSUER", "CERBERE_OIDC_JWKS_URL"):
+        parsed = urlsplit(_required(env, name))
+        if parsed.scheme != "https" or not parsed.hostname or parsed.hostname.endswith(".invalid"):
+            raise RuntimeError(f"{name} must be a valid HTTPS endpoint in production")
+
+    ip_salt = env.get("GREPURPL_IP_SALT", "").strip()
+    if ip_salt and len(ip_salt) < 32:
+        raise RuntimeError("GREPURPL_IP_SALT must contain at least 32 characters in production")
+
+    if env.get("GREPURPL_TRUST_PROXY", "") == "1":
+        cidrs = [part.strip() for part in env.get("GREPURPL_TRUSTED_PROXY_CIDRS", "").split(",")
+                 if part.strip()]
+        if not cidrs:
+            raise RuntimeError(
+                "GREPURPL_TRUSTED_PROXY_CIDRS is required when proxy trust is enabled"
+            )
+        try:
+            for cidr in cidrs:
+                ipaddress.ip_network(cidr, strict=False)
+        except ValueError as exc:
+            raise RuntimeError("GREPURPL_TRUSTED_PROXY_CIDRS contains an invalid network") from exc
+
+
 def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
     env = os.environ if environ is None else environ
+    _validate_production_env(env)
     actor_dependency = create_oidc_actor_dependency(
         issuer=_required(env, "CERBERE_OIDC_ISSUER"),
         audience=_required(env, "CERBERE_OIDC_AUDIENCE"),
@@ -48,4 +85,8 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
         cors_origins=origins,
         public_ip_salt=env.get("GREPURPL_IP_SALT", "").strip() or None,
         trust_proxy=env.get("GREPURPL_TRUST_PROXY", "") == "1",
+        trusted_proxy_cidrs=tuple(
+            value.strip() for value in env.get("GREPURPL_TRUSTED_PROXY_CIDRS", "").split(",")
+            if value.strip()
+        ),
     )

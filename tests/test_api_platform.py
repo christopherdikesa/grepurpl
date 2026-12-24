@@ -54,7 +54,9 @@ class Fake:
     def audit_diff(self, *a: Any, **kw: Any) -> dict[str, Any] | None:
         return None
 
-    def add_message(self, *, actor_id: str, sender: str, body: str, in_reply_to: Any = None):  # type: ignore[no-untyped-def]
+    def add_message(
+        self, *, actor_id: str, sender: str, body: str, in_reply_to: Any = None
+    ):  # type: ignore[no-untyped-def]
         message = {"id": str(uuid4()), "sender": sender, "body": body}
         self.messages.append(message)
         return message
@@ -70,7 +72,9 @@ class Fake:
 
 
 def client(store: Fake, actor: str = "alice", **kw: Any) -> TestClient:
-    return TestClient(create_app(store, actor_dependency=lambda: actor, **kw))  # type: ignore[arg-type]
+    return TestClient(
+        create_app(store, actor_dependency=lambda: actor, **kw)  # type: ignore[arg-type]
+    )
 
 
 def test_public_scans_are_off_without_a_salt() -> None:
@@ -88,7 +92,7 @@ def test_public_scan_needs_no_login_and_never_stores_the_raw_ip() -> None:
     assert len(sent["ip_hash"]) == 32
 
 
-def test_forwarded_ip_is_trusted_only_behind_a_proxy() -> None:
+def test_forwarded_ip_is_ignored_without_an_explicit_proxy_allowlist() -> None:
     def hash_for(trust: bool, forwarded: str) -> str:
         store = Fake()
         app = create_app(store, public_ip_salt="s", trust_proxy=trust)  # type: ignore[arg-type]
@@ -97,8 +101,8 @@ def test_forwarded_ip_is_trusted_only_behind_a_proxy() -> None:
         )
         return store.public[0]["ip_hash"]
 
-    assert hash_for(True, "1.1.1.1") != hash_for(True, "2.2.2.2")
-    # Not behind a proxy: a spoofed header must not let a visitor dodge the rate limit.
+    # Enabling proxy parsing alone is insufficient: an explicit trusted CIDR is required.
+    assert hash_for(True, "1.1.1.1") == hash_for(True, "2.2.2.2")
     assert hash_for(False, "1.1.1.1") == hash_for(False, "2.2.2.2")
 
 
@@ -180,7 +184,9 @@ def test_inbox_round_trip_and_agent_list() -> None:
     assert client(store).post("/v1/inbox", json={"message": ""}).status_code == 422
     assert client(store).post("/v1/inbox", json={"message": "x" * 2001}).status_code == 422
     assert len(client(store).get("/v1/inbox").json()["messages"]) == 2
-    agents = TestClient(create_app(store)).get("/v1/agents").json()["agents"]  # type: ignore[arg-type]
+    agents = (
+        TestClient(create_app(store)).get("/v1/agents").json()["agents"]  # type: ignore[arg-type]
+    )
     assert [a["key"] for a in agents] == ["red", "blue", "green", "yellow"]
 
 
@@ -190,7 +196,9 @@ pg = pytest.mark.skipif(not os.environ.get("CERBERE_TEST_DSN"), reason="no test 
 
 
 @pg
-def test_visitor_scans_signs_in_and_claims_the_report(dsn) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+def test_visitor_scans_signs_in_and_claims_the_report(
+    dsn,  # noqa: F811
+) -> None:  # type: ignore[no-untyped-def]
     from cerbere_flow.models import Severity
     from cerbere_flow.platform_store import PostgresPlatformStore
 

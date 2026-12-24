@@ -2,8 +2,9 @@
 
 A fix is only ``ready_for_pr`` when every applied change is verified by an
 independent re-audit with the *same* rule pack and engines, and the change
-introduced no new finding. The user's own files are never modified: all work
-happens in an isolated temporary copy.
+introduced no new finding. Unrelated baseline findings may remain; they are
+reported as partial verification, not hidden. The user's own files are never
+modified: all work happens in an isolated temporary copy.
 """
 
 from __future__ import annotations
@@ -100,7 +101,7 @@ def remediate_directory(
     unverified = tuple(fix for fix in proposal.applied if fix not in verified)
 
     reasons: list[str] = []
-    if comparison.status != "verified":
+    if comparison.status not in {"verified", "partially_verified"}:
         reasons.append(f"The re-audit is not comparable or has no baseline ({comparison.status}).")
         reasons.extend(comparison.caveats[:2])
     if comparison.introduced_findings:
@@ -109,7 +110,13 @@ def remediate_directory(
         names = ", ".join(f"{f.package} {f.from_version}->{f.to_version}" for f in unverified)
         reasons.append(f"Not verified by the re-audit: {names}.")
     return RemediationOutcome(
-        ready_for_pr=not reasons and bool(verified),
+        ready_for_pr=(
+            not reasons
+            and bool(verified)
+            and not unverified
+            and comparison.status in {"verified", "partially_verified"}
+            and comparison.introduced_findings == 0
+        ),
         reasons_not_ready=tuple(reasons),
         proposal=proposal,
         diff=render_diff(proposal.changes),

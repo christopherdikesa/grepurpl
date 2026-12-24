@@ -32,7 +32,7 @@ def test_effectiveness_percentage_and_regressions() -> None:
     before = report([finding("a"), finding("b"), finding("c"), finding("d", "medium")])
     after = report([finding("d", "medium"), finding("new", "low")])
     result = compare_reports(before, after)
-    assert result.status == "verified"
+    assert result.status == "regressions_detected"
     assert result.baseline_findings == 4
     assert result.resolved_findings == 3
     assert result.remaining_findings == 1
@@ -65,15 +65,28 @@ def test_different_rule_packs_are_not_comparable() -> None:
 
 def test_no_baseline_findings_has_no_percentage() -> None:
     result = compare_reports(report([]), report([finding("x")]))
-    assert result.status == "no_baseline_findings"
+    assert result.status == "regressions_detected"
     assert result.effectiveness_percent is None
     assert result.introduced_findings == 1
 
 
-def test_engine_version_change_is_a_caveat() -> None:
+def test_engine_version_change_is_not_comparable() -> None:
     result = compare_reports(report([finding("a")]), report([], version="2.0"))
-    assert result.status == "verified"
-    assert any("versions differ" in c for c in result.caveats)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
+
+
+def test_partial_remediation_is_not_marked_fully_verified() -> None:
+    result = compare_reports(report([finding("a"), finding("b")]), report([finding("b")]))
+    assert result.status == "partially_verified"
+    assert result.remaining_findings == 1
+    assert result.introduced_findings == 0
+
+
+def test_clean_baseline_with_new_finding_is_a_regression() -> None:
+    result = compare_reports(report([]), report([finding("new")]))
+    assert result.status == "regressions_detected"
+    assert result.introduced_findings == 1
 
 
 def test_missing_fingerprint_and_schema_are_rejected() -> None:
@@ -116,4 +129,87 @@ def test_compare_works_on_a_real_report_end_to_end(tmp_path: Path, monkeypatch) 
     rules.write_text("rules: []\n", encoding="utf-8")
     report = report_to_dict(audit_directory(project, rules_path=rules, engines=("semgrep",)))
     result = compare_reports(json.loads(json.dumps(report, default=str)), report)
-    assert result.status == "no_baseline_findings"
+    assert result.status == "not_comparable"
+
+
+def test_missing_engine_version_is_not_comparable() -> None:
+    before = report([finding("a")])
+    after = report([])
+    after["engines"][0].pop("version")
+    result = compare_reports(before, after)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
+
+
+def test_missing_rule_digest_is_not_comparable() -> None:
+    before = report([finding("a")])
+    after = report([])
+    before.pop("rules_digest")
+    after.pop("rules_digest")
+    result = compare_reports(before, after)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
+
+
+def trivy_report(updated_at: str, findings: list[dict[str, object]]) -> dict[str, object]:
+    return {
+        "schema_version": 4,
+        "rules_digest": "sha256:r",
+        "score": {"score_status": "ready"},
+        "engines": [{
+            "engine": "trivy",
+            "version": "0.77.0",
+            "database_version": "2",
+            "database_updated_at": updated_at,
+            "database_next_update": "2026-12-25T00:00:00+00:00",
+            "status": "success",
+            "findings": findings,
+        }],
+    }
+
+
+def test_trivy_database_update_must_match_for_verification() -> None:
+    before = trivy_report("2026-12-23T00:00:00+00:00", [finding("CVE-1")])
+    after = trivy_report("2026-12-24T00:00:00+00:00", [])
+    result = compare_reports(before, after)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
+
+
+def test_trivy_database_provenance_is_required_for_schema_four() -> None:
+    before = trivy_report("2026-12-23T00:00:00+00:00", [finding("CVE-1")])
+    after = trivy_report("2026-12-23T00:00:00+00:00", [])
+    after["engines"][0].pop("database_updated_at")
+    result = compare_reports(before, after)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
+
+
+def test_fully_resolved_baseline_with_two_new_findings_is_still_a_regression() -> None:
+    before = report([finding("old-a"), finding("old-b")])
+    after = report([finding("new-a"), finding("new-b")])
+    result = compare_reports(before, after)
+    assert result.status == "regressions_detected"
+    assert result.resolved_findings == 2
+    assert result.remaining_findings == 0
+    assert result.introduced_findings == 2
+    assert result.effectiveness_percent == 100.0
+
+
+def test_incomplete_coverage_never_produces_verified_status() -> None:
+    before = trivy_report("2026-12-23T00:00:00+00:00", [finding("old")])
+    after = trivy_report("2026-12-23T00:00:00+00:00", [])
+    after["score"] = {"score_status": "incomplete_coverage"}
+    result = compare_reports(before, after)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
+
+
+def test_complete_scan_can_compare_unresolved_static_signals_with_caveat() -> None:
+    before = trivy_report("2026-12-23T00:00:00+00:00", [finding("old")])
+    after = trivy_report("2026-12-23T00:00:00+00:00", [])
+    before["score"] = {"score_status": "unresolved_signals"}
+    after["score"] = {"score_status": "unresolved_signals"}
+    result = compare_reports(before, after)
+    assert result.status == "verified"
+    assert any("detection changes" in caveat for caveat in result.caveats)

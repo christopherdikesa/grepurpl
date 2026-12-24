@@ -8,21 +8,26 @@ Three roles, deliberately separate:
 | Worker | `cerbere-worker --rules rules/semgrep.yml` | Fetches and analyses untrusted source (never executes it) |
 | PostgreSQL | managed instance, UTF-8 | Shared state |
 
-Run the worker on its own host or container: no inbound traffic, no secrets other than the database
-DSN and an optional read-only `GITHUB_TOKEN`, CPU/memory/time limits, and a read-only image with a
-writable temporary directory (`--workspace-dir`). A compromised analyzer must not reach the API
-host or other tenants' data.
+Run the worker on a separate host or container with no inbound listener. Give it only the database DSN, an optional read-only GITHUB_TOKEN, and the Trivy cache. Do not pass OIDC secrets, API signing keys, IP salts, cloud credentials or customer environment variables.
+
+The supplied Compose worker applies a read-only root filesystem, non-root user, dropped Linux capabilities, no-new-privileges, PID/memory/CPU/file-descriptor limits, and bounded noexec temporary filesystems. These controls reduce impact; they do not create a complete hostile-code sandbox. For production, additionally use a dedicated rootless runtime or microVM/gVisor, seccomp plus AppArmor/SELinux, process-tree and wall-clock enforcement, encrypted ephemeral workspaces, and a host firewall that restricts egress to the database and explicitly required source/registry endpoints. Do not mount the Docker socket. The current worker performs static analysis only and does not execute repository code.
+
+The Compose file is for local development: database and API ports bind to loopback. Do not deploy its development credentials to a public host.
 
 ## Environment
 
 | Variable | Used by | Meaning |
 | --- | --- | --- |
+| `CERBERE_ENV` | API | Set to `production` to enforce production secret and proxy configuration checks |
 | `CERBERE_DATABASE_URL` | API, worker | PostgreSQL DSN |
 | `CERBERE_OIDC_ISSUER`, `CERBERE_OIDC_AUDIENCE`, `CERBERE_OIDC_JWKS_URL` | API | Token verification (required) |
 | `CERBERE_OIDC_TENANT_CLAIM` | API | Claim holding the tenant id (default `tenant_id`) |
 | `CERBERE_UPLOAD_DIR` | API | Enables ZIP upload; must be shared with the worker (mode `0700`) |
 | `CERBERE_CORS_ORIGINS` | API | Comma-separated explicit origins (`*` is refused) |
-| `GITHUB_TOKEN` | worker | Optional, raises the GitHub API rate limit |
+| `GITHUB_TOKEN` | worker | Optional, read-only token that raises the GitHub API rate limit |
+| `GREPURPL_TRIVY_MAX_DB_AGE_HOURS` | worker | Maximum permitted offline Trivy database age (default 72 hours) |
+| `GREPURPL_TRUST_PROXY` | API | Enable forwarded-IP parsing only when the immediate peer is trusted |
+| `GREPURPL_TRUSTED_PROXY_CIDRS` | API | Comma-separated CIDRs of trusted reverse proxies; required when proxy trust is enabled |
 | `CERBERE_TRIVY_CACHE_DIR` | worker | Offline Trivy vulnerability database |
 | `CERBERE_GITHUB_TOKEN` | `cerbere-fix --open-pr` | Token allowed to push a branch and open a PR |
 
@@ -35,5 +40,6 @@ cerbere-worker --rules rules/semgrep.yml &
 uvicorn --factory cerbere_flow.server:create_app_from_env --host 127.0.0.1 --port 8000
 ```
 
-Put a TLS-terminating gateway with rate limiting in front of the API. The uploads directory and
-the worker's workspace directory should be on encrypted storage with a retention policy.
+Put a TLS-terminating gateway with rate limiting in front of the API. The uploads directory and the worker's workspace directory should be on encrypted storage with a retention policy.
+
+When CERBERE_ENV=production, startup rejects common development database passwords, non-HTTPS OIDC endpoints, weak configured IP salts, and proxy trust without valid trusted CIDRs. Trivy's binary version and database version/update timestamps are retained in each audit; before-and-after verification refuses to compare different Trivy database snapshots. Refresh or rebuild the offline database at least every 72 hours, and sooner if Trivy's NextUpdate timestamp requires it.

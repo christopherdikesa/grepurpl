@@ -106,6 +106,7 @@ def create_app(
     cors_origins: Sequence[str] = (),
     public_ip_salt: str | None = None,
     trust_proxy: bool = False,
+    trusted_proxy_cidrs: Sequence[str] = (),
 ) -> FastAPI:
     """Create the API with an explicitly supplied authenticated-actor resolver.
 
@@ -281,6 +282,7 @@ def create_app(
         return {"audit_id": str(audit_id), "findings": findings}
 
     register_platform_routes(
-        app, store, authenticated_actor, ip_salt=public_ip_salt, trust_proxy=trust_proxy
+        app, store, authenticated_actor, ip_salt=public_ip_salt,
+        trust_proxy=trust_proxy, trusted_proxy_cidrs=trusted_proxy_cidrs,
     )
     return app

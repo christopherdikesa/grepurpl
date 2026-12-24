@@ -15,14 +15,15 @@ from dataclasses import dataclass
 from cerbere_flow.models import Severity
 from cerbere_flow.scoring import DEFAULT_SEVERITY_WEIGHTS
 
-# Schema 2 only added inventory/taint data; the comparison reads engines, findings and
-# rules_digest, which are unchanged. Keep this in sync with audit.REPORT_SCHEMA_VERSION.
-SUPPORTED_SCHEMA_VERSIONS = {1, 2}
+# Keep supported versions in sync with audit.REPORT_SCHEMA_VERSION. Schema 4 records
+# Trivy database provenance and requires it for comparable Trivy assessments.
+SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3, 4}
 
 
 @dataclass(frozen=True, slots=True)
 class RemediationReport:
-    status: str  # "verified" | "no_baseline_findings" | "not_comparable"
+    status: str  # verified | partially_verified | regressions_detected |
+                  # no_baseline_findings | not_comparable
     baseline_findings: int
     resolved_findings: int
     remaining_findings: int
@@ -91,7 +92,13 @@ def compare_reports(
     for name, report in (("before", before), ("after", after)):
         if report.get("schema_version") not in SUPPORTED_SCHEMA_VERSIONS:
             raise ValueError(f"Unsupported or missing schema_version in '{name}' report")
-    if before.get("rules_digest") != after.get("rules_digest"):
+    before_digest, after_digest = before.get("rules_digest"), after.get("rules_digest")
+    if (
+        not isinstance(before_digest, str) or not before_digest
+        or not isinstance(after_digest, str) or not after_digest
+    ):
+        return _not_comparable("A Semgrep rule-pack digest is missing.")
+    if before_digest != after_digest:
         return _not_comparable("The two audits used different Semgrep rule packs.")
     if {str(e.get("engine")) for e in _engines(before)} != {
         str(e.get("engine")) for e in _engines(after)
@@ -114,18 +121,70 @@ def compare_reports(
     baseline = len(before_items)
 
     caveats: list[str] = []
-    versions_before = {(str(e.get("engine")), str(e.get("version"))) for e in _engines(before)}
-    versions_after = {(str(e.get("engine")), str(e.get("version"))) for e in _engines(after)}
+    all_engines = _engines(before) + _engines(after)
+    for engine in all_engines:
+        version = engine.get("version")
+        if (
+            not isinstance(version, str)
+            or not version.strip()
+            or version.strip().lower() == "unknown"
+        ):
+            return _not_comparable("An engine version was not recorded.")
+    for report in (before, after):
+        schema_version = report.get("schema_version")
+        if isinstance(schema_version, int) and schema_version >= 4:
+            for engine in _engines(report):
+                if engine.get("engine") == "trivy" and not all(
+                    isinstance(engine.get(key), str) and engine.get(key)
+                    for key in ("database_version", "database_updated_at", "database_next_update")
+                ):
+                    return _not_comparable("Trivy database provenance is missing.")
+
+    def engine_identity(
+        engine: Mapping[str, object]
+    ) -> tuple[str, str, str | None, str | None, str | None]:
+        name = str(engine.get("engine"))
+        return (
+            name,
+            str(engine.get("version")),
+            (
+                str(engine.get("database_version"))
+                if name == "trivy" and engine.get("database_version") is not None else None
+            ),
+            (
+                str(engine.get("database_updated_at"))
+                if name == "trivy" and engine.get("database_updated_at") is not None else None
+            ),
+            (
+                str(engine.get("database_next_update"))
+                if name == "trivy" and engine.get("database_next_update") is not None else None
+            ),
+        )
+    versions_before = {engine_identity(e) for e in _engines(before)}
+    versions_after = {engine_identity(e) for e in _engines(after)}
     if versions_before != versions_after:
-        caveats.append("Engine versions differ between audits; results may not be strictly "
-                       "comparable.")
-    if "unknown" in {v for _, v in versions_before | versions_after}:
-        caveats.append("An engine version was not recorded.")
+        return _not_comparable(
+            "The two audits used different engine or Trivy database versions; "
+            "results are not strictly comparable."
+        )
     for name, report in (("before", before), ("after", after)):
         score = report.get("score")
-        if isinstance(score, Mapping) and score.get("score_status") == "incomplete_coverage":
-            caveats.append(f"The '{name}' audit has incomplete coverage (deselected or failed "
-                           "engine, unsupported languages or skipped files); see its limitations.")
+        schema_version = report.get("schema_version")
+        score_status = score.get("score_status") if isinstance(score, Mapping) else None
+        if score_status == "incomplete_coverage":
+            return _not_comparable(
+                f"The '{name}' audit has incomplete coverage; remediation cannot be verified."
+            )
+        if isinstance(schema_version, int) and schema_version >= 4:
+            if not isinstance(score_status, str) or not score_status:
+                return _not_comparable(f"The '{name}' audit is missing score coverage metadata.")
+        if isinstance(score_status, str) and score_status in {
+            "unresolved_signals", "unknown_severity"
+        }:
+            caveats.append(
+                f"The '{name}' audit contains unresolved or unclassified static signals; "
+                "comparison measures detection changes, not confirmed remediation."
+            )
     if introduced:
         caveats.append(f"{introduced} new finding(s) appeared after the change (regressions).")
 
@@ -134,17 +193,25 @@ def compare_reports(
         round(100 * (points_before - points_after) / points_before, 1)
         if points_before else None
     )
+    remaining = baseline - resolved
     if baseline == 0:
         return RemediationReport(
-            status="no_baseline_findings", baseline_findings=0, resolved_findings=0,
-            remaining_findings=0, introduced_findings=introduced, effectiveness_percent=None,
+            status="regressions_detected" if introduced else "no_baseline_findings",
+            baseline_findings=0, resolved_findings=0, remaining_findings=0,
+            introduced_findings=introduced, effectiveness_percent=None,
             detected_risk_points_before=points_before, detected_risk_points_after=points_after,
             net_risk_reduction_percent=net, caveats=tuple(caveats),
             interpretation=_INTERPRETATION,
         )
+    if introduced:
+        result_status = "regressions_detected"
+    elif remaining:
+        result_status = "partially_verified"
+    else:
+        result_status = "verified"
     return RemediationReport(
-        status="verified", baseline_findings=baseline, resolved_findings=resolved,
-        remaining_findings=baseline - resolved, introduced_findings=introduced,
+        status=result_status, baseline_findings=baseline, resolved_findings=resolved,
+        remaining_findings=remaining, introduced_findings=introduced,
         effectiveness_percent=round(100 * resolved / baseline, 1),
         detected_risk_points_before=points_before, detected_risk_points_after=points_after,
         net_risk_reduction_percent=net, caveats=tuple(caveats),

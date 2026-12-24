@@ -33,8 +33,9 @@ COPY rules ./rules
 COPY examples/vulnerable-demo ./examples/vulnerable-demo
 RUN pip install --no-cache-dir ".[server]"
 
-# Offline vulnerability database for Trivy. It goes stale: rebuild the image regularly
-# (or refresh the cache with `trivy image --download-db-only --cache-dir /opt/trivy-cache`).
+# Offline vulnerability database for Trivy. The worker rejects databases older than
+# 72 hours or past NextUpdate. Rebuild/refresh the cache at least every 72 hours:
+# trivy image --download-db-only --cache-dir /opt/trivy-cache
 ENV CERBERE_TRIVY_CACHE_DIR=/opt/trivy-cache
 RUN trivy image --download-db-only --cache-dir "$CERBERE_TRIVY_CACHE_DIR"
 

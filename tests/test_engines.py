@@ -1,4 +1,8 @@
+import json
+import signal
+import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -162,15 +166,58 @@ def test_trivy_without_results_and_nonzero_exit_is_an_error() -> None:
 
 def test_trivy_uses_configured_cache_dir(tmp_path: Path, monkeypatch) -> None:
     captured: list[list[str]] = []
+    cache = tmp_path / "db"
+    metadata = cache / "db" / "metadata.json"
+    metadata.parent.mkdir(parents=True)
+    now = datetime.now(UTC)
+    metadata.write_text(json.dumps({
+        "Version": 2,
+        "UpdatedAt": (now - timedelta(hours=1)).isoformat(),
+        "DownloadedAt": (now - timedelta(hours=1)).isoformat(),
+        "NextUpdate": (now + timedelta(hours=5)).isoformat(),
+    }), encoding="utf-8")
 
     def fake(command, **kwargs):
         captured.append(command)
         return 0, {}
 
     monkeypatch.setattr(engines, "_run_json_command", fake)
-    run_trivy_filesystem(tmp_path, commit_sha=SHA, scanner_version="1", cache_dir=tmp_path / "db")
+    result = run_trivy_filesystem(tmp_path, commit_sha=SHA, scanner_version="1", cache_dir=cache)
     assert "--cache-dir" in captured[0]
-    assert str(tmp_path / "db") in captured[0]
+    assert str(cache) in captured[0]
+    assert result.database_version == "2"
+    assert result.database_updated_at == (now - timedelta(hours=1)).isoformat()
+    assert result.database_next_update == (now + timedelta(hours=5)).isoformat()
+
+
+def test_trivy_database_missing_metadata_fails_closed(tmp_path: Path) -> None:
+    assert "metadata is missing" in (engines._trivy_database_error(tmp_path) or "")
+
+
+def test_trivy_database_expired_next_update_fails_closed(tmp_path: Path) -> None:
+    metadata = tmp_path / "db" / "metadata.json"
+    metadata.parent.mkdir()
+    now = datetime.now(UTC)
+    metadata.write_text(json.dumps({
+        "Version": 2,
+        "UpdatedAt": (now - timedelta(days=2)).isoformat(),
+        "DownloadedAt": (now - timedelta(days=2)).isoformat(),
+        "NextUpdate": (now - timedelta(hours=1)).isoformat(),
+    }), encoding="utf-8")
+    assert "passed NextUpdate" in (engines._trivy_database_error(tmp_path, now=now) or "")
+
+
+def test_trivy_database_maximum_age_is_enforced(tmp_path: Path) -> None:
+    metadata = tmp_path / "db" / "metadata.json"
+    metadata.parent.mkdir()
+    now = datetime.now(UTC)
+    metadata.write_text(json.dumps({
+        "Version": 2,
+        "UpdatedAt": (now - timedelta(days=4)).isoformat(),
+        "DownloadedAt": (now - timedelta(days=4)).isoformat(),
+        "NextUpdate": (now + timedelta(days=1)).isoformat(),
+    }), encoding="utf-8")
+    assert "older than 72 hours" in (engines._trivy_database_error(tmp_path, now=now) or "")
 
 
 def test_semgrep_malformed_result_records_make_report_partial(tmp_path: Path) -> None:
@@ -223,3 +270,20 @@ def test_tool_versions_are_recorded_without_labels() -> None:
     assert engines._clean_version("1.190.0") == "1.190.0"
     assert engines._clean_version("  8.24.2  ") == "8.24.2"
     assert engines._clean_version("") == "unknown"
+
+
+def test_analyzer_timeout_uses_process_group_kill_on_posix(monkeypatch) -> None:
+    if engines.os.name != "posix":
+        pytest.skip("POSIX process groups are not available")
+    process = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"],
+        start_new_session=True,
+    )
+    calls: list[tuple[int, int]] = []
+    monkeypatch.setattr(engines.os, "killpg", lambda pid, sig: calls.append((pid, sig)))
+    try:
+        engines._kill_process_tree(process)
+        assert calls == [(process.pid, signal.SIGKILL)]
+    finally:
+        process.kill()
+        process.wait()

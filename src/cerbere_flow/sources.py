@@ -8,6 +8,7 @@ number of bytes read, not on sizes declared by the archive header.
 from __future__ import annotations
 
 import hashlib
+import os
 import stat
 import zipfile
 from pathlib import Path
@@ -141,7 +142,21 @@ def snapshot_directory(source: Path, destination: Path) -> RetrievedRepository:
         ):
             skipped.append(name)
             continue
-        data = path.read_bytes()
+        # The file may grow or be replaced after stat(); cap the actual read.
+        try:
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(path, flags)
+            with os.fdopen(descriptor, "rb") as handle:
+                if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                    skipped.append(name)
+                    continue
+                data = handle.read(MAX_SINGLE_FILE_BYTES + 1)
+        except OSError:
+            skipped.append(name)
+            continue
+        if len(data) > MAX_SINGLE_FILE_BYTES or total + len(data) > MAX_TOTAL_BYTES:
+            skipped.append(name)
+            continue
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)

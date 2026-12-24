@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
+
+import yaml
 
 from cerbere_flow.engines import (
     EngineResult,
@@ -20,7 +23,7 @@ from cerbere_flow.repository import parse_public_github_url
 from cerbere_flow.scoring import ScoreResult, calculate_observed_score
 from cerbere_flow.sources import extract_zip_archive, snapshot_directory
 
-REPORT_SCHEMA_VERSION = 2
+REPORT_SCHEMA_VERSION = 4
 ALL_ENGINES = ("semgrep", "trivy", "gitleaks")
 
 
@@ -36,6 +39,7 @@ class AuditReport:
     coverage: RuleCoverage
     score: ScoreResult
     limitations: tuple[str, ...]
+    language_rule_coverage: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def findings(self) -> tuple[Finding, ...]:
@@ -48,6 +52,31 @@ def _validated_rules(rules_path: Path) -> tuple[Path, str]:
     if not resolved.is_file():
         raise ValueError(f"Semgrep rules file does not exist: {resolved}")
     return resolved, "sha256:" + hashlib.sha256(resolved.read_bytes()).hexdigest()
+
+
+def _rule_languages(rules_path: Path) -> dict[str, list[str]]:
+    """Return configured Semgrep rule IDs grouped by language from the local pack."""
+    try:
+        config = yaml.safe_load(rules_path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise ValueError("Could not parse the Semgrep rule pack") from exc
+    raw_rules = config.get("rules") if isinstance(config, dict) else None
+    if not isinstance(raw_rules, list):
+        raise ValueError("Semgrep rule pack must contain a rules list")
+    rules_by_language: dict[str, list[str]] = {}
+    for rule in raw_rules:
+        if not isinstance(rule, dict):
+            raise ValueError("Semgrep rule pack contains an invalid rule")
+        rule_id = rule.get("id")
+        languages = rule.get("languages")
+        if not isinstance(rule_id, str) or not rule_id:
+            raise ValueError("Semgrep rule pack contains a rule without an id")
+        if not isinstance(languages, list) or not languages:
+            raise ValueError(f"Semgrep rule '{rule_id}' has no languages")
+        for language in languages:
+            if isinstance(language, str):
+                rules_by_language.setdefault(language.lower(), []).append(rule_id)
+    return rules_by_language
 
 
 def _assess(
@@ -63,6 +92,8 @@ def _assess(
     if unknown or not selected_engines:
         raise ValueError(f"Engines must be a non-empty subset of {ALL_ENGINES}")
     inventory = build_inventory(workspace)
+    rule_catalog = _rule_languages(rules_path)
+    rule_counts = {language: len(rule_ids) for language, rule_ids in rule_catalog.items()}
     results: list[EngineResult] = []
     if "semgrep" in selected_engines:
         results.append(
@@ -76,12 +107,43 @@ def _assess(
     deselected = [name for name in ALL_ENGINES if name not in selected_engines]
     findings = tuple(item for engine in engines for item in engine.findings)
 
-    # The Semgrep rules only target Python. A source containing other languages
-    # is therefore only partially covered.
-    unsupported_languages = set(inventory.languages) - {"python", "json", "yaml"}
+    language_rule_coverage: dict[str, dict[str, Any]] = {}
+    semgrep = next((engine for engine in engines if engine.engine == "semgrep"), None)
+    source_complete = not bool(
+        retrieved.skipped_files or inventory.truncated or inventory.parse_errors
+    )
+    for language in inventory.languages:
+        applicable = rule_counts.get(language, 0)
+        executed = applicable if semgrep is not None and semgrep.status == "success" else 0
+        language_rule_coverage[language] = {
+            "applicable_rules": applicable,
+            "executed_rules": executed,
+            "status": (
+                "unsupported" if applicable == 0 else
+                "complete" if executed == applicable and source_complete else
+                "partial" if executed else
+                "not_executed"
+            ),
+            "source_complete": source_complete,
+            "rules": [
+                {
+                    "rule_id": rule_id,
+                    "status": (
+                        "executed" if source_complete else "executed_partial_scope"
+                    ) if semgrep is not None and semgrep.status == "success" else "not_executed",
+                }
+                for rule_id in rule_catalog.get(language, [])
+            ],
+        }
+    unsupported_languages = {
+        language for language in inventory.languages
+        if language not in {"json", "yaml"} and rule_counts.get(language, 0) == 0
+    }
     incomplete_source = bool(
         retrieved.skipped_files
         or inventory.truncated
+        or inventory.parse_errors
+        or inventory.unsupported_files
         or unsupported_languages
         or not inventory.languages
     )
@@ -113,7 +175,8 @@ def _assess(
         "Gitleaks rules; secret values are redacted and never stored.",
         "The result covers only the configured local Semgrep rules, Trivy filesystem "
         "checks and Gitleaks secret rules.",
-        "The Semgrep ruleset is narrow and currently targets selected Python patterns.",
+        "Semgrep language coverage is rule-count based; it does not measure "
+        "rule quality, precision or recall.",
         "A clean result is not proof that the code is secure.",
     ]
     for name in deselected:
@@ -156,6 +219,7 @@ def _assess(
         coverage=coverage,
         score=score,
         limitations=tuple(limitations),
+        language_rule_coverage=language_rule_coverage,
     )
 
 

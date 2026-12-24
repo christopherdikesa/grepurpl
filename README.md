@@ -1,8 +1,8 @@
-# Cerbere Flow
+# grepurpl
 
-**Evidence-driven security audits for your code — with a before/after proof that a fix actually worked.**
+**Evidence-driven static security audits — with a before/after record of what disappeared, what remains and what was introduced.**
 
-Point Cerbere Flow at a GitHub repository, a ZIP upload or a local folder. It inspects the
+Point grepurpl at a GitHub repository, a ZIP upload or a local folder. It inspects the
 source **without ever running it**, reports security signals with traceable evidence, and —
 once you have fixed your code — re-audits it and tells you *how many* of the original findings
 are really gone, and whether the fix introduced new ones.
@@ -12,7 +12,7 @@ $ cerbere-audit --zip my-app.zip --output before.json
 $ cerbere-audit --zip my-app-fixed.zip --output after.json
 $ cerbere-compare before.json after.json
 {
-  "status": "verified",
+  "status": "partially_verified",
   "baseline_findings": 5,
   "resolved_findings": 3,
   "remaining_findings": 2,
@@ -22,26 +22,28 @@ $ cerbere-compare before.json after.json
 ```
 
 > **Non-negotiable principle.** A clean scan is not proof that software is secure, and a scanner
-> finding is not automatically a confirmed vulnerability. Cerbere always shows what it
+> finding is not automatically a confirmed vulnerability. grepurpl always shows what it
 > inspected, what it did **not** inspect, which checks failed or were skipped, and how each
 > conclusion was reached. See [Scoring](docs/SCORING.md).
 
-## What it does today (v0.4)
+## What it does today (v0.6.0)
 
 | Capability | Status |
 | --- | --- |
 | Audit a **public GitHub repo** (pinned to an immutable commit SHA) | ✅ |
 | Audit an **uploaded ZIP** (zip-slip, zip-bomb, symlink protection) | ✅ new in 0.2 |
 | Audit a **local folder** (isolated copy, symlinks never followed) | ✅ new in 0.2 |
-| Static analysis with local Semgrep rules (SQL injection, command injection, `eval`/`exec`, unsafe `pickle`/`yaml.load`, disabled TLS verification) | ✅ |
+| Static analysis with local Semgrep rules for selected Python, JavaScript and TypeScript patterns (SQL injection, command injection, dynamic evaluation, unsafe deserialization, raw HTML, SSRF signals and disabled TLS verification) | ✅ |
 | Dependency vulnerabilities via Trivy (offline database) | ✅ |
 | **Hard-coded secrets** via Gitleaks — values redacted at the source, never stored | ✅ new in 0.3 |
 | Normalised findings: scanner, version, commit/digest, file, line, CWE, evidence hash, stable fingerprint | ✅ |
-| **Before/after fix verification** with an effectiveness percentage | ✅ |
+| **Before/after fix verification** with separate fully verified, partially verified, regression and non-comparable states | ✅ |
 | **Audit API + PostgreSQL queue + worker** (GitHub link or ZIP upload, per-tenant isolation) | ✅ new in 0.4 |
-| **Dependency fix agent** with re-audit proof and draft PR | ✅ new in 0.4 |
-| Explicit coverage states; incomplete audits withhold the numeric score | ✅ |
+| **Pinned Python dependency updates** with re-audit comparison and supported draft PRs | ✅ new in 0.4 |
+| Explicit engine, per-language and per-rule execution coverage; incomplete audits withhold the numeric score | ✅ |
 | Dynamic "break it" validation, private repos, auto-fix PRs, hosted dashboard and subscription | 🛣️ see the [Roadmap](docs/ROADMAP.md) |
+
+The repository/product brand is grepurpl. The Python distribution, import namespace and legacy CLI entry points retain the compatibility names `cerbere-flow`, `cerbere_flow` and `cerbere-*`.
 
 ## Quick start
 
