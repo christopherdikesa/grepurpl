@@ -130,17 +130,24 @@ def run_semgrep_benchmark(
             payload = json.loads(completed.stdout)
             if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
                 raise ValueError("Semgrep returned an invalid JSON result")
-            observed = any(
-                isinstance(finding, dict)
-                and isinstance(finding.get("check_id"), str)
-                and finding["check_id"] == case.rule_id
+            observed_rule_ids = sorted({
+                finding["check_id"]
                 for finding in payload["results"]
+                if isinstance(finding, dict) and isinstance(finding.get("check_id"), str)
+            })
+            observed = any(
+                rule_id == case.rule_id or rule_id.endswith("." + case.rule_id)
+                for rule_id in observed_rule_ids
             )
+            paths = payload.get("paths", {})
+            scanned_paths = paths.get("scanned", []) if isinstance(paths, dict) else []
             grouped[case.rule_id].append((case.expected, observed))
             rule_runtimes[case.rule_id].append(elapsed)
             results.append({
                 "id": case.case_id, "rule_id": case.rule_id,
                 "expected": case.expected, "observed": observed,
+                "observed_rule_ids": observed_rule_ids,
+                "scanned_paths": scanned_paths,
                 "status": "matched" if case.expected == observed else "mismatch",
                 "runtime_seconds": round(elapsed, 4),
             })
