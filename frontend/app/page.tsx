@@ -47,7 +47,7 @@ export default function Home() {
       </nav>
 
       <header className="hero dots">
-        <h1>Know what is vulnerable. Prove what is fixed.</h1>
+        <h1>Find security signals. Track what changed.</h1>
         <p>Paste a public GitHub repository URL. Get a static security assessment with evidence, dependency and secret findings, and explicit coverage limitations.</p>
         <small>Free instant audit for public repos · No credit card · No signup required</small>
         <ScanBox />
@@ -64,7 +64,7 @@ export default function Home() {
       <div className="hatch" />
 
       <section className="sec">
-        <h2>From vulnerable to verified.</h2>
+        <h2>From scan to evidence.</h2>
         <p>Connect. Analyze. Review. Verify. grepurpl records source scope, findings, evidence and limitations, then compares before-and-after scans. It does not perform dynamic exploit validation or guarantee that a repository is secure.</p>
         <div className="steps">{steps.map(([n, t, d], i) => (
           <div className="step" key={n}><div className={`thumb ${i < 2 ? "l" : ""}`} /><b>{n}. {t}</b><p>{d}</p></div>
@@ -97,7 +97,7 @@ export default function Home() {
       </div>
 
       <section className="cta">
-        <Logo size={120} /><h2>Secure your code.<br />Keep it flowing.</h2>
+        <Logo size={120} /><h2>Understand your code.<br />Close security gaps.</h2>
         <div><Link className="tag" href="/login">Get Started</Link><br /><Link className="tag" href="/pricing">View Pricing</Link></div>
       </section>
 
