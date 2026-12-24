@@ -26,7 +26,7 @@ $ cerbere-compare before.json after.json
 > inspected, what it did **not** inspect, which checks failed or were skipped, and how each
 > conclusion was reached. See [Scoring](docs/SCORING.md).
 
-## What it does today (v0.3)
+## What it does today (v0.4)
 
 | Capability | Status |
 | --- | --- |
@@ -37,7 +37,9 @@ $ cerbere-compare before.json after.json
 | Dependency vulnerabilities via Trivy (offline database) | ✅ |
 | **Hard-coded secrets** via Gitleaks — values redacted at the source, never stored | ✅ new in 0.3 |
 | Normalised findings: scanner, version, commit/digest, file, line, CWE, evidence hash, stable fingerprint | ✅ |
-| **Before/after fix verification** with an effectiveness percentage | ✅ new in 0.2 |
+| **Before/after fix verification** with an effectiveness percentage | ✅ |
+| **Audit API + PostgreSQL queue + worker** (GitHub link or ZIP upload, per-tenant isolation) | ✅ new in 0.4 |
+| **Dependency fix agent** with re-audit proof and draft PR | ✅ new in 0.4 |
 | Explicit coverage states; incomplete audits withhold the numeric score | ✅ |
 | Dynamic "break it" validation, private repos, auto-fix PRs, hosted dashboard and subscription | 🛣️ see the [Roadmap](docs/ROADMAP.md) |
 
@@ -98,6 +100,47 @@ cerbere-audit --path examples/partially-fixed-app  --engines semgrep --output pa
 cerbere-compare before.json partial.json     # 3 of 5 findings resolved -> 60 %
 ```
 
+## Run the platform (API + worker)
+
+Users submit a GitHub link or a ZIP; a worker audits it; they read the report.
+
+```bash
+pip install ".[server]"
+psql "$CERBERE_DATABASE_URL" -f migrations/001_audit_storage.sql -f migrations/002_audit_jobs.sql
+cerbere-worker --rules rules/semgrep.yml &                                   # runs the audits
+uvicorn --factory cerbere_flow.server:create_app_from_env                    # serves the API
+
+curl -X POST $API/v1/audits -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"repository_url": "https://github.com/OWNER/REPO"}'                # 202 queued
+curl $API/v1/audits/$ID -H "Authorization: Bearer $TOKEN"                    # report when done
+```
+
+See [API](docs/API.md), [Deployment](docs/DEPLOYMENT.md) and [Persistence](docs/PERSISTENCE.md).
+The API never runs scanners inside a request, never trusts a client-supplied identity, and keeps
+each tenant's audits invisible to the others.
+
+## Run everything with Docker
+
+`docker compose up --build` starts the database, API, worker and scheduler with all engines installed
+(needed on Windows, where Semgrep does not run). See [Docker](docs/DOCKER.md).
+
+## Platform features
+
+Anonymous public scans, scheduled scans, four SecOps agents with an inbox, and an MCP server so your
+coding agent can audit code locally. See [Platform features](docs/PLATFORM.md) and
+[Supabase + Vercel deployment](docs/SUPABASE-VERCEL.md).
+
+## Fix and prove
+
+```bash
+cerbere-fix --path ./my-app --patch-out fix.patch   # propose + re-audit + verify, files untouched
+cerbere-fix https://github.com/OWNER/REPO --open-pr # draft PR, only if the fix is verified
+```
+
+Today it upgrades vulnerable Python dependencies pinned in `requirements*.txt`. A change is
+offered only when a second audit (same rules, same engines) no longer reports the vulnerability and
+introduces nothing new. See [Fix agent](docs/FIX-AGENT.md).
+
 ## Safety boundaries
 
 - Source code, build scripts, package hooks and tests are **never executed**.
@@ -118,6 +161,8 @@ cerbere-compare before.json partial.json     # 3 of 5 findings resolved -> 60 %
 - [Analysis engines](docs/ENGINES.md)
 - [Scoring contract](docs/SCORING.md)
 - [Remediation verification (the "% effective" proof)](docs/REMEDIATION.md)
+- [API](docs/API.md) · [Deployment](docs/DEPLOYMENT.md) · [Persistence](docs/PERSISTENCE.md)
+- [Fix agent](docs/FIX-AGENT.md) · [Sandbox threat model](docs/SANDBOX-THREAT-MODEL.md) · [Dynamic validation runbook](docs/DYNAMIC-VALIDATION-RUNBOOK.md)
 - [Validation and benchmark policy](docs/VALIDATION.md)
 - [Roadmap: from CLI to hosted service](docs/ROADMAP.md)
 - [Benchmark corpus](benchmarks/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)

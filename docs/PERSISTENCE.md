@@ -18,6 +18,25 @@ python -m pip install -e .
 
 Configure `DATABASE_URL` in the runtime environment. Do not commit credentials or put the DSN in logs.
 
+## Job lifecycle (migration 002)
+
+```bash
+psql "$CERBERE_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_audit_storage.sql
+psql "$CERBERE_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/002_audit_jobs.sql   # idempotent
+```
+
+`audits.status` is `queued | running | completed | failed`; a database constraint guarantees that
+a report exists **if and only if** the audit is `completed`.
+
+- **Submission** (`create_job`): a per-actor advisory lock makes the quota check and the insert
+  atomic, so concurrent requests cannot exceed the limit.
+- **Claiming** (`claim_next_job`): `FOR UPDATE SKIP LOCKED`, oldest first; any number of workers
+  can run in parallel and no job is ever claimed twice.
+- **Completion**: report and findings are written in one transaction, only from `running`.
+- **Recovery** (`recover_stale_jobs`): a job whose worker died is requeued, and abandoned after
+  3 attempts so a poisonous archive cannot loop forever.
+- Uploaded archive paths are cleared when a job ends; the worker deletes the file.
+
 ## Storage contract
 
 - `audits` stores the versioned JSON report, repository identity, source kind and owning actor.

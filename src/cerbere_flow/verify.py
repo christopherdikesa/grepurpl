@@ -15,7 +15,9 @@ from dataclasses import dataclass
 from cerbere_flow.models import Severity
 from cerbere_flow.scoring import DEFAULT_SEVERITY_WEIGHTS
 
-SUPPORTED_SCHEMA_VERSIONS = {1}
+# Schema 2 only added inventory/taint data; the comparison reads engines, findings and
+# rules_digest, which are unchanged. Keep this in sync with audit.REPORT_SCHEMA_VERSION.
+SUPPORTED_SCHEMA_VERSIONS = {1, 2}
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +43,7 @@ _INTERPRETATION = (
 
 def _engines(report: Mapping[str, object]) -> list[Mapping[str, object]]:
     engines = report.get("engines")
-    if not isinstance(engines, list):
+    if not isinstance(engines, (list, tuple)):
         raise ValueError("Report has no engines list")
     return [e for e in engines if isinstance(e, Mapping)]
 
@@ -50,7 +52,7 @@ def _findings(report: Mapping[str, object]) -> list[Mapping[str, object]]:
     items: list[Mapping[str, object]] = []
     for engine in _engines(report):
         raw = engine.get("findings")
-        if isinstance(raw, list):
+        if isinstance(raw, (list, tuple)):
             items.extend(f for f in raw if isinstance(f, Mapping))
     return items
 

@@ -1,0 +1,54 @@
+# Everything except the website:  docker compose up --build
+# Put your read-only GitHub token in a file named .env next to this one:  GITHUB_TOKEN=github_pat_...
+x-env: &env
+  CERBERE_DATABASE_URL: postgresql://postgres:dev@db:5432/postgres
+  CERBERE_OIDC_ISSUER: ${CERBERE_OIDC_ISSUER:-https://local.invalid/auth/v1}
+  CERBERE_OIDC_AUDIENCE: ${CERBERE_OIDC_AUDIENCE:-authenticated}
+  CERBERE_OIDC_JWKS_URL: ${CERBERE_OIDC_JWKS_URL:-https://local.invalid/jwks}
+  CERBERE_OIDC_TENANT_CLAIM: ${CERBERE_OIDC_TENANT_CLAIM:-sub}
+  GREPURPL_IP_SALT: ${GREPURPL_IP_SALT:-dev-salt}
+  CERBERE_CORS_ORIGINS: http://localhost:3000
+  CERBERE_UPLOAD_DIR: /data/uploads
+  GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: dev
+    ports: ["5434:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Applied automatically the first time the database volume is created.
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: .
+    environment: *env
+    ports: ["8000:8000"]
+    volumes: ["uploads:/data/uploads"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  worker:
+    build: .
+    command: ["cerbere-worker", "--rules", "rules/semgrep.yml"]
+    environment: *env
+    volumes: ["uploads:/data/uploads"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  scheduler:
+    build: .
+    command: ["grepurpl-scheduler"]
+    environment: *env
+    depends_on:
+      db: {condition: service_healthy}
+
+volumes:
+  pgdata:
+  uploads:

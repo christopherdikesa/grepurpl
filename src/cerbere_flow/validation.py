@@ -16,8 +16,17 @@ from enum import StrEnum
 
 
 class ValidationStatus(StrEnum):
-    CONFIRMED = "confirmed"
-    NOT_CONFIRMED = "not_confirmed"
+    """Outcome of a *harness control* run.
+
+    These values describe the harness's own vulnerable/patched fixtures. They are
+    deliberately not named "confirmed": a control run says nothing about whether
+    the audited repository is exploitable, and it must never set
+    ``FindingStatus.CONFIRMED`` on a customer finding. Only a rule-specific
+    reproduction against the audited code may do that.
+    """
+
+    CONTROL_VERIFIED = "control_verified"
+    CONTROL_NOT_REPRODUCED = "control_not_reproduced"
     INDETERMINATE = "indeterminate"
 
 
@@ -44,6 +53,9 @@ class ValidationEvidence:
     evidence_hash: str | None
     observations: tuple[str, ...]
     reason: str
+    # "harness_control": exercised Cerbere's own fixtures only. A future
+    # "reproduction" kind will be the only one allowed to confirm a finding.
+    kind: str = "harness_control"
 
 
 def validate_authorization(
@@ -170,10 +182,10 @@ def interpret_sql_injection_result(
 
     observations = (f"baseline:{baseline_status}", f"patched:{patched_status}")
     if baseline_status != "vulnerable":
-        status = ValidationStatus.NOT_CONFIRMED
+        status = ValidationStatus.CONTROL_NOT_REPRODUCED
         reason = "The vulnerable baseline was not reproduced by this harness."
     elif patched_status == "blocked":
-        status = ValidationStatus.CONFIRMED
+        status = ValidationStatus.CONTROL_VERIFIED
         reason = "The baseline reproduced the injection and the patched case blocked it."
     else:
         return _indeterminate(

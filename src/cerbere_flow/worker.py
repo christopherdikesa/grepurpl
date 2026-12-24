@@ -1,0 +1,173 @@
+"""Audit worker: takes queued jobs from PostgreSQL and runs the static pipeline.
+
+The worker is the only component that fetches or extracts customer source. It never
+executes that source. Run it on a host separate from the API, with no credentials
+other than the database DSN (and optionally a read-only GITHUB_TOKEN).
+
+    CERBERE_DATABASE_URL=postgresql://... cerbere-worker --rules rules/semgrep.yml
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import signal
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Protocol
+from uuid import UUID
+
+from cerbere_flow.audit import AuditReport, audit_public_repository, audit_zip_archive
+from cerbere_flow.jobs import AuditJob
+from cerbere_flow.storage import PostgresAuditStore
+
+LOGGER = logging.getLogger("cerbere.worker")
+
+
+class JobStore(Protocol):
+    def claim_next_job(self) -> AuditJob | None: ...
+    def complete_job(self, audit_id: UUID, report: AuditReport) -> None: ...
+    def fail_job(self, audit_id: UUID, error: str) -> None: ...
+    def recover_stale_jobs(
+        self, *, older_than_seconds: int = ..., max_attempts: int = ...
+    ) -> tuple[int, int]: ...
+
+
+def public_error(exc: Exception) -> str:
+    """User-facing failure reason. Internal details stay in the server log only."""
+    if isinstance(exc, (ValueError, RuntimeError)):
+        # Our own validation/fetch errors: written to be shown to the user.
+        return str(exc)[:300] or "Audit failed"
+    return f"Internal error while auditing ({exc.__class__.__name__})"
+
+
+def _run_audit(job: AuditJob, rules_path: Path, workspace_parent: Path | None) -> AuditReport:
+    if job.source_kind == "github":
+        if not job.source_ref:
+            raise ValueError("Queued GitHub audit has no repository URL")
+        return audit_public_repository(
+            job.source_ref,
+            rules_path=rules_path,
+            workspace_parent=workspace_parent,
+            engines=job.engines,
+        )
+    if job.source_kind == "zip":
+        if not job.upload_path:
+            raise ValueError("Queued archive audit has no uploaded file")
+        return audit_zip_archive(
+            Path(job.upload_path),
+            rules_path=rules_path,
+            workspace_parent=workspace_parent,
+            engines=job.engines,
+        )
+    raise ValueError(f"Unsupported source kind: {job.source_kind}")
+
+
+def process_next_job(
+    store: JobStore, *, rules_path: Path, workspace_parent: Path | None = None
+) -> bool:
+    """Run at most one queued job. Returns False when the queue is empty."""
+    job = store.claim_next_job()
+    if job is None:
+        return False
+    try:
+        report = _run_audit(job, rules_path, workspace_parent)
+        store.complete_job(job.audit_id, report)
+        LOGGER.info("audit %s completed", job.audit_id)
+    except Exception as exc:  # a single bad job must never kill the worker
+        LOGGER.exception("audit %s failed", job.audit_id)
+        store.fail_job(job.audit_id, public_error(exc))
+    finally:
+        # Customer uploads are deleted as soon as the job ends, whatever the outcome.
+        if job.upload_path:
+            try:
+                Path(job.upload_path).unlink(missing_ok=True)
+            except OSError:
+                LOGGER.warning("could not delete upload for audit %s", job.audit_id)
+    return True
+
+
+def run_worker(
+    store: JobStore,
+    *,
+    rules_path: Path,
+    workspace_parent: Path | None = None,
+    poll_seconds: float = 2.0,
+    stale_after_seconds: int = 1800,
+    once: bool = False,
+    stop: threading.Event | None = None,
+) -> int:
+    """Process jobs until stopped (or until the queue is empty with once=True).
+
+    Returns the number of jobs processed.
+    """
+    stopper = stop or threading.Event()
+    processed = 0
+    last_recovery = 0.0
+    while not stopper.is_set():
+        if time.monotonic() - last_recovery > 60:
+            try:
+                requeued, failed = store.recover_stale_jobs(
+                    older_than_seconds=stale_after_seconds
+                )
+                if requeued or failed:
+                    LOGGER.warning("recovered stale jobs: %s requeued, %s failed", requeued, failed)
+            except Exception:
+                LOGGER.exception("stale-job recovery failed")
+            last_recovery = time.monotonic()
+        try:
+            handled = process_next_job(
+                store, rules_path=rules_path, workspace_parent=workspace_parent
+            )
+        except Exception:
+            LOGGER.exception("worker iteration failed")
+            handled = False
+        if handled:
+            processed += 1
+            continue
+        if once:
+            break
+        stopper.wait(poll_seconds)
+    return processed
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="cerbere-worker", description=__doc__.split("\n")[0])
+    parser.add_argument("--rules", type=Path, default=Path("rules/semgrep.yml"))
+    parser.add_argument(
+        "--workspace-dir", type=Path, help="Parent directory for temporary workspaces"
+    )
+    parser.add_argument("--poll", type=float, default=2.0, help="Seconds between queue polls")
+    parser.add_argument(
+        "--stale-after", type=int, default=1800,
+        help="Seconds before a running job is recovered",
+    )
+    parser.add_argument("--once", action="store_true", help="Drain the queue, then exit")
+    args = parser.parse_args(argv)
+
+    dsn = os.environ.get("CERBERE_DATABASE_URL", "")
+    if not dsn.strip():
+        print("cerbere-worker: set CERBERE_DATABASE_URL", file=sys.stderr)
+        return 1
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    processed = run_worker(
+        PostgresAuditStore(dsn),
+        rules_path=args.rules,
+        workspace_parent=args.workspace_dir,
+        poll_seconds=args.poll,
+        stale_after_seconds=args.stale_after,
+        once=args.once,
+        stop=stop,
+    )
+    LOGGER.info("worker stopped after %s job(s)", processed)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

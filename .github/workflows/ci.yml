@@ -17,6 +17,17 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cerbere
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: cerbere_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cerbere" --health-interval 5s
+          --health-timeout 5s --health-retries 10
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -46,7 +57,9 @@ jobs:
       - name: Validate Semgrep rules
         run: semgrep --validate --config rules/semgrep.yml
 
-      - name: Run unit tests
+      - name: Run tests (including PostgreSQL integration)
+        env:
+          CERBERE_TEST_DSN: postgresql://cerbere:ci-only-password@localhost:5432/cerbere_test
         run: pytest --cov=cerbere_flow --cov-report=term-missing
 
       - name: Lint

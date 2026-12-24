@@ -1,0 +1,47 @@
+# One image, three roles. Pick the command: API (default), worker, or scheduler.
+# Contains Semgrep, Gitleaks and Trivy (with its vulnerability database) so every engine can run.
+FROM python:3.12-slim
+
+ARG SEMGREP_VERSION=1.190.0
+ARG GITLEAKS_VERSION=8.24.2
+ARG TRIVY_VERSION=0.77.0
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+# Pinned release binaries, verified against the publisher's checksums.
+RUN set -eux; cd /tmp; \
+    G="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; \
+    curl -sSfL -o "$G" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$G"; \
+    curl -sSfL -o g.sums "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"; \
+    grep " $G\$" g.sums | sha256sum --check -; \
+    tar xzf "$G" -C /usr/local/bin gitleaks; \
+    T="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"; \
+    curl -sSfL -o "$T" "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/$T"; \
+    curl -sSfL -o t.sums "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt"; \
+    grep " $T\$" t.sums | sha256sum --check -; \
+    tar xzf "$T" -C /usr/local/bin trivy; \
+    rm -f /tmp/*
+
+RUN pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}"
+
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY src ./src
+COPY rules ./rules
+COPY examples/vulnerable-demo ./examples/vulnerable-demo
+RUN pip install --no-cache-dir ".[server]"
+
+# Offline vulnerability database for Trivy. It goes stale: rebuild the image regularly
+# (or refresh the cache with `trivy image --download-db-only --cache-dir /opt/trivy-cache`).
+ENV CERBERE_TRIVY_CACHE_DIR=/opt/trivy-cache
+RUN trivy image --download-db-only --cache-dir "$CERBERE_TRIVY_CACHE_DIR"
+
+RUN useradd --create-home app \
+ && mkdir -p /data/uploads \
+ && chown -R app /opt/trivy-cache /data/uploads
+USER app
+
+EXPOSE 8000
+CMD ["uvicorn", "--factory", "cerbere_flow.server:create_app_from_env", "--host", "0.0.0.0", "--port", "8000"]

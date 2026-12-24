@@ -1,13 +1,15 @@
-"""PostgreSQL persistence for completed, normalized audit reports.
+"""PostgreSQL persistence for audit jobs and completed, normalized reports.
 
-This module stores reports only. It does not retrieve source code, execute scanners,
-or enqueue work. Every read is scoped to an actor to prevent cross-tenant access.
+This module stores job state and reports only. It does not retrieve source code or
+execute scanners (see ``worker.py``). Every read is scoped to an actor to prevent
+cross-tenant access, and every job state transition is a guarded, atomic UPDATE.
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import asdict
+from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -15,7 +17,44 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from cerbere_flow.audit import AuditReport, report_to_dict
+from cerbere_flow.audit import ALL_ENGINES, AuditReport, report_to_dict
+from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, AuditJob, QuotaExceeded
+
+MAX_ERROR_LENGTH = 500
+
+
+def _owner(actor_id: str) -> str:
+    owner = actor_id.strip()
+    if not owner or len(owner) > 200:
+        raise ValueError("actor_id must contain between 1 and 200 characters")
+    return owner
+
+
+def _as_jsonb(value: object) -> Jsonb:
+    return Jsonb(value, dumps=lambda item: json.dumps(item, default=str, ensure_ascii=False))
+
+
+def _insert_findings(connection: Any, audit_id: UUID, report: AuditReport) -> None:
+    for finding in report.findings:
+        connection.execute(
+            """
+            INSERT INTO findings (
+                audit_id, finding_id, fingerprint, source, severity, status, payload
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                audit_id,
+                finding.finding_id,
+                finding.evidence.fingerprint,
+                finding.evidence.source,
+                finding.severity.value,
+                finding.status.value,
+                _as_jsonb(asdict(finding)),
+            ),
+        )
+
+
+__all__ = ["AuditJob", "PostgresAuditStore", "QuotaExceeded"]
 
 
 class PostgresAuditStore:
@@ -26,22 +65,16 @@ class PostgresAuditStore:
             raise ValueError("PostgreSQL DSN must not be empty")
         self._dsn = dsn
 
-    def persist_report(self, report: AuditReport, *, actor_id: str) -> UUID:
-        """Persist a complete report and its findings atomically."""
-        owner = actor_id.strip()
-        if not owner or len(owner) > 200:
-            raise ValueError("actor_id must contain between 1 and 200 characters")
+    # ------------------------------------------------------------------ reports
 
+    def persist_report(self, report: AuditReport, *, actor_id: str) -> UUID:
+        """Persist a complete report and its findings atomically (synchronous path)."""
+        owner = _owner(actor_id)
         audit_id = uuid4()
         document = report_to_dict(report)
         schema_version = document.get("schema_version")
         if not isinstance(schema_version, int):
             raise ValueError("Audit report schema_version must be an integer")
-
-        def as_jsonb(value: object) -> Jsonb:
-            return Jsonb(
-                value, dumps=lambda item: json.dumps(item, default=str, ensure_ascii=False)
-            )
 
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
             with connection.transaction():
@@ -49,8 +82,8 @@ class PostgresAuditStore:
                     """
                     INSERT INTO audits (
                         id, actor_id, repository, commit_sha, source_kind,
-                        schema_version, status, report
-                    ) VALUES (%s, %s, %s, %s, %s, %s, 'completed', %s)
+                        schema_version, status, report, finished_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, 'completed', %s, now())
                     """,
                     (
                         audit_id,
@@ -59,42 +92,19 @@ class PostgresAuditStore:
                         report.commit_sha,
                         report.source_kind,
                         schema_version,
-                        as_jsonb(document),
+                        _as_jsonb(document),
                     ),
                 )
-                for finding in report.findings:
-                    payload = as_jsonb(asdict(finding))
-                    connection.execute(
-                        """
-                        INSERT INTO findings (
-                            audit_id, finding_id, fingerprint, source,
-                            severity, status, payload
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s)
-                        """,
-                        (
-                            audit_id,
-                            finding.finding_id,
-                            finding.evidence.fingerprint,
-                            finding.evidence.source,
-                            finding.severity.value,
-                            finding.status.value,
-                            payload,
-                        ),
-                    )
+                _insert_findings(connection, audit_id, report)
         return audit_id
 
     def get_report(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None:
-        """Return a report only when it belongs to the requesting actor."""
-        owner = actor_id.strip()
-        if not owner:
-            raise ValueError("actor_id must not be empty")
+        """Return a completed report only when it belongs to the requesting actor."""
+        owner = _owner(actor_id)
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
             row = connection.execute(
-                """
-                SELECT report
-                FROM audits
-                WHERE id = %s AND actor_id = %s
-                """,
+                "SELECT report FROM audits "
+                "WHERE id = %s AND actor_id = %s AND status = 'completed'",
                 (audit_id, owner),
             ).fetchone()
         if row is None:
@@ -104,13 +114,9 @@ class PostgresAuditStore:
             raise ValueError("Stored audit report is not a JSON object")
         return report
 
-    def list_findings(
-        self, audit_id: UUID, *, actor_id: str
-    ) -> list[dict[str, Any]] | None:
+    def list_findings(self, audit_id: UUID, *, actor_id: str) -> list[dict[str, Any]] | None:
         """List normalized findings; None means absent or not owned by actor."""
-        owner = actor_id.strip()
-        if not owner:
-            raise ValueError("actor_id must not be empty")
+        owner = _owner(actor_id)
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
             owned = connection.execute(
                 "SELECT 1 FROM audits WHERE id = %s AND actor_id = %s",
@@ -123,7 +129,10 @@ class PostgresAuditStore:
                 SELECT payload
                 FROM findings
                 WHERE audit_id = %s
-                ORDER BY severity, finding_id
+                ORDER BY CASE severity
+                    WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
+                    WHEN 'low' THEN 3 WHEN 'info' THEN 4 ELSE 5
+                END, finding_id
                 """,
                 (audit_id,),
             ).fetchall()
@@ -134,3 +143,206 @@ class PostgresAuditStore:
                 raise ValueError("Stored finding payload is not a JSON object")
             findings.append(payload)
         return findings
+
+    # --------------------------------------------------------------- job states
+
+    def get_state(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None:
+        """Lifecycle summary (no report body); None when absent or not owned."""
+        owner = _owner(actor_id)
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            row = connection.execute(
+                """
+                SELECT id, status, source_kind, repository, error, created_at, finished_at
+                FROM audits WHERE id = %s AND actor_id = %s
+                """,
+                (audit_id, owner),
+            ).fetchone()
+        return None if row is None else _state(row)
+
+    def list_audits(
+        self, *, actor_id: str, limit: int = 20, before: datetime | None = None
+    ) -> list[dict[str, Any]]:
+        """Newest-first page of the actor's audits (keyset pagination on created_at)."""
+        owner = _owner(actor_id)
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            rows = connection.execute(
+                """
+                SELECT id, status, source_kind, repository, error, created_at, finished_at
+                FROM audits
+                WHERE actor_id = %s AND (%s::timestamptz IS NULL OR created_at < %s)
+                ORDER BY created_at DESC
+                LIMIT %s
+                """,
+                (owner, before, before, limit),
+            ).fetchall()
+        return [_state(row) for row in rows]
+
+    def active_job_count(self, *, actor_id: str) -> int:
+        owner = _owner(actor_id)
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            row = connection.execute(
+                "SELECT count(*) AS n FROM audits "
+                "WHERE actor_id = %s AND status IN ('queued', 'running')",
+                (owner,),
+            ).fetchone()
+        return int(row["n"]) if row else 0
+
+    def create_job(
+        self,
+        *,
+        actor_id: str,
+        source_kind: str,
+        repository: str,
+        source_ref: str | None = None,
+        upload_path: str | None = None,
+        engines: tuple[str, ...] = ALL_ENGINES,
+        max_active: int = MAX_ACTIVE_JOBS_PER_ACTOR,
+    ) -> UUID:
+        """Queue an audit. The per-actor quota check and insert are atomic."""
+        owner = _owner(actor_id)
+        if source_kind not in ("github", "zip"):
+            raise ValueError("Unsupported source kind for queued audits")
+        if source_kind == "github" and not source_ref:
+            raise ValueError("A repository URL is required")
+        if source_kind == "zip" and not upload_path:
+            raise ValueError("An uploaded archive path is required")
+        if not engines or set(engines) - set(ALL_ENGINES):
+            raise ValueError(f"Engines must be a non-empty subset of {ALL_ENGINES}")
+
+        audit_id = uuid4()
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            with connection.transaction():
+                # Serialise concurrent submissions of one actor so the quota cannot be raced.
+                connection.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (owner,))
+                row = connection.execute(
+                    "SELECT count(*) AS n FROM audits "
+                    "WHERE actor_id = %s AND status IN ('queued', 'running')",
+                    (owner,),
+                ).fetchone()
+                if row and int(row["n"]) >= max_active:
+                    raise QuotaExceeded
+                connection.execute(
+                    """
+                    INSERT INTO audits (
+                        id, actor_id, repository, source_kind, status,
+                        source_ref, upload_path, engines
+                    ) VALUES (%s, %s, %s, %s, 'queued', %s, %s, %s)
+                    """,
+                    (
+                        audit_id, owner, repository, source_kind,
+                        source_ref, upload_path, list(engines),
+                    ),
+                )
+        return audit_id
+
+    def claim_next_job(self) -> AuditJob | None:
+        """Atomically take the oldest queued job; concurrent workers never share one."""
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            with connection.transaction():
+                row = connection.execute(
+                    """
+                    UPDATE audits SET status = 'running', claimed_at = now(),
+                                      attempts = attempts + 1
+                    WHERE id = (
+                        SELECT id FROM audits WHERE status = 'queued'
+                        ORDER BY created_at
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT 1
+                    )
+                    RETURNING id, actor_id, source_kind, source_ref, upload_path, engines
+                    """
+                ).fetchone()
+        if row is None:
+            return None
+        return AuditJob(
+            audit_id=row["id"],
+            actor_id=row["actor_id"],
+            source_kind=row["source_kind"],
+            source_ref=row["source_ref"],
+            upload_path=row["upload_path"],
+            engines=tuple(row["engines"] or ALL_ENGINES),
+        )
+
+    def complete_job(self, audit_id: UUID, report: AuditReport) -> None:
+        """Store the report of a running job and finish it, atomically."""
+        document = report_to_dict(report)
+        schema_version = document.get("schema_version")
+        if not isinstance(schema_version, int):
+            raise ValueError("Audit report schema_version must be an integer")
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            with connection.transaction():
+                updated = connection.execute(
+                    """
+                    UPDATE audits
+                    SET status = 'completed', report = %s, commit_sha = %s,
+                        repository = %s, schema_version = %s, error = NULL,
+                        upload_path = NULL, finished_at = now()
+                    WHERE id = %s AND status = 'running'
+                    """,
+                    (
+                        _as_jsonb(document), report.commit_sha, report.repository,
+                        schema_version, audit_id,
+                    ),
+                )
+                if updated.rowcount != 1:
+                    raise ValueError("Audit is not in the running state")
+                _insert_findings(connection, audit_id, report)
+
+    def fail_job(self, audit_id: UUID, error: str) -> None:
+        """Mark a running job failed with a sanitised, bounded message."""
+        message = error.strip()[:MAX_ERROR_LENGTH] or "Audit failed"
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            with connection.transaction():
+                connection.execute(
+                    """
+                    UPDATE audits SET status = 'failed', error = %s,
+                                      upload_path = NULL, finished_at = now()
+                    WHERE id = %s AND status = 'running'
+                    """,
+                    (message, audit_id),
+                )
+
+    def recover_stale_jobs(
+        self, *, older_than_seconds: int = 1800, max_attempts: int = 3
+    ) -> tuple[int, int]:
+        """Requeue jobs whose worker died; fail those that exhausted their attempts.
+
+        Returns (requeued, failed).
+        """
+        if older_than_seconds < 1 or max_attempts < 1:
+            raise ValueError("older_than_seconds and max_attempts must be positive")
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            with connection.transaction():
+                failed = connection.execute(
+                    """
+                    UPDATE audits SET status = 'failed', finished_at = now(),
+                        error = 'Audit timed out repeatedly and was abandoned',
+                        upload_path = NULL
+                    WHERE status = 'running' AND attempts >= %s
+                      AND claimed_at < now() - make_interval(secs => %s)
+                    """,
+                    (max_attempts, older_than_seconds),
+                ).rowcount
+                requeued = connection.execute(
+                    """
+                    UPDATE audits SET status = 'queued', claimed_at = NULL
+                    WHERE status = 'running' AND attempts < %s
+                      AND claimed_at < now() - make_interval(secs => %s)
+                    """,
+                    (max_attempts, older_than_seconds),
+                ).rowcount
+        return requeued, failed
+
+
+def _state(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "audit_id": str(row["id"]),
+        "status": row["status"],
+        "source_kind": row["source_kind"],
+        "repository": row["repository"],
+        "error": row["error"],
+        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+        "finished_at": row["finished_at"].isoformat() if row["finished_at"] else None,
+    }

@@ -216,3 +216,10 @@ def test_trivy_malformed_cwe_metadata_does_not_corrupt_finding() -> None:
     result = parse_trivy_payload(payload, commit_sha=SHA, scanner_version="1")
     assert result.status == "success"
     assert result.findings[0].cwe_ids == ()
+
+
+def test_tool_versions_are_recorded_without_labels() -> None:
+    assert engines._clean_version("Version: 0.77.0") == "0.77.0"
+    assert engines._clean_version("1.190.0") == "1.190.0"
+    assert engines._clean_version("  8.24.2  ") == "8.24.2"
+    assert engines._clean_version("") == "unknown"

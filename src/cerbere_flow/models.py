@@ -77,6 +77,10 @@ class Finding:
     description: str = ""
     cwe_ids: tuple[str, ...] = ()
     cvss_vector: str | None = None
+    # Dependency findings only: what a fixer needs to propose an upgrade.
+    package: str | None = None
+    installed_version: str | None = None
+    fixed_versions: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.finding_id.strip() or not self.title.strip():

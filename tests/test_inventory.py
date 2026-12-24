@@ -20,16 +20,21 @@ def test_inventory_detects_languages_and_manifests(tmp_path: Path) -> None:
 
 def test_inventory_rejects_missing_root(tmp_path: Path) -> None:
     import pytest
+
     with pytest.raises(ValueError):
         build_inventory(tmp_path / "missing")
 
 
 def test_python_framework_routes_dependencies_and_sensitive_zones(tmp_path: Path) -> None:
-    (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["fastapi==0.115.0", "httpx>=0.27"]\n', encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\ndependencies = ["fastapi==0.115.0", "httpx>=0.27"]\n', encoding="utf-8"
+    )
     (tmp_path / "app.py").write_text(
         "from fastapi import FastAPI\napp = FastAPI()\n@app.get('/users')\n"
         "async def users(request):\n    query = request.query_params\n"
-        "    db.execute(query)\n    return query\n", encoding="utf-8")
+        "    db.execute(query)\n    return query\n",
+        encoding="utf-8",
+    )
     inventory = build_inventory(tmp_path)
     assert any(x.name == "FastAPI" and x.version == "==0.115.0" for x in inventory.technologies)
     assert {x.name for x in inventory.dependencies} == {"fastapi", "httpx"}
@@ -39,10 +44,14 @@ def test_python_framework_routes_dependencies_and_sensitive_zones(tmp_path: Path
 
 
 def test_express_routes_and_package_dependencies(tmp_path: Path) -> None:
-    (tmp_path / "package.json").write_text(json.dumps({"dependencies": {"express": "^4.18.0", "pg": "^8.0.0"}}), encoding="utf-8")
+    (tmp_path / "package.json").write_text(
+        json.dumps({"dependencies": {"express": "^4.18.0", "pg": "^8.0.0"}}), encoding="utf-8"
+    )
     (tmp_path / "server.js").write_text(
         "const express = require('express');\nconst app = express();\n"
-        "app.post('/login', (req, res) => { res.send(req.body); });\n", encoding="utf-8")
+        "app.post('/login', (req, res) => { res.send(req.body); });\n",
+        encoding="utf-8",
+    )
     inventory = build_inventory(tmp_path)
     assert any(x.name == "Express" for x in inventory.technologies)
     assert {x.name for x in inventory.dependencies} == {"express", "pg"}
@@ -64,7 +73,6 @@ def test_unsupported_language_is_counted(tmp_path: Path) -> None:
     assert inventory.coverage["files_unsupported"] == 1
 
 
-
 def test_flask_and_django_route_discovery(tmp_path: Path) -> None:
     (tmp_path / "requirements.txt").write_text("Flask==3.0.0\nDjango==5.0.0\n", encoding="utf-8")
     (tmp_path / "flask_app.py").write_text(
@@ -84,16 +92,20 @@ def test_flask_and_django_route_discovery(tmp_path: Path) -> None:
     assert any(x.framework == "Django" and x.path == "admin/" for x in inventory.entrypoints)
 
 
-
 def test_package_lockfile_records_resolved_transitive_dependencies(tmp_path: Path) -> None:
-    (tmp_path / "package-lock.json").write_text(json.dumps({
-        "name": "sample",
-        "packages": {
-            "": {"dependencies": {"express": "^4.18.0"}},
-            "node_modules/express": {"version": "4.18.2"},
-            "node_modules/accepts": {"version": "1.3.8"},
-        },
-    }), encoding="utf-8")
+    (tmp_path / "package-lock.json").write_text(
+        json.dumps(
+            {
+                "name": "sample",
+                "packages": {
+                    "": {"dependencies": {"express": "^4.18.0"}},
+                    "node_modules/express": {"version": "4.18.2"},
+                    "node_modules/accepts": {"version": "1.3.8"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
     inventory = build_inventory(tmp_path)
     locked = {x.name: x for x in inventory.dependencies if x.manifest == "package-lock.json"}
     assert locked["express"].version_spec == "4.18.2"

@@ -1,8 +1,7 @@
-# Read API
+# API
 
-Cerbere exposes a small read-only HTTP API for completed audit reports. It does
-not run scanners inside HTTP requests and does not accept repository source code
-through these endpoints.
+Cerbere's HTTP API queues audits and serves their results. It never runs scanners inside an
+HTTP request: submissions are queued in PostgreSQL and executed by a separate worker.
 
 ## Authentication boundary
 
@@ -33,21 +32,54 @@ request limits, rate limiting and operational logging.
 
 ## Endpoints
 
-- `GET /health`: public process health.
-- `GET /v1/audits/{audit_id}`: report, scoped to the authenticated actor.
-- `GET /v1/audits/{audit_id}/findings`: normalized findings, scoped to the
-  authenticated actor.
+All `/v1` routes require authentication and are scoped to the authenticated actor. The
+actor is never read from the request body or query string.
 
-An absent audit and an audit owned by another actor both return 404 to avoid
-disclosing cross-tenant resource existence. Invalid UUIDs return 422.
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Public process health |
+| POST | `/v1/audits` | Queue an audit of a public GitHub repository |
+| POST | `/v1/audits/zip` | Queue an audit of an uploaded ZIP (raw body) |
+| GET | `/v1/audits` | List the actor's audits, newest first (keyset pagination) |
+| GET | `/v1/audits/{id}` | Report when completed; `202` + state while queued/running; state + error when failed |
+| GET | `/v1/audits/{id}/findings` | Normalized findings, ordered critical to info |
+
+### Submitting a repository
+
+```bash
+curl -X POST https://api.example.com/v1/audits \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"repository_url": "https://github.com/OWNER/REPO", "engines": ["semgrep", "gitleaks"]}'
+# 202 {"audit_id": "...", "status": "queued"}   (Location: /v1/audits/<id>)
+```
+
+Only canonical `https://github.com/OWNER/REPO` URLs are accepted (anything else is a 422, which
+is the SSRF boundary). `engines` is optional (default: all of `semgrep`, `trivy`, `gitleaks`).
+
+### Uploading a ZIP
+
+```bash
+curl -X POST "https://api.example.com/v1/audits/zip?name=my-app.zip" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/zip" \
+  --data-binary @my-app.zip
+```
+
+The archive is the raw request body. It is capped at 50 MB (413), must start with ZIP magic
+bytes (422) and is stored with mode `0600` outside any web root until the worker consumes and
+deletes it. It is **never extracted or executed inside the request**. ZIP upload answers `501`
+unless the server is configured with an upload directory.
+
+### Lifecycle and errors
+
+`queued -> running -> completed | failed`. A `failed` audit carries a short, sanitised `error`
+(never server paths or stack traces). More than 5 queued/running audits per actor returns
+`429` with `Retry-After`. An absent audit and an audit owned by another actor both return `404`.
 
 ## Deliberate limits
 
-This is a read API, not yet the hosted audit workflow. Audit submission,
-background queueing, upload handling, GitHub App installation, user/session
-authentication, pagination and rate limiting remain separate work. Do not
-expose this API publicly until a real authentication dependency and the
-production worker isolation controls are deployed.
+Not yet implemented: GitHub App installation flow, user/session management, webhooks and
+scheduled re-scans, and per-IP rate limiting (put the API behind a gateway that provides it).
+The worker must run on a separate host from the API. See [Deployment](DEPLOYMENT.md).
 
 ## Local development
 

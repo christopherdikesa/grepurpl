@@ -33,6 +33,10 @@ class FakeStore:
         self.actors.append(actor_id)
         return self.findings
 
+    def get_state(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None:
+        self.actors.append(actor_id)
+        return None
+
 
 class FakeSigningKey:
     def __init__(self, key: Any) -> None:

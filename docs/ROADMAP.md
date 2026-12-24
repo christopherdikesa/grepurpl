@@ -74,3 +74,14 @@ dependency-update alerts, rule updates) — Cerbere does not claim to stop attac
 - "Your code is X % secure" / "100 % secure".
 - A public grade before calibration.
 - That a fix is effective without naming the checks that support it.
+
+
+## Status update (v0.4)
+
+- ✅ Audit submission API (GitHub URL, ZIP upload), PostgreSQL job queue, worker, quotas
+- ✅ Dependency fix agent with re-audit verification; draft PR publisher
+- ✅ Real-PostgreSQL integration tests in CI
+- 🔨 Frontend wired to the API (list audits, status, report)
+- 🔨 GitHub App installation flow (replaces personal tokens for PRs)
+- 🔨 Rule-specific exploit reproduction before any finding is called `confirmed`
+- 🔨 Scheduled re-scans of monitored repositories and diff against the previous audit

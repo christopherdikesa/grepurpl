@@ -72,7 +72,7 @@ def test_vulnerable_then_blocked_is_confirmed_with_evidence_hash() -> None:
     result = interpret_sql_injection_result(
         payload(), repository=REPO, commit_sha=COMMIT,
     )
-    assert result.status is ValidationStatus.CONFIRMED
+    assert result.status is ValidationStatus.CONTROL_VERIFIED
     assert result.evidence_hash is not None
     assert result.observations == ("baseline:vulnerable", "patched:blocked")
 
@@ -81,7 +81,7 @@ def test_non_reproduction_is_not_confirmed_not_clean() -> None:
     result = interpret_sql_injection_result(
         payload(baseline="not_reproduced"), repository=REPO, commit_sha=COMMIT,
     )
-    assert result.status is ValidationStatus.NOT_CONFIRMED
+    assert result.status is ValidationStatus.CONTROL_NOT_REPRODUCED
     assert "not reproduced" in result.reason
 
 
@@ -122,8 +122,8 @@ def test_evidence_hash_is_bound_to_repository_identity() -> None:
     second = interpret_sql_injection_result(
         payload(), repository="another/project", commit_sha=COMMIT,
     )
-    assert first.status is ValidationStatus.CONFIRMED
-    assert second.status is ValidationStatus.CONFIRMED
+    assert first.status is ValidationStatus.CONTROL_VERIFIED
+    assert second.status is ValidationStatus.CONTROL_VERIFIED
     assert first.evidence_hash != second.evidence_hash
 
 

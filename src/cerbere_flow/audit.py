@@ -80,7 +80,9 @@ def _assess(
     # is therefore only partially covered.
     unsupported_languages = set(inventory.languages) - {"python", "json", "yaml"}
     incomplete_source = bool(
-        retrieved.skipped_files or inventory.truncated or unsupported_languages
+        retrieved.skipped_files
+        or inventory.truncated
+        or unsupported_languages
         or not inventory.languages
     )
     # One check per known engine plus source-scope completeness. An engine the
@@ -105,7 +107,8 @@ def _assess(
     limitations = [
         "Static analysis only; source code and build scripts were not executed.",
         "Dynamic exploitability validation was not performed.",
-        "Python taint flows are static investigation signals; they are not confirmed vulnerabilities and are not included in the observed-risk score.",
+        "Python taint flows are static investigation signals; they are not confirmed "
+        "vulnerabilities and are not included in the observed-risk score.",
         "Secret scanning covers the current files only (no git history) and the built-in "
         "Gitleaks rules; secret values are redacted and never stored.",
         "The result covers only the configured local Semgrep rules, Trivy filesystem "
@@ -134,9 +137,14 @@ def _assess(
     if not inventory.languages:
         limitations.append("No supported programming language was identified.")
     if inventory.parse_errors:
-        limitations.append(f"Repository intelligence could not parse {len(inventory.parse_errors)} file(s).")
+        limitations.append(
+            f"Repository intelligence could not parse {len(inventory.parse_errors)} file(s)."
+        )
     if inventory.unsupported_files:
-        limitations.append(f"Repository intelligence identified {len(inventory.unsupported_files)} file(s) in unsupported languages.")
+        limitations.append(
+            f"Repository intelligence identified {len(inventory.unsupported_files)} "
+            "file(s) in unsupported languages."
+        )
     return AuditReport(
         source_kind=source_kind,
         repository=retrieved.repository,
@@ -164,9 +172,14 @@ def audit_public_repository(
     with tempfile.TemporaryDirectory(dir=workspace_parent) as temporary:
         workspace = Path(temporary) / "source"
         retrieved = fetch_public_repository(repository, workspace)
-        return _assess(source_kind="github", workspace=workspace, retrieved=retrieved,
-                       rules_path=rules, rules_digest=digest,
-                       selected_engines=engines)
+        return _assess(
+            source_kind="github",
+            workspace=workspace,
+            retrieved=retrieved,
+            rules_path=rules,
+            rules_digest=digest,
+            selected_engines=engines,
+        )
 
 
 def audit_zip_archive(
@@ -181,9 +194,14 @@ def audit_zip_archive(
     with tempfile.TemporaryDirectory(dir=workspace_parent) as temporary:
         workspace = Path(temporary) / "source"
         retrieved = extract_zip_archive(archive, workspace)
-        return _assess(source_kind="zip", workspace=workspace, retrieved=retrieved,
-                       rules_path=rules, rules_digest=digest,
-                       selected_engines=engines)
+        return _assess(
+            source_kind="zip",
+            workspace=workspace,
+            retrieved=retrieved,
+            rules_path=rules,
+            rules_digest=digest,
+            selected_engines=engines,
+        )
 
 
 def audit_directory(
@@ -198,9 +216,14 @@ def audit_directory(
     with tempfile.TemporaryDirectory(dir=workspace_parent) as temporary:
         workspace = Path(temporary) / "source"
         retrieved = snapshot_directory(directory, workspace)
-        return _assess(source_kind="directory", workspace=workspace, retrieved=retrieved,
-                       rules_path=rules, rules_digest=digest,
-                       selected_engines=engines)
+        return _assess(
+            source_kind="directory",
+            workspace=workspace,
+            retrieved=retrieved,
+            rules_path=rules,
+            rules_digest=digest,
+            selected_engines=engines,
+        )
 
 
 def report_to_dict(report: AuditReport) -> dict[str, object]:

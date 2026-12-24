@@ -1,64 +1,110 @@
-"use client";
-
+import "./grepurpl.css";
+import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
-import { ArrowRight, Check, ChevronDown, Github, ShieldCheck, ScanSearch, GitPullRequest, LockKeyhole, FileSearch, Menu, X } from "lucide-react";
+import ScanBox from "./ScanBox";
+import { Logo } from "./Logo";
 
 const steps = [
-  ["01", "Connect a repository", "Start with a public GitHub URL. Private access requires explicit authorization."],
-  ["02", "Inspect security posture", "Run deterministic checks and collect findings with file-level context."],
-  ["03", "Review the evidence", "Keep confirmed issues separate from suspected and indeterminate results."],
-  ["04", "Retest the fix", "Verify a proposed change before reporting a vulnerability as remediated."],
+  ["01", "Connect", "Connect your GitHub repository or upload your code."],
+  ["02", "Analyze", "Map your application and identify potential security weaknesses."],
+  ["03", "Validate", "Test findings to determine whether vulnerabilities are actually exploitable."],
+  ["04", "Remediate", "Get actionable fixes through pull requests and retest the updated code."],
 ];
-const faqs = [
-  ["Does a static scan execute repository code?", "No. Static analysis inspects repository contents without running project code. Dynamic validation is separate, explicitly authorized, and must run in an isolated environment."],
-  ["Are all findings confirmed vulnerabilities?", "No. Cerbere distinguishes confirmed, suspected, not confirmed, and indeterminate results. A scanner alert alone is not proof of exploitability."],
-  ["Will Cerbere merge a pull request automatically?", "No. Remediation is proposed for review. The repository owner decides whether and when to merge."],
-  ["Can I scan a private repository?", "Private repository access requires an authenticated GitHub integration with narrowly scoped permissions. That integration is not enabled in this preview."],
+const flow = [
+  ["ARCHITECTURE & ATTACK SURFACE", ["Tech Fingerprinting", "Dependency Graph Analysis", "Entry-Point Discovery", "Sensitive-Component Mapping"]],
+  ["EXPLOIT ASSESSMENT & VALIDATION", ["SAST + DAST Correlation", "Vulnerability Validation", "Evidence of Exploitability", "Proof-of-Concept Verification"]],
+  ["AUTOMATED REMEDIATION", ["Context-Aware Code Patches", "Dependency Upgrades", "GitHub Pull Requests", "Fix-to-Finding Traceability"]],
+  ["CONTINUOUS REGRESSION TESTING", ["Re-Test Patched Code", "Regression Detection", "Remediation Verification", "Security Posture Tracking"]],
+] as const;
+const faq = [
+  ["What is grepurpl?", "grepurpl finds vulnerabilities in your code, validates which ones are really exploitable, opens pull requests with fixes, and re-tests every fix."],
+  ["How does grepurpl analyze my code?", "It reads your code without ever executing it, combining dependency, secret and code analysis, then maps your attack surface so findings come with context and evidence."],
+  ["Can grepurpl exploit vulnerabilities?", "Only to validate them: in an isolated sandbox, on code you submitted and authorized, never against third-party systems or your production."],
+  ["Does grepurpl automatically fix vulnerabilities?", "It proposes fixes as draft pull requests. Nothing is merged without your review."],
+  ["Does grepurpl verify that fixes actually work?", "Yes. Each fix is re-audited with the same checks, and it is only presented as verified if the finding is gone and nothing new appeared."],
+];
+const cols: [string, string[]][] = [
+  ["Product", ["Enterprise", "Pricing", "Docs", "Zapier", "Status", "View status"]],
+  ["Resources", ["Repository", "Content Library", "What is grepurpl?", "Vulnerability checklist", "Benchmarks", "Reports", "grepurpl vs Snyk", "grepurpl vs Semgrep", "For Startup and solo founder"]],
+  ["Support", ["Contact us", "Security", "Privacy Policy", "DPA", "Terms of Service", "Report Bugs", "AI EU act"]],
+  ["Company", ["Examples", "Careers", "Blog", "Changelog", "Case Studies", "Brand"]],
 ];
 
-export default function HomePage() {
-  const [repo, setRepo] = useState("");
-  const [error, setError] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
-  function submitScan(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const match = repo.trim().match(/^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/?$/i);
-    if (!match) { setError("Enter a public GitHub repository URL, e.g. https://github.com/owner/repo"); return; }
-    setError("The scan endpoint is not connected yet. The audit engine and API are being integrated.");
-  }
-  return <main>
-    <header className="topbar"><div className="container nav-inner">
-      <Link href="/" className="brand"><span className="brand-mark"><ShieldCheck size={19}/></span><span>CERBERE <i>FLOW</i></span></Link>
-      <button className="mobile-menu" onClick={()=>setMenuOpen(!menuOpen)} aria-label="Toggle navigation">{menuOpen?<X/>:<Menu/>}</button>
-      <nav className={menuOpen?"nav-links open":"nav-links"}><a href="#how">How it works</a><a href="#platform">Platform</a><a href="#trust">Trust & safety</a><a href="#faq">FAQ</a></nav>
-      <div className="nav-actions"><Link href="/dashboard" className="text-link">Dashboard preview</Link><a href="#scan" className="button button-dark">Get started <ArrowRight size={15}/></a></div>
-    </div></header>
-    <section className="hero"><div className="hero-grid"/><div className="container hero-content">
-      <div className="eyebrow"><span className="pulse"/> APPLICATION SECURITY · EVIDENCE FIRST</div>
-      <h1>Know what is vulnerable.<br/><span>Prove what is fixed.</span></h1>
-      <p className="hero-copy">Security findings are only the beginning. Cerbere helps teams inspect risk, understand evidence, and verify remediation without surrendering control of their code.</p>
-      <form className="scan-form" id="scan" onSubmit={submitScan}><Github size={20}/><input aria-label="GitHub repository URL" placeholder="https://github.com/owner/repository" value={repo} onChange={e=>{setRepo(e.target.value);setError("");}}/><button className="button button-dark" type="submit">Check repository <ArrowRight size={16}/></button></form>
-      {error?<p className="form-error" role="alert">{error}</p>:<p className="form-hint">Public repository URL · No GitHub permissions requested by this form</p>}
-      <div className="hero-proof"><span><Check size={14}/> Static analysis does not execute your code</span><span><Check size={14}/> You control every proposed change</span></div>
-      <div className="preview-window"><div className="preview-bar"><div className="window-dots"><b/><b/><b/></div><span>app.cerbere.dev / overview</span><span className="preview-tag">PRODUCT PREVIEW</span></div>
-        <div className="preview-body"><aside className="preview-side"><div className="mini-brand"><ShieldCheck size={15}/> CERBERE</div>{["Overview","Repositories","Findings","Fixes & PRs","Scans & Audits","Reports"].map((x,i)=><div key={x} className={i===0?"mini-nav active":"mini-nav"}>{x}</div>)}</aside>
-          <div className="preview-main"><div className="preview-heading"><div><small>WORKSPACE / OVERVIEW</small><h3>Security overview</h3></div><span className="demo-chip">ILLUSTRATIVE UI</span></div>
-            <div className="preview-stats"><div><small>POSTURE SCORE</small><strong>—<em>/100</em></strong><span>Awaiting first audit</span></div><div><small>OPEN FINDINGS</small><strong>—</strong><span>Not yet assessed</span></div><div><small>VERIFIED FIXES</small><strong>—</strong><span>No retests yet</span></div></div>
-            <div className="preview-lower"><div className="preview-panel"><b>Risk by category</b><div className="empty-bars"><i/><i/><i/><i/></div><small>Results appear after a repository scan.</small></div><div className="preview-panel"><b>Verification activity</b><div className="empty-state"><ShieldCheck size={22}/>No verification runs yet</div></div></div>
-          </div>
-        </div>
-      </div><p className="preview-caption">Workspace preview. No sample score or security findings are presented as real results.</p>
-    </div></section>
-    <section className="section" id="how"><div className="container"><div className="section-heading"><span className="eyebrow">HOW IT WORKS</span><h2>From repository to verified remediation.</h2><p>A clear workflow with evidence at every step.</p></div><div className="steps">{steps.map(([n,t,d])=><article className="step-card" key={n}><span>{n}</span><h3>{t}</h3><p>{d}</p></article>)}</div></div></section>
-    <section className="section section-soft" id="platform"><div className="container"><div className="section-heading"><span className="eyebrow">THE PLATFORM</span><h2>Security work you can explain.</h2><p>Less noise. Clearer decisions. Verifiable outcomes.</p></div><div className="feature-grid">
-      {[{I:ScanSearch,t:"Audit the code",d:"Run focused security checks against source code and dependencies."},{I:FileSearch,t:"Understand evidence",d:"See what was detected, where it lives, and how confident the result is."},{I:GitPullRequest,t:"Review a proposed fix",d:"Keep remediation in a pull request your team can inspect and control."},{I:ShieldCheck,t:"Verify the result",d:"Retest a change before calling a finding fixed."}].map(({I,t,d})=><article className="feature-card" key={t}><div className="feature-icon"><I size={20}/></div><h3>{t}</h3><p>{d}</p></article>)}
-    </div></div></section>
-    <section className="section" id="trust"><div className="container trust-layout"><div><span className="eyebrow">BUILT WITH GUARDRAILS</span><h2>Security tooling should not create a new security problem.</h2><p className="muted">Cerbere is being built around least privilege, explicit authorization, and conservative evidence handling.</p></div><div className="trust-list">
-      <div><LockKeyhole/><span><b>Scoped access</b><p>Repository access should be limited to what an audit needs.</p></span></div><div><ShieldCheck/><span><b>Safe by default</b><p>Static scanners inspect files; customer code is not executed during static analysis.</p></span></div><div><GitPullRequest/><span><b>Human approval</b><p>Proposed fixes remain pull requests. Nothing is merged automatically.</p></span></div><div><FileSearch/><span><b>Honest findings</b><p>Uncertain validation is never presented as proof that a project is safe.</p></span></div>
-    </div></div></section>
-    <section className="section section-soft" id="faq"><div className="container faq-wrap"><div className="section-heading"><span className="eyebrow">FAQ</span><h2>Questions, answered.</h2></div><div className="faq-list">{faqs.map(([q,a])=><details key={q}><summary>{q}<ChevronDown size={17}/></summary><p>{a}</p></details>)}</div></div></section>
-    <section className="closing"><div className="container closing-inner"><div><span className="eyebrow">CERBERE FLOW</span><h2>Make security decisions<br/>with evidence.</h2><p>Start with the repository. Keep control of every change.</p></div><Link href="/dashboard" className="button button-light">Explore dashboard preview <ArrowRight size={16}/></Link></div></section>
-    <footer className="footer"><div className="container footer-inner"><Link href="/" className="brand"><span className="brand-mark"><ShieldCheck size={17}/></span><span>CERBERE <i>FLOW</i></span></Link><span>© {new Date().getFullYear()} Cerbere Flow. Built for verifiable security.</span><a href="#trust">Security principles</a></div></footer>
-  </main>;
+const LINKS: Record<string, string> = {
+  Pricing: "/pricing", Docs: "/docs", Benchmarks: "/benchmarks", Reports: "/evals",
+  "grepurpl vs Snyk": "/compare/snyk", "grepurpl vs Semgrep": "/compare/semgrep",
+};
+
+export default function Home() {
+  return (
+    <div className="gp">
+      <div className="ribbon">Internal preview: grepurpl has not launched yet. This page shows where the product is going.</div>
+      <nav className="nav">
+        <span className="logo"><Logo />grepurpl</span>
+        <Link href="/pricing">Pricing</Link><Link href="/docs">Docs</Link><Link href="/evals">Evals</Link><Link href="/benchmarks">Benchmarks</Link><Link href="/dashboard">Agents</Link>
+        <span className="sp" />
+        <Link className="pill" href="/login">sign in</Link>
+      </nav>
+
+      <header className="hero dots">
+        <h1>Know what is vulnerable. Prove what is fixed.</h1>
+        <p>Paste any public GitHub repository URL. Get an instant security score, verified vulnerability breakdown, and automated Pull Requests.</p>
+        <small>Free instant audit for public repos · No credit card · No signup required</small>
+        <ScanBox />
+        <Link className="under" href="/login">Or sign in to upload a ZIP of your source code.</Link>
+        <div className="mascots">{["red", "blue", "green", "yellow"].map((k) => <Image key={k} src={`/images/agents/${k}.png`} alt={`${k} team agent`} width={150} height={200} className="mascot-img" />)}</div>
+      </header>
+
+      <section className="sec">
+        <h2>From code to confidence.</h2>
+        <p>See what&apos;s hiding in your code. Prove what&apos;s fixed. grepurpl maps your application, uncovers security vulnerabilities, validates real-world exploitability, and delivers actionable fixes through pull requests. Every fix is retested. Every improvement is measurable. Your security doesn&apos;t stop at a one-time audit.</p>
+        <div className="app-bar"><span>app.grepurpl.com</span><Link className="pill" href="/login">sign in</Link></div>
+        <Image className="shot" src="/images/dashboard-preview.jpg" alt="grepurpl security overview" width={1264} height={676} />
+      </section>
+      <div className="hatch" />
+
+      <section className="sec">
+        <h2>From vulnerable to verified.</h2>
+        <p>Connect. Analyze. Validate. Remediate. From your first repository scan to continuous security verification, grepurpl helps you understand your attack surface, uncover vulnerabilities, validate real risks, and fix them with confidence. No endless lists of unverified alerts. Just actionable findings and measurable security improvements.</p>
+        <div className="steps">{steps.map(([n, t, d], i) => (
+          <div className="step" key={n}><div className={`thumb ${i < 2 ? "l" : ""}`} /><b>{n}. {t}</b><p>{d}</p></div>
+        ))}</div>
+      </section>
+      <div className="hatch" />
+
+      <div className="darkband">
+        <section className="sec">
+          <h2>Stop collecting alerts. Start closing security gaps.</h2>
+          <p>grepurpl is built to bridge the gap between vulnerability detection and verified remediation. Because a vulnerability isn&apos;t truly addressed just because a scanner stops reporting it. The fix must work, and the result must be verified.</p>
+          <p>The difference is the workflow.</p>
+          <div className="flow">{flow.map(([t, items], i) => (
+            <div key={t} style={{ display: "contents" }}>
+              <div className="fc"><span className="n">{String(i + 1).padStart(2, "0")}</span><h3>{t}</h3><ul>{items.map((x) => <li key={x}>{x}</li>)}</ul></div>
+              {i < 3 && <span className="arrow">→</span>}
+            </div>))}</div>
+          <p style={{ textAlign: "center", fontSize: 10 }}>CONTINUOUS SECURITY FEEDBACK LOOP</p>
+          <p>Finding vulnerabilities is only the beginning. Traditional scanners tell you what&apos;s wrong. grepurpl aims to take security further: validate risks, help fix vulnerabilities, and verify that the fixes actually work.</p>
+          <div className="agents">Plugs directly into the coding agents you already use.<Link className="btn" href="/docs#mcp">Learn more</Link><Link className="btn" href="/docs">Read Docs</Link></div>
+        </section>
+        <section className="sec" style={{ paddingTop: 0 }}>
+          <p><b className="display">grepurpl in the loop</b> — No single scanner catches everything. grepurpl combines multiple security analysis techniques to uncover, validate and help remediate vulnerabilities. <Link className="under" href="#">Learn more</Link></p>
+        </section>
+        <section className="faq">
+          <h2>FAQ</h2>
+          {faq.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
+          <p style={{ textAlign: "center", marginTop: 40, fontSize: 12 }}>Still have questions? Let&apos;s talk security. <Link className="btn" href="#">Talk to us</Link></p>
+        </section>
+      </div>
+
+      <section className="cta">
+        <Logo size={120} /><h2>Secure your code.<br />Keep it flowing.</h2>
+        <div><Link className="tag" href="/login">Get Started</Link><br /><Link className="tag" href="/pricing">View Pricing</Link></div>
+      </section>
+
+      <footer className="gf">
+        <div className="fgrid">{cols.map(([h, links]) => <div key={h}><h4>{h}</h4>{links.map((l) => <Link key={l} href={LINKS[l] ?? "#"}>{l}</Link>)}</div>)}</div>
+        <p style={{ marginTop: 50, fontSize: 14 }}>Built by grepurpl Software company.<br /><small>2026 All rights reserved.</small></p>
+      </footer>
+    </div>
+  );
 }

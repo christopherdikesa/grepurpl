@@ -11,14 +11,20 @@ def finding(fp: str, severity: str = "high") -> dict[str, object]:
     return {"severity": severity, "evidence": {"fingerprint": fp}}
 
 
-def report(findings: list[dict[str, object]], *, status: str = "success",
-           rules: str = "sha256:r", version: str = "1.0") -> dict[str, object]:
+def report(
+    findings: list[dict[str, object]],
+    *,
+    status: str = "success",
+    rules: str = "sha256:r",
+    version: str = "1.0",
+) -> dict[str, object]:
     return {
         "schema_version": 1,
         "rules_digest": rules,
         "score": {"score_status": "ready"},
-        "engines": [{"engine": "semgrep", "version": version, "status": status,
-                     "findings": findings}],
+        "engines": [
+            {"engine": "semgrep", "version": version, "status": status, "findings": findings}
+        ],
     }
 
 
@@ -81,8 +87,33 @@ def test_compare_cli_round_trip(tmp_path: Path) -> None:
     (tmp_path / "b.json").write_text(json.dumps(report([finding("a")])), encoding="utf-8")
     (tmp_path / "a.json").write_text(json.dumps(report([])), encoding="utf-8")
     out = tmp_path / "out.json"
-    code = compare_main([str(tmp_path / "b.json"), str(tmp_path / "a.json"),
-                         "--output", str(out)])
+    code = compare_main([str(tmp_path / "b.json"), str(tmp_path / "a.json"), "--output", str(out)])
     assert code == 0
     assert json.loads(out.read_text(encoding="utf-8"))["effectiveness_percent"] == 100.0
     assert compare_main([str(tmp_path / "missing.json"), str(tmp_path / "a.json")]) == 1
+
+
+def test_compare_accepts_the_schema_the_audit_actually_emits() -> None:
+    """Regression: audit bumped to schema 2 while compare only accepted schema 1."""
+    from cerbere_flow.audit import REPORT_SCHEMA_VERSION
+    from cerbere_flow.verify import SUPPORTED_SCHEMA_VERSIONS
+
+    assert REPORT_SCHEMA_VERSION in SUPPORTED_SCHEMA_VERSIONS
+
+
+def test_compare_works_on_a_real_report_end_to_end(tmp_path: Path, monkeypatch) -> None:
+    import cerbere_flow.audit as audit
+    from cerbere_flow.audit import audit_directory, report_to_dict
+    from cerbere_flow.engines import EngineResult
+
+    monkeypatch.setattr(
+        audit, "run_semgrep", lambda *a, **k: EngineResult("semgrep", "1", "success", ())
+    )
+    project = tmp_path / "p"
+    project.mkdir()
+    (project / "a.py").write_text("x = 1\n", encoding="utf-8")
+    rules = tmp_path / "rules.yml"
+    rules.write_text("rules: []\n", encoding="utf-8")
+    report = report_to_dict(audit_directory(project, rules_path=rules, engines=("semgrep",)))
+    result = compare_reports(json.loads(json.dumps(report, default=str)), report)
+    assert result.status == "no_baseline_findings"

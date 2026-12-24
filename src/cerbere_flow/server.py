@@ -1,0 +1,51 @@
+"""Production ASGI entry point configured from environment variables.
+
+    uvicorn --factory cerbere_flow.server:create_app_from_env
+
+Required: CERBERE_DATABASE_URL, CERBERE_OIDC_ISSUER, CERBERE_OIDC_AUDIENCE,
+CERBERE_OIDC_JWKS_URL. Optional: CERBERE_OIDC_TENANT_CLAIM (default tenant_id),
+CERBERE_UPLOAD_DIR (enables ZIP upload), CERBERE_CORS_ORIGINS (comma-separated),
+GREPURPL_IP_SALT (enables anonymous public scans), GREPURPL_TRUST_PROXY=1 (behind a proxy).
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from pathlib import Path
+
+from fastapi import FastAPI
+
+from cerbere_flow.api import create_app
+from cerbere_flow.auth import create_oidc_actor_dependency
+from cerbere_flow.platform_store import PostgresPlatformStore
+
+
+def _required(environ: Mapping[str, str], name: str) -> str:
+    value = environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"Missing required environment variable {name}")
+    return value
+
+
+def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
+    env = os.environ if environ is None else environ
+    actor_dependency = create_oidc_actor_dependency(
+        issuer=_required(env, "CERBERE_OIDC_ISSUER"),
+        audience=_required(env, "CERBERE_OIDC_AUDIENCE"),
+        jwks_url=_required(env, "CERBERE_OIDC_JWKS_URL"),
+        tenant_claim=env.get("CERBERE_OIDC_TENANT_CLAIM", "tenant_id"),
+    )
+    upload_value = env.get("CERBERE_UPLOAD_DIR", "").strip()
+    upload_dir = Path(upload_value) if upload_value else None
+    if upload_dir is not None:
+        upload_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    origins = [o.strip() for o in env.get("CERBERE_CORS_ORIGINS", "").split(",") if o.strip()]
+    return create_app(
+        PostgresPlatformStore(_required(env, "CERBERE_DATABASE_URL")),
+        actor_dependency=actor_dependency,
+        upload_dir=upload_dir,
+        cors_origins=origins,
+        public_ip_salt=env.get("GREPURPL_IP_SALT", "").strip() or None,
+        trust_proxy=env.get("GREPURPL_TRUST_PROXY", "") == "1",
+    )

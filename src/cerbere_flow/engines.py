@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -65,6 +66,12 @@ def _child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     if extra:
         env.update(extra)
     return env
+
+
+def _clean_version(line: str) -> str:
+    """'Version: 0.77.0' -> '0.77.0' (Trivy prints a label, others print the bare number)."""
+    cleaned = re.sub(r"^\s*version:?\s*", "", line.strip(), flags=re.IGNORECASE)
+    return cleaned[:100] or "unknown"
 
 
 def _tool_version(command: list[str]) -> str:
@@ -416,6 +423,11 @@ def parse_trivy_payload(
             cwe_ids = tuple(x for x in raw_cwe if isinstance(x, str)) if isinstance(
                 raw_cwe, list
             ) else ()
+            installed = item.get("InstalledVersion")
+            raw_fixed = item.get("FixedVersion")
+            fixed_versions = tuple(
+                part.strip() for part in raw_fixed.split(",") if part.strip()
+            ) if isinstance(raw_fixed, str) else ()
             findings.setdefault(evidence_hash, Finding(
                 finding_id=evidence_hash,
                 title=vuln_id,
@@ -428,6 +440,9 @@ def parse_trivy_payload(
                     file_path=target_name, fingerprint=fingerprint,
                 ),
                 cwe_ids=cwe_ids,
+                package=package,
+                installed_version=installed if isinstance(installed, str) else None,
+                fixed_versions=fixed_versions,
             ))
 
     if exit_code != 0 or malformed:
