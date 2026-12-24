@@ -1,12 +1,11 @@
 import os
+import pathlib
 import subprocess
-from pathlib import Path
-
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "run-rootless-worker.sh"
 
 
-def _fake_docker(tmp_path: Path, security_options: str) -> Path:
+def _fake_docker(tmp_path: pathlib.Path, security_options: str) -> pathlib.Path:
     binary = tmp_path / "docker"
     binary.write_text(
         "#!/bin/sh\n"
@@ -19,7 +18,7 @@ def _fake_docker(tmp_path: Path, security_options: str) -> Path:
     return binary
 
 
-def test_rootless_worker_script_refuses_rootful_daemon(tmp_path: Path) -> None:
+def test_rootless_worker_script_refuses_rootful_daemon(tmp_path: pathlib.Path) -> None:
     _fake_docker(tmp_path, '["name=seccomp,profile=builtin"]')
     env = os.environ | {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}",
@@ -33,7 +32,7 @@ def test_rootless_worker_script_refuses_rootful_daemon(tmp_path: Path) -> None:
     assert "not rootless" in result.stderr
 
 
-def test_rootless_worker_script_validates_compose_then_starts(tmp_path: Path) -> None:
+def test_rootless_worker_script_validates_compose_then_starts(tmp_path: pathlib.Path) -> None:
     _fake_docker(tmp_path, '["name=rootless"]')
     env = os.environ | {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}",
