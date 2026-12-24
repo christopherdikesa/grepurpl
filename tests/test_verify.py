@@ -182,3 +182,14 @@ def test_trivy_database_provenance_is_required_for_schema_four() -> None:
     result = compare_reports(before, after)
     assert result.status == "not_comparable"
     assert result.effectiveness_percent is None
+
+
+def test_fully_resolved_baseline_with_two_new_findings_is_still_a_regression() -> None:
+    before = report([finding("old-a"), finding("old-b")])
+    after = report([finding("new-a"), finding("new-b")])
+    result = compare_reports(before, after)
+    assert result.status == "regressions_detected"
+    assert result.resolved_findings == 2
+    assert result.remaining_findings == 0
+    assert result.introduced_findings == 2
+    assert result.effectiveness_percent == 100.0
