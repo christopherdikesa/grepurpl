@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import threading
 from dataclasses import dataclass
@@ -91,6 +92,20 @@ def _tool_version(command: list[str]) -> str:
     return lines[0].strip()[:100] if lines else "unknown"
 
 
+def _kill_process_tree(process: subprocess.Popen[bytes]) -> None:
+    """Kill an analyzer and its descendants on POSIX; fall back on direct kill elsewhere."""
+    if os.name == "posix":
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+            return
+        except ProcessLookupError:
+            return
+    try:
+        process.kill()
+    except ProcessLookupError:
+        pass
+
+
 def _run_raw(
     command: list[str],
     *,
@@ -116,6 +131,7 @@ def _run_raw(
         stderr=subprocess.PIPE,
         shell=False,
         env=_child_env(extra_env),
+        start_new_session=(os.name == "posix"),
     )
     assert process.stdout is not None
     assert process.stderr is not None
@@ -137,10 +153,7 @@ def _run_raw(
                     stdout_chunks.append(chunk[:remaining])
                     stdout_size += remaining
                 overflow.set()
-                try:
-                    process.kill()
-                except ProcessLookupError:
-                    pass
+                _kill_process_tree(process)
                 return
             stdout_chunks.append(chunk)
             stdout_size += len(chunk)
@@ -162,7 +175,7 @@ def _run_raw(
     try:
         return_code = process.wait(timeout=timeout_seconds)
     except subprocess.TimeoutExpired:
-        process.kill()
+        _kill_process_tree(process)
         process.wait()
         stdout_thread.join()
         stderr_thread.join()
