@@ -6,7 +6,5 @@ services:
       file: docker-compose.yml
       service: worker
     init: true
-    security_opt:
-      - seccomp:./deploy/seccomp-worker.json
     restart: unless-stopped
     stop_grace_period: 30s
