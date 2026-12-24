@@ -23,7 +23,7 @@ from cerbere_flow.repository import parse_public_github_url
 from cerbere_flow.scoring import ScoreResult, calculate_observed_score
 from cerbere_flow.sources import extract_zip_archive, snapshot_directory
 
-REPORT_SCHEMA_VERSION = 3
+REPORT_SCHEMA_VERSION = 4
 ALL_ENGINES = ("semgrep", "trivy", "gitleaks")
 
 
