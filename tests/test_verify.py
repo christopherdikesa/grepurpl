@@ -155,6 +155,7 @@ def trivy_report(updated_at: str, findings: list[dict[str, object]]) -> dict[str
     return {
         "schema_version": 4,
         "rules_digest": "sha256:r",
+        "score": {"score_status": "ready"},
         "engines": [{
             "engine": "trivy",
             "version": "0.77.0",
@@ -193,3 +194,12 @@ def test_fully_resolved_baseline_with_two_new_findings_is_still_a_regression() -
     assert result.remaining_findings == 0
     assert result.introduced_findings == 2
     assert result.effectiveness_percent == 100.0
+
+
+def test_incomplete_coverage_never_produces_verified_status() -> None:
+    before = trivy_report("2026-12-23T00:00:00+00:00", [finding("old")])
+    after = trivy_report("2026-12-23T00:00:00+00:00", [])
+    after["score"] = {"score_status": "incomplete_coverage"}
+    result = compare_reports(before, after)
+    assert result.status == "not_comparable"
+    assert result.effectiveness_percent is None
