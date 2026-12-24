@@ -2,6 +2,7 @@
 # Everything except the website: docker compose up --build
 # Put your read-only GitHub token in a file named .env next to this one:  GITHUB_TOKEN=github_pat_...
 x-env: &env
+  CERBERE_ENV: development
   CERBERE_DATABASE_URL: postgresql://postgres:dev@db:5432/postgres
   CERBERE_OIDC_ISSUER: ${CERBERE_OIDC_ISSUER:-https://local.invalid/auth/v1}
   CERBERE_OIDC_AUDIENCE: ${CERBERE_OIDC_AUDIENCE:-authenticated}
