@@ -203,3 +203,13 @@ def test_incomplete_coverage_never_produces_verified_status() -> None:
     result = compare_reports(before, after)
     assert result.status == "not_comparable"
     assert result.effectiveness_percent is None
+
+
+def test_complete_scan_can_compare_unresolved_static_signals_with_caveat() -> None:
+    before = trivy_report("2026-12-23T00:00:00+00:00", [finding("old")])
+    after = trivy_report("2026-12-23T00:00:00+00:00", [])
+    before["score"] = {"score_status": "unresolved_signals"}
+    after["score"] = {"score_status": "unresolved_signals"}
+    result = compare_reports(before, after)
+    assert result.status == "verified"
+    assert any("detection changes" in caveat for caveat in result.caveats)
