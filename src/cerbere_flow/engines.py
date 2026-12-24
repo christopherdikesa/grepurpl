@@ -49,6 +49,9 @@ class EngineResult:
     findings: tuple[Finding, ...]
     error: str | None = None
     duration_seconds: float | None = None
+    database_version: str | None = None
+    database_updated_at: str | None = None
+    database_next_update: str | None = None
 
 
 def _resolve_binary(name: str) -> str:
@@ -473,6 +476,24 @@ def parse_trivy_payload(
 
 
 
+def _trivy_database_provenance(cache_dir: Path) -> tuple[str | None, str | None, str | None]:
+    """Return the exact offline database version and timestamps for report provenance."""
+    try:
+        metadata = json.loads((cache_dir / "db" / "metadata.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None, None, None
+    if not isinstance(metadata, dict):
+        return None, None, None
+    version = metadata.get("Version")
+    updated = metadata.get("UpdatedAt")
+    next_update = metadata.get("NextUpdate")
+    return (
+        str(version) if version is not None else None,
+        updated if isinstance(updated, str) else None,
+        next_update if isinstance(next_update, str) else None,
+    )
+
+
 def _trivy_database_error(
     cache_dir: Path | None, *, now: datetime | None = None, max_age_hours: int = 72
 ) -> str | None:
@@ -541,6 +562,8 @@ def run_trivy_filesystem(
     freshness_error = _trivy_database_error(cache, max_age_hours=max_db_age_hours)
     if freshness_error:
         return EngineResult("trivy", version, "error", (), freshness_error)
+    assert cache is not None
+    db_version, db_updated_at, db_next_update = _trivy_database_provenance(cache)
     command = [
         "trivy", "fs", "--format", "json", "--scanners", "vuln",
         "--skip-dirs", ".git,node_modules,.venv,venv",
@@ -557,8 +580,12 @@ def run_trivy_filesystem(
         return EngineResult("trivy", version, "timeout", (), "Trivy timed out")
     except ValueError as exc:
         return EngineResult("trivy", version, "error", (), str(exc))
-    return parse_trivy_payload(
+    result = parse_trivy_payload(
         payload, commit_sha=commit_sha, scanner_version=version, exit_code=code
+    )
+    return EngineResult(
+        result.engine, result.version, result.status, result.findings, result.error,
+        result.duration_seconds, db_version, db_updated_at, db_next_update,
     )
 
 
