@@ -11,9 +11,6 @@ permissions:
 jobs:
   sbom:
     runs-on: ubuntu-latest
-    env:
-      GREPURPL_SIGNING_KEY: ${{ secrets.GREPURPL_SIGNING_KEY }}
-      GREPURPL_SIGNING_KEY_ID: ${{ secrets.GREPURPL_SIGNING_KEY_ID }}
     timeout-minutes: 10
     steps:
       - name: Check out source
@@ -26,15 +23,30 @@ jobs:
         run: python -m pip install .
       - name: Generate SPDX 2.3 Python environment SBOM
         run: grepurpl-attest sbom --output grepurpl-python-environment.spdx.json
-      - name: Sign SBOM when a release signing key is configured
-        if: ${{ env.GREPURPL_SIGNING_KEY != '' && env.GREPURPL_SIGNING_KEY_ID != '' }}
+      - name: Check whether release signing is configured
+        id: signing
+        env:
+          SIGNING_KEY: ${{ secrets.GREPURPL_SIGNING_KEY }}
+          SIGNING_KEY_ID: ${{ secrets.GREPURPL_SIGNING_KEY_ID }}
         run: |
+          if [ -n "$SIGNING_KEY" ] && [ -n "$SIGNING_KEY_ID" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Sign SBOM when a release signing key is configured
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          GREPURPL_SIGNING_KEY: ${{ secrets.GREPURPL_SIGNING_KEY }}
+          GREPURPL_SIGNING_KEY_ID: ${{ secrets.GREPURPL_SIGNING_KEY_ID }}
+        run: |
+          set -eu
+          trap 'rm -f signing-key.pem' EXIT
           printf '%s' "$GREPURPL_SIGNING_KEY" > signing-key.pem
           chmod 600 signing-key.pem
           grepurpl-attest sign-report grepurpl-python-environment.spdx.json \
             --private-key signing-key.pem --key-id "$GREPURPL_SIGNING_KEY_ID" \
             --output grepurpl-python-environment.spdx.attestation.json
-          rm -f signing-key.pem
       - name: Upload SBOM and optional signed attestation
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
