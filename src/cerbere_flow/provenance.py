@@ -12,7 +12,7 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from cryptography.hazmat.primitives import serialization
+from cryptography.exceptions import InvalidSignature\nfrom cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 SCHEMA_VERSION = "grepurpl.provenance.v1"
@@ -91,10 +91,5 @@ def verify_provenance(envelope: Mapping[str, Any], public_key_pem: bytes) -> boo
         unsigned.pop("signature", None)
         key.verify(base64.b64decode(encoded, validate=True), canonical_json(unsigned))
         return True
-    except (ValueError, TypeError, KeyError):
+    except (InvalidSignature, ValueError, TypeError, KeyError):
         return False
-    except Exception as exc:
-        # cryptography raises InvalidSignature, intentionally normalized to False.
-        if type(exc).__name__ == "InvalidSignature":
-            return False
-        raise
