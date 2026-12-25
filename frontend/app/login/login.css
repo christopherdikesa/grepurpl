@@ -1,0 +1,16 @@
+.auth{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:100dvh;background:#000;color:#f4eff8;font:15px/1.6 'Instrument Sans',system-ui,sans-serif}
+.auth-form{display:flex;flex-direction:column;align-items:center;gap:24px;padding:28px 24px;border-right:1px solid #a95fc533}
+.auth-brand{display:flex;gap:10px;align-items:center;align-self:flex-start}.auth-brand img{height:30px}.auth-brand img+img{height:25px}
+.auth-box{width:min(380px,100%);margin:auto}.auth h1{font:800 34px/1.15 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+.auth-box>p{color:#b7aac2;margin:0 0 24px}.auth form{display:grid;gap:14px}.auth label{display:grid;gap:6px;font-size:13px;font-weight:600}
+.auth input{width:100%;min-height:46px;padding:0 14px;border:1px solid #2e2238;border-radius:12px;background:#17111d;color:#f4eff8;font:inherit;font-size:16px}.auth input:focus-visible{outline:2px solid #a95fc5}
+.auth-oauth,.auth-submit{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;border-radius:99px;font:600 14px 'Instrument Sans',sans-serif;cursor:pointer}
+.auth-oauth{margin-bottom:10px;border:1px solid #2e2238;background:#100b16;color:#f4eff8}.auth-oauth:hover{border-color:#a95fc5}.auth-oauth img{width:18px;height:18px}.auth-oauth .invert{filter:invert(1)}
+.auth-or{display:flex;align-items:center;gap:12px;margin:14px 0;color:#8d7b9c;font:12px 'Geist Mono',monospace}.auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:#2e2238}
+.auth-submit{border:1px solid #d3a6e8;background:linear-gradient(110deg,#672d7a,#a95fc5);color:#fff}.auth-submit:hover{filter:brightness(1.15)}
+.auth-link{background:none;border:0;padding:0;color:#d9a9ee;font:600 13px 'Instrument Sans',sans-serif;cursor:pointer;text-decoration:underline}.auth-link.right{justify-self:end}
+.auth-note{min-height:22px;margin-top:10px;font-size:13px;text-align:center;color:#e3bdf3}.auth-switch{text-align:center;color:#b7aac2}.auth-switch .auth-link{font-size:15px}
+.auth-docs{color:#b7aac2;font-size:13px}
+.auth-art{position:relative;overflow:hidden;min-height:100%}.auth-art>.gradient-ascii-container{position:absolute;inset:0}
+.auth-claim{position:absolute;left:8%;right:8%;bottom:9%;font:800 clamp(28px,3.2vw,46px)/1.1 'Bricolage Grotesque',sans-serif;text-shadow:0 2px 30px #000;pointer-events:none}.auth-claim strong,.auth-claim span{display:block}.auth-claim span{color:#d9a9ee}
+@media(max-width:860px){.auth{grid-template-columns:minmax(0,1fr)}.auth-art{display:none}.auth-form{border:0}}
