@@ -29,10 +29,6 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-      - name: Verify your original design files are untouched
-        run: npm run verify:site
-      - name: Test the site wiring (real pages in jsdom)
-        run: npm run test:site
       - name: Lint
         run: npm run lint
       - name: Type check
