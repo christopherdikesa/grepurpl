@@ -1,6 +1,8 @@
 name: grepurpl security check
 
 on:
+  push:
+    branches: [main]
   workflow_call:
   pull_request:
     branches: [main]
@@ -43,8 +45,8 @@ jobs:
         id: scan
         continue-on-error: true
         run: |
-          semgrep scan --error --sarif --config .grepurpl/rules/semgrep.yml \
-            --exclude tests --exclude test --exclude examples --exclude benchmarks --exclude harness \
+          semgrep scan --error --sarif --config .grepurpl/rules/semgrep.yml \\
+            --exclude tests --exclude test --exclude examples --exclude benchmarks --exclude harness \\
             --exclude frontend/site-original --exclude .grepurpl . > grepurpl.sarif
 
       - name: Upload SARIF report
