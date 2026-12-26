@@ -18,24 +18,40 @@ export function Overview({ projects, audits, schedules, open, go }: { projects: 
   const fresh = projects.reduce((n, p) => n + (p.diff?.new?.length ?? 0), 0);
   const watched = schedules.filter((s) => s.enabled);
   const end = Math.max(0, ...audits.map((a) => Date.parse(a.created_at)));
+  const running = audits.filter((a) => !["completed", "failed"].includes(a.status)).length;
+  const failed = audits.filter((a) => a.status === "failed").length;
+  const sources = [...new Set(rows.map((f) => f.evidence.source))].map((s) => [s, rows.filter((f) => f.evidence.source === s).length] as const).sort((a, b) => b[1] - a[1]);
+  const has = projects.length > 0;
+  const short = (t: number) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const days = Array.from({ length: 14 }, (_, i) => audits.filter((a) => Math.floor((end - Date.parse(a.created_at)) / 864e5) === 13 - i).length);
-  const kpis: [string, number, string, string][] = [
-    ["Open findings", rows.length, `${projects.length} scanned project(s)`, "findings"],
-    ["Critical and high", rows.filter((f) => ["critical", "high"].includes(sev(f))).length, "Handle these first", "findings"],
-    ["Resolved", resolved, `Proven by rescan, ${fresh} new`, "verify"],
+  const kpis: [string, number | string, string, string][] = [
+    ["Open findings", has ? rows.length : "–", `${projects.length} scanned project(s)`, "findings"],
+    ["Critical and high", has ? rows.filter((f) => ["critical", "high"].includes(sev(f))).length : "–", "Handle these first", "findings"],
+    ["Resolved", has ? resolved : "–", has ? `Proven by rescan, ${fresh} new` : "Needs a completed scan", "verify"],
     ["Watched", watched.length, "Repositories rescanned on schedule", "monitoring"],
   ];
   return (<>
+    {running > 0 && <p className="flash live" role="status">{running} scan(s) queued or running. Results appear here when they finish.</p>}
     <div className="kpis">{kpis.map(([label, n, note, to]) => <button key={label} onClick={() => go(to)}><span>{label}</span><strong>{n}</strong><small>{note}</small></button>)}</div>
     <div className="grid">
       <section className="box wide"><header><h2>Fix next</h2><button onClick={() => go("findings")}>All findings</button></header>
-        {rows.length === 0 && <p className="empty">No open finding in the latest scans.</p>}
+        {rows.length === 0 && <p className="empty">{has ? "No open finding in the latest scans." : "No completed results to show yet."}</p>}
         {rows.slice(0, 5).map((f, i) => <button key={i} className="row" onClick={() => open(f)}><Mark s={sev(f)} /><span><b>{f.title}</b><code>{where(f)}</code></span><em>{f.repo}</em></button>)}</section>
       <section className="box"><header><h2>Scan activity</h2><span>14 days</span></header>
         <div className="spark">{days.map((n, i) => <i key={i} title={`${n} scan(s)`} style={{ height: `${8 + (n / Math.max(1, ...days)) * 92}%` }} data-on={n ? "" : undefined} />)}</div>
+        {end > 0 && <div className="axis"><span>{short(end - 13 * 864e5)}</span><span>{short(end)}</span></div>}
         <ul className="feed">{audits.slice(0, 4).map((a) => <li key={a.audit_id}><i className={`dot ${a.status}`} /><span>{a.repository}</span><time>{new Date(a.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</time></li>)}</ul></section>
     </div>
+    <div className="grid thirds">
+      <section className="box"><header><h2>Severity</h2><span>Open findings</span></header>
+        <ul className="meter">{SEV.map((s) => { const n = rows.filter((f) => sev(f) === s).length; return <li key={s} className={s}><span>{s}</span><i><b style={{ width: `${(n / Math.max(1, rows.length)) * 100}%` }} /></i><em>{n}</em></li>; })}</ul></section>
+      <section className="box"><header><h2>Detected by</h2><span>Scanner</span></header>
+        {sources.length === 0 ? <p className="empty">No data yet.</p> : <ul className="meter">{sources.map(([s, n]) => <li key={s}><span>{s}</span><i><b style={{ width: `${(n / rows.length) * 100}%` }} /></i><em>{n}</em></li>)}</ul>}</section>
+      <section className="box"><header><h2>Scan status</h2><span>{audits.length} recent</span></header>
+        <ul className="meter">{([["completed", audits.length - running - failed, "done"], ["in progress", running, "medium"], ["failed", failed, "critical"]] as const).map(([label, n, tone]) => <li key={label} className={tone}><span>{label}</span><i><b style={{ width: `${(n / Math.max(1, audits.length)) * 100}%` }} /></i><em>{n}</em></li>)}</ul></section>
+    </div>
     <section className="box"><header><h2>Projects</h2><button onClick={() => go("audits")}>Scan history</button></header>
+      {!has && <p className="empty">Projects appear after their first completed scan.</p>}
       <div className="scroll"><table><thead><tr><th>Repository</th><th>Risk mix</th><th>Open</th><th>Resolved</th><th>New</th><th>Monitoring</th></tr></thead><tbody>
         {projects.map((p) => <tr key={p.id} tabIndex={0} onClick={() => go("audit", p.id)} onKeyDown={(e) => e.key === "Enter" && go("audit", p.id)}>
           <td><b>{p.report.repository}</b></td><td><Bar rows={p.findings} /></td><td>{p.findings.length}</td><td className="good">{p.diff?.resolved?.length ?? "–"}</td><td>{p.diff?.new?.length ?? "–"}</td>

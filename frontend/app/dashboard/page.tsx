@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Plus, Settings, Sun, Users } from "lucide-react";
+import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Plus, Settings, Sun, Users, BookOpen } from "lucide-react";
 import BranchedMenu from "../../landing/rb/BranchedMenu";
 import { agentImg } from "@/lib/agents";
 import { api } from "@/lib/api";
@@ -199,6 +199,11 @@ function Dashboard() {
     if (file && (await act(`/v1/audits/zip?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/zip" }, body: file }, "Archive uploaded. The scan has started."))) router.push("/dashboard?v=audits");
   }
 
+  async function signOut() {
+    await safeSupabase()?.auth.signOut();
+    router.push("/");
+  }
+
   function exportReport() {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(detail, null, 2)], { type: "application/json" }));
@@ -292,7 +297,7 @@ function Dashboard() {
       <section className="panel"><h2>Your coding agent (MCP)</h2><p>Runs on your machine. Install the project, then add the server.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">Full setup guide</Link></section>
       <section className="panel"><h2>Pull request check (GitHub Actions)</h2><pre>{"jobs:\n  grepurpl:\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre></section></>,
     settings: <>
-      <section className="panel"><h2>Account</h2><p>{email}</p><button className="b ghost" onClick={async () => { await safeSupabase()?.auth.signOut(); router.push("/"); }}>Sign out</button></section>
+      <section className="panel"><h2>Account</h2><p>{email}</p><button className="b ghost" onClick={signOut}>Sign out</button></section>
       <section className="panel"><h2>Appearance</h2><div className="line">{["dark", "light"].map((t) => <button key={t} className={theme === t ? "b" : "b ghost"} onClick={() => pref("theme", t)}>{t === "dark" ? "Dark" : "Light"}</button>)}</div></section>
       <section className="panel"><h2>Sidebar</h2><div className="line">{[["open", "Expanded"], ["rail", "Collapsed"], ["hover", "Expand on hover"]].map(([v, l]) => <button key={v} className={side === v ? "b" : "b ghost"} onClick={() => pref("side", v)}>{l}</button>)}</div></section>
       <section className="panel"><h2>Plan</h2><p>Billing is not live during the preview.</p><Link href="/pricing">See plans</Link></section></>,
@@ -321,7 +326,18 @@ function Dashboard() {
           <h1>{PAGES.find((p) => p.value === current)?.label ?? "Overview"}</h1>
           <button className="find" onClick={() => setPalette(true)}>Search<kbd>⌘K</kbd></button>
           <button className="icon" aria-label="Switch theme" onClick={() => pref("theme", theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}</button>
+          <Link className="doc" href="/docs"><BookOpen size={15} /><span>Documentation</span></Link>
           <button className="b" onClick={() => go("scan")}>New scan</button>
+          <details className="account" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }} onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.open = false; }}>
+            <summary aria-label="Account menu">{(email[0] ?? "?").toUpperCase()}</summary>
+            <div>
+              <p><small>Signed in as</small><b>{email}</b></p>
+              <button onClick={(e) => { e.currentTarget.closest("details")!.open = false; go("settings"); }}>Settings</button>
+              <Link href="/docs">Documentation</Link>
+              <Link href="/pricing">Plans</Link>
+              <button onClick={signOut}>Sign out</button>
+            </div>
+          </details>
         </header>
         <div className="content">
           {flash && <p className="flash" role="status">{flash}</p>}
