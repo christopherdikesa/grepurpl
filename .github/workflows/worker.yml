@@ -19,27 +19,44 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Validate database secret
+        env:
+          CERBERE_DATABASE_URL: ${{ secrets.CERBERE_DATABASE_URL }}
+        run: |
+          if [ -z "$CERBERE_DATABASE_URL" ]; then
+            echo "::error::CERBERE_DATABASE_URL is missing."
+            echo "Add it under Settings > Secrets and variables > Actions > Repository secrets."
+            exit 1
+          fi
+
+          echo "Database secret detected."
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build and run worker
+      - name: Build GrePurpl worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: grepurpl-worker:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run audit worker
         env:
           CERBERE_DATABASE_URL: ${{ secrets.CERBERE_DATABASE_URL }}
         run: |
-          test -n "$CERBERE_DATABASE_URL"
-
-          docker buildx build \
-            --load \
-            --cache-from type=gha \
-            --cache-to type=gha,mode=max \
-            -t grepurpl-worker .
-
           docker run --rm \
             --entrypoint cerbere-worker \
             -e CERBERE_DATABASE_URL \
-            grepurpl-worker \
+            grepurpl-worker:latest \
             --rules rules/semgrep.yml \
             --once
+
+      - name: Worker execution completed
+        if: success()
+        run: echo "GrePurpl worker finished successfully."
