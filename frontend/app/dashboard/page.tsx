@@ -23,11 +23,22 @@ const SEVERITY = ["critical", "high", "medium", "low", "info"];
 const PENDING = (a: Audit) => !["completed", "failed"].includes(a.status);
 const date = (d: string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
+/** Never let a broken Supabase configuration crash the dashboard render. */
+function safeSupabase() {
+  try {
+    return supabase();
+  } catch (error) {
+    console.error("[GrePurpl] Supabase client initialization failed:", error);
+    return null;
+  }
+}
+
 function Dashboard() {
   const router = useRouter();
   const params = useSearchParams();
   const view = params.get("v") ?? "overview";
-  const demo = !supabase();
+  const client = safeSupabase();
+  const demo = !client;
   const [ready, setReady] = useState(demo);
   const [email, setEmail] = useState(demo ? "preview@example.com" : "");
   const [audits, setAudits] = useState<Audit[]>(demo ? SAMPLE.audits : []);
@@ -44,33 +55,70 @@ function Dashboard() {
   const pref = (key: string, value: string) => { (key === "theme" ? setTheme : setSide)(value); try { localStorage.setItem(`gp-${key}`, value); } catch {} };
 
   const refresh = useCallback(async () => {
-    if (!supabase()) return;
-    const [a, s, m] = await Promise.all([api<{ audits: Audit[] }>("/v1/audits?limit=50"), api<{ schedules: Schedule[] }>("/v1/schedules"), api<{ messages: Message[] }>("/v1/inbox")]);
-    if (a.data) setAudits(a.data.audits);
-    if (s.data) setSchedules(s.data.schedules);
-    if (m.data) setMessages([...m.data.messages].reverse());
-    if (!a.ok) setFlash("We can’t reach the grepurpl API right now.");
+    if (!safeSupabase()) return;
+    try {
+      const [a, s, m] = await Promise.all([
+        api<{ audits: Audit[] }>("/v1/audits?limit=50"),
+        api<{ schedules: Schedule[] }>("/v1/schedules"),
+        api<{ messages: Message[] }>("/v1/inbox"),
+      ]);
+      if (a.data) setAudits(a.data.audits);
+      if (s.data) setSchedules(s.data.schedules);
+      if (m.data) setMessages([...m.data.messages].reverse());
+      if (!a.ok) setFlash("We can’t reach the grepurpl API right now.");
+    } catch (error) {
+      console.error("[GrePurpl] Dashboard refresh failed:", error);
+      setFlash("Dashboard data could not be refreshed. Please retry.");
+    }
   }, []);
 
   useEffect(() => {
-    requestAnimationFrame(() => { try { setTheme(localStorage.getItem("gp-theme") ?? "dark"); setSide(localStorage.getItem("gp-side") ?? "open"); } catch {} });
-    (async () => {
-      const client = supabase();
-      if (!client) return;
-      const { data } = await client.auth.getSession();
-      if (!data.session) return router.replace("/login");
-      setEmail(data.session.user.email ?? "");
-      const claim = new URLSearchParams(window.location.search).get("claim");
-      if (claim) {
-        const r = await api(`/v1/public/scans/${claim}/claim`, { method: "POST" });
-        setFlash(r.ok ? "Your scan was added to your account." : "We couldn’t attach that scan.");
-        router.replace("/dashboard");
+    let cancelled = false;
+    requestAnimationFrame(() => {
+      try {
+        setTheme(localStorage.getItem("gp-theme") ?? "dark");
+        setSide(localStorage.getItem("gp-side") ?? "open");
+      } catch (error) {
+        console.warn("[GrePurpl] Could not restore dashboard preferences:", error);
       }
-      const roster = await api<{ agents: Agent[] }>("/v1/agents", {}, false);
-      if (roster.data) setAgents(roster.data.agents);
-      await refresh();
-      setReady(true);
-    })();
+    });
+
+    const initialize = async () => {
+      try {
+        const authClient = safeSupabase();
+        if (!authClient) return;
+        const { data, error } = await authClient.auth.getSession();
+        if (error) throw error;
+        if (!data.session) {
+          router.replace("/login");
+          return;
+        }
+        if (cancelled) return;
+
+        setEmail(data.session.user.email ?? "");
+        const claim = new URLSearchParams(window.location.search).get("claim");
+        if (claim) {
+          const result = await api(`/v1/public/scans/${claim}/claim`, { method: "POST" });
+          if (cancelled) return;
+          setFlash(result.ok ? "Your scan was added to your account." : "We couldn’t attach that scan.");
+          router.replace("/dashboard");
+        }
+
+        const roster = await api<{ agents: Agent[] }>("/v1/agents", {}, false);
+        if (cancelled) return;
+        if (roster.data?.agents) setAgents(roster.data.agents);
+        await refresh();
+      } catch (error) {
+        console.error("[GrePurpl] Dashboard initialization failed:", error);
+        if (!cancelled) setFlash("We couldn’t fully load your dashboard. Check your connection and retry.");
+      } finally {
+        // A failed API request must never leave the page on an endless loading screen.
+        if (!cancelled) setReady(true);
+      }
+    };
+
+    void initialize();
+    return () => { cancelled = true; };
   }, [refresh, router]);
 
   const pending = audits.some(PENDING);
@@ -82,12 +130,24 @@ function Dashboard() {
 
   const openId = view === "audit" ? params.get("id") : audits.find((a) => a.status === "completed")?.audit_id;
   useEffect(() => {
-    if (!openId || !supabase()) return;
+    if (!openId || !safeSupabase()) return;
+    let cancelled = false;
     (async () => {
-      const [r, f, d] = await Promise.all([api<Report>(`/v1/audits/${openId}`), api<{ findings: Finding[] }>(`/v1/audits/${openId}/findings`), api<Diff>(`/v1/audits/${openId}/diff`)]);
-      if (r.ok && r.data) setDetail({ id: openId, report: r.data, findings: f.data?.findings ?? [], diff: d.data });
-      else setFlash("We couldn’t load that audit.");
+      try {
+        const [r, f, d] = await Promise.all([
+          api<Report>(`/v1/audits/${openId}`),
+          api<{ findings: Finding[] }>(`/v1/audits/${openId}/findings`),
+          api<Diff>(`/v1/audits/${openId}/diff`),
+        ]);
+        if (cancelled) return;
+        if (r.ok && r.data) setDetail({ id: openId, report: r.data, findings: f.data?.findings ?? [], diff: d.data });
+        else setFlash("We couldn’t load that audit.");
+      } catch (error) {
+        console.error("[GrePurpl] Audit detail loading failed:", error);
+        if (!cancelled) setFlash("We couldn’t load that audit.");
+      }
     })();
+    return () => { cancelled = true; };
   }, [openId]);
 
   async function act(path: string, init: RequestInit, done: string) {
@@ -204,7 +264,7 @@ function Dashboard() {
       <section className="panel"><h2>Your coding agent (MCP)</h2><p>Runs on your machine. Install the project, then add the server.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">Full setup guide</Link></section>
       <section className="panel"><h2>Pull request check (GitHub Actions)</h2><pre>{"jobs:\n  grepurpl:\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre></section></>,
     settings: <>
-      <section className="panel"><h2>Account</h2><p>{email}</p><button className="b ghost" onClick={async () => { await supabase()?.auth.signOut(); router.push("/"); }}>Sign out</button></section>
+      <section className="panel"><h2>Account</h2><p>{email}</p><button className="b ghost" onClick={async () => { await safeSupabase()?.auth.signOut(); router.push("/"); }}>Sign out</button></section>
       <section className="panel"><h2>Appearance</h2><div className="line">{["dark", "light"].map((t) => <button key={t} className={theme === t ? "b" : "b ghost"} onClick={() => pref("theme", t)}>{t === "dark" ? "Dark" : "Light"}</button>)}</div></section>
       <section className="panel"><h2>Sidebar</h2><div className="line">{[["open", "Expanded"], ["rail", "Collapsed"], ["hover", "Expand on hover"]].map(([v, l]) => <button key={v} className={side === v ? "b" : "b ghost"} onClick={() => pref("side", v)}>{l}</button>)}</div></section>
       <section className="panel"><h2>Plan</h2><p>Billing is not live during the preview.</p><Link href="/pricing">See plans</Link></section></>,
