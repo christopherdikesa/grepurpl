@@ -1,0 +1,45 @@
+
+name: GrePurpl Worker
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grepurpl-worker
+  cancel-in-progress: false
+
+jobs:
+  process-audits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and run worker
+        env:
+          CERBERE_DATABASE_URL: ${{ secrets.CERBERE_DATABASE_URL }}
+        run: |
+          test -n "$CERBERE_DATABASE_URL"
+
+          docker buildx build \
+            --load \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            -t grepurpl-worker .
+
+          docker run --rm \
+            --entrypoint cerbere-worker \
+            -e CERBERE_DATABASE_URL \
+            grepurpl-worker \
+            --rules rules/semgrep.yml \
+            --once
