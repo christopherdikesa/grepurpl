@@ -59,3 +59,22 @@
 .dash .alert-note{padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:12px}
 .dash .alert-modal .line{margin-top:18px}
 @media(max-width:860px){.dash .sidebar-art{display:none}.dash .mini-popover{left:272px;top:100px}.dash .bell-toggle span{display:inline!important}}
+
+
+/* Keep navigation scroll separate from the fixed sidebar controls. */
+.dash aside{overflow:hidden}
+.dash aside>.full{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.dash aside>.mini{flex:1 1 auto;min-height:0}
+.dash .sidebar-art{display:block;flex:0 0 104px;width:100%;height:104px;min-height:104px;margin:0;align-self:stretch;overflow:visible;border:0;border-radius:0;opacity:.9}
+.dash .sidebar-art .gradient-ascii-container{width:100%;height:100%;border:0!important;border-radius:0!important;background:transparent!important;overflow:visible}
+.dash .sidebar-art canvas{display:block;max-width:100%}
+.dash[data-side=rail] .sidebar-art,.dash[data-side=hover] .sidebar-art{display:none}
+.dash .mode{position:sticky;bottom:0;z-index:2;flex:0 0 40px;margin-top:0;background:var(--side);box-shadow:0 -8px 14px var(--side);justify-content:flex-start}
+.dash[data-side=rail] .mode,.dash[data-side=hover] .mode{width:40px;min-width:40px;padding:0;align-self:center;justify-content:center}
+.dash[data-side=rail] .mode span,.dash[data-side=hover] .mode span{display:none}
+.dash .bell-toggle{flex:0 0 auto}
+@media(max-width:860px){
+  .dash .mode{display:flex;flex:0 0 40px}
+  .dash aside>.full{flex:1 1 auto;min-height:0;overflow-y:auto}
+  .dash .sidebar-art{display:block;flex:0 0 72px;height:72px;min-height:72px}
+}
