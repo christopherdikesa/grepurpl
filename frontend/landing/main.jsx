@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { clearScan, loadScan, saveScan } from '@/lib/publicScan';
 import { Attachment01Icon } from '@hugeicons/core-free-icons';
 import GradientASCII from './rb/GradientASCII';
 import GooeyNav from './rb/GooeyNav';
@@ -41,29 +42,58 @@ const STEPS = ['Pin the snapshot to a commit', 'Run Semgrep rules', 'Check depen
 function Scan() {
   const [scan, setScan] = useState(null);
   const [message, setMessage] = useState('');
+  const [slow, setSlow] = useState(false);
+  const [restored, setRestored] = useState('');
   const timer = useRef();
-  useEffect(() => () => clearInterval(timer.current), []);
-  const stop = () => clearInterval(timer.current);
+  const run = useRef(0);
+  const stop = () => { run.current += 1; clearTimeout(timer.current); setSlow(false); };
+  // Polls until the scan ends, more slowly once it has been running for a while.
+  const follow = id => {
+    const mine = ++run.current;
+    let tries = 0;
+    const poll = async () => {
+      const p = await api(`/v1/public/scans/${id}`, {}, false);
+      if (mine !== run.current) return;
+      if (p.status === 404) { clearScan(); return setScan(null); }
+      if (p.data) setScan({ ...p.data, id });
+      if (['completed', 'failed'].includes(p.data?.status)) return setSlow(false);
+      if (++tries > 60) setSlow(true);
+      timer.current = setTimeout(poll, tries > 60 ? 10000 : 3000);
+    };
+    void poll();
+  };
+  useEffect(() => {
+    // Resume the scan this visitor started before a refresh.
+    const resume = setTimeout(() => {
+      const saved = loadScan();
+      if (!saved) return;
+      setRestored(saved.url);
+      setScan({ id: saved.id, status: 'queued' });
+      follow(saved.id);
+    }, 0);
+    // Ctrl/Cmd+Shift+R means "start over".
+    const reset = e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'r') clearScan(); };
+    addEventListener('keydown', reset);
+    return () => { clearTimeout(resume); removeEventListener('keydown', reset); stop(); };
+  }, []);
   const send = async (text, { attachments }) => {
     stop(); setScan(null);
     if (attachments.length) return setMessage('zip');
     if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/.test(text)) return setMessage('Paste a public repository URL like https://github.com/owner/repo');
+    clearScan();
     setMessage(''); setScan({ status: 'queued' });
+    const mine = run.current;
     const r = await api('/v1/public/scans', { method: 'POST', body: JSON.stringify({ repository_url: text }) }, false);
     if (!r.ok || !r.data) {
+      if (mine !== run.current) return;
       setScan(null);
       return setMessage(r.status === 429 ? 'Scan limit reached. Try again later, or sign in.' : r.status === 0 ? 'We can’t reach the scanner right now. Try again in a minute.' : 'We couldn’t start that scan. Check the URL and try again.');
     }
     const id = r.data.scan_id;
-    let tries = 0;
+    saveScan({ id, url: text });
+    if (mine !== run.current) return;
     setScan({ id, status: 'queued' });
-    timer.current = setInterval(async () => {
-      const p = await api(`/v1/public/scans/${id}`, {}, false);
-      if (p.data) setScan({ ...p.data, id });
-      const done = ['completed', 'failed'].includes(p.data?.status);
-      if (done || ++tries > 60) stop();
-      if (!done && tries > 60) setMessage('This scan is taking longer than usual. Sign in to follow it.');
-    }, 3000);
+    follow(id);
   };
   const pickZip = () => { location.assign('/login'); };
   const busy = scan && !['completed', 'failed'].includes(scan.status);
@@ -71,11 +101,12 @@ function Scan() {
   const at = !scan ? 0 : scan.status === 'queued' ? 1 : busy ? 2 : 3;
   return (
     <div className="scan">
-      <PromptBar placeholder="Paste a public GitHub repo link" width={620} busy={Boolean(busy)} onSend={send}
-        onStop={() => { stop(); setScan(null); }} onAttach={pickZip}
+      <PromptBar key={restored} keepDraft initialDraft={restored} placeholder="Paste a public GitHub repo link" width={620} busy={Boolean(busy)} onSend={send}
+        onStop={() => { stop(); clearScan(); setScan(null); }} onAttach={pickZip}
         sources={[{ key: 'zip', name: 'Upload a .zip', description: 'Sign in required', icon: Attachment01Icon, attach: true }]}
         commands={[]} models={[]} efforts={[]} background="#17111d" menuBackground="#17111d" sparkColor="#a95fc5" />
       {message && <p className="err" role="alert">{message === 'zip' ? <a href="/login">Sign in to upload a .zip</a> : message}</p>}
+      {slow && <p className="slow" role="status">This scan is taking longer than usual. Sign in to follow it. <a className="btn" href={`/login?claim=${scan?.id}`}>Sign in</a></p>}
       {scan && <div className="trace">
         <ThoughtLine working={Boolean(busy)} steps={steps.slice(0, at)} label="Scanning…" doneLabel={scan.status === 'failed' ? 'Scan failed after' : 'Scanned in'} collapseOnSettle={false} fontSize={15} />
         {scan.status === 'failed' && <p>We couldn’t scan that repo: {scan.error ?? 'unknown error'}</p>}
