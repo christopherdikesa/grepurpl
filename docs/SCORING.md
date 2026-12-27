@@ -26,7 +26,7 @@ does not measure the security of an entire repository.
 
 ## v0.1 implementation
 
-Audit reports now include `language_check_coverage`: for each detected language, the configured check IDs, each check's execution state (`executed`, `executed_partial_scope`, or `not_executed`), applicable/executed counts, and a language status (`complete`, `partial`, `not_executed`, or `unsupported`). Execution is inferred from the Semgrep engine result and source completeness; it is not a precision/recall measurement. The aggregate score gate remains conservative and withholds a score when enabled engine/source checks are incomplete.
+Audit reports now include `language_check_coverage`: for each detected language, the configured check IDs, each check's execution state (`executed`, `executed_partial_scope`, or `not_executed`), applicable/executed check counts, and a language status (`complete`, `partial`, `not_executed`, or `unsupported`). Execution is inferred from the Semgrep engine result and source completeness; it is not a precision/recall measurement. The aggregate score gate remains conservative and withholds a score when enabled engine/source checks are incomplete.
 
 The current internal primitive uses explicit, versioned severity weights:
 
