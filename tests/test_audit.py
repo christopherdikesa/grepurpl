@@ -257,4 +257,5 @@ def test_test_findings_are_kept_out_of_score_but_remain_in_report(
     assert report.non_scored_findings == (test_finding,)
     assert payload["findings"][0]["finding_id"] == "test-secret"
     assert payload["non_scored_findings"][0]["finding_id"] == "test-secret"
+    assert payload["non_scored_findings_count"] == 1
     assert report.score.score == 100
