@@ -41,3 +41,75 @@ body:has(.dash){background:#09080b}body:has(.dash[data-theme=light]){background:
 .dash[data-side=rail],.dash[data-side=hover],body:has(.dash[data-side=rail]),body:has(.dash[data-side=hover]){--w:68px}
 body:has(.dash){--side:#060507;--line:#211d27}body:has(.dash[data-theme=light]){--side:#f5f3f7;--line:#e8e4ec}
 }
+
+
+/* Dashboard viewport layout: keep the sidebar independently scrollable and let
+   the workspace use the full available width and height. */
+@media (min-width: 861px) {
+  .dash {
+    min-height: 100dvh;
+    height: auto;
+    overflow: visible;
+  }
+
+  .dash aside {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .dash aside > .full {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .dash main {
+    min-height: 100dvh;
+    height: auto;
+    overflow: visible;
+  }
+
+  .dash .content {
+    flex: 1 0 auto;
+    width: 100%;
+    max-width: none;
+    min-height: calc(100dvh - 53px);
+    margin: 0;
+    align-content: stretch;
+  }
+
+  .dash .content:has(> :only-child) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .dash .content:has(> :only-child) > :only-child {
+    min-height: 100%;
+  }
+}
+
+@media (max-width: 860px) {
+  .dash {
+    min-height: 100dvh;
+    height: auto;
+    overflow: visible;
+  }
+
+  .dash main {
+    min-height: 100dvh;
+    height: auto;
+    overflow: visible;
+  }
+
+  .dash .content {
+    width: 100%;
+    max-width: none;
+    min-height: calc(100dvh - 53px);
+    margin: 0;
+    align-content: start;
+  }
+}
