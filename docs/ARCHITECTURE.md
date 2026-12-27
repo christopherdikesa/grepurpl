@@ -72,7 +72,7 @@ host secure.
 | `inventory.py` | Technologies, dependencies, entrypoints, modules, sensitive zones, taint flows and inventory coverage |
 | `taint.py` | Conservative intraprocedural Python source-to-sink analysis; parses code without execution |
 | `engines.py` | Semgrep / Trivy adapters and output parsing |
-| `models.py` | Finding, Evidence, RuleCoverage |
+| `models.py` | Finding, Evidence, CheckCoverage |
 | `scoring.py` | Observed-risk score (internal) |
 | `audit.py` | Orchestration and report |
 | `verify.py` | Before/after remediation verification |
