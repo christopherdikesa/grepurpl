@@ -189,10 +189,10 @@ def test_manifest_without_lockfile_makes_audit_incomplete(tmp_path: Path, monkey
     project = tmp_path / "unlocked"
     project.mkdir()
     (project / "pyproject.toml").write_text(
-        '[project]\\nname = "sample"\\nversion = "0.1.0"\\ndependencies = []\\n',
+        '[project]\nname = "sample"\nversion = "0.1.0"\ndependencies = []\n',
         encoding="utf-8",
     )
-    (project / "main.py").write_text("print('ok')\\n", encoding="utf-8")
+    (project / "main.py").write_text("print('ok')\n", encoding="utf-8")
     report = audit_directory(project, rules_path=_rules(tmp_path))
     assert report.score.score is None
     assert any("pyproject.toml" in item and "lockfile" in item for item in report.limitations)
@@ -202,7 +202,7 @@ def test_html_inline_script_makes_source_coverage_incomplete(tmp_path: Path, mon
     _stub_engines(monkeypatch)
     project = tmp_path / "html-app"
     project.mkdir()
-    (project / "main.py").write_text("print('ok')\\n", encoding="utf-8")
+    (project / "main.py").write_text("print('ok')\n", encoding="utf-8")
     (project / "index.html").write_text(
         '<html><script>const token = "x";</script></html>', encoding="utf-8"
     )
@@ -217,7 +217,7 @@ def test_nested_manifest_accepts_ancestor_lockfile(tmp_path: Path, monkeypatch) 
     nested = project / "packages" / "app"
     nested.mkdir(parents=True)
     (nested / "package.json").write_text('{"name":"app"}', encoding="utf-8")
-    (project / "pnpm-lock.yaml").write_text("lockfileVersion: '9.0'\\n", encoding="utf-8")
+    (project / "pnpm-lock.yaml").write_text("lockfileVersion: '9.0'\n", encoding="utf-8")
     (nested / "app.js").write_text("const x = 1;", encoding="utf-8")
     report = audit_directory(project, rules_path=_rules(tmp_path))
     assert not any("package.json" in item and "lockfile" in item for item in report.limitations)
@@ -247,7 +247,7 @@ def test_test_findings_are_kept_out_of_score_but_remain_in_report(
     )
     project = tmp_path / "project"
     (project / "tests" / "fixtures").mkdir(parents=True)
-    (project / "main.py").write_text("print('ok')\\n", encoding="utf-8")
+    (project / "main.py").write_text("print('ok')\n", encoding="utf-8")
     report = audit_directory(project, rules_path=_rules(tmp_path))
     payload = report_to_dict(report)
     assert report.findings == (test_finding,)
