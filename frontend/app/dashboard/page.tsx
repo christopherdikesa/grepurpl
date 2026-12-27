@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Plus, Settings, Sun, Users, BookOpen } from "lucide-react";
+import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Plus, Settings, Sun, Users, BookOpen, Bot } from "lucide-react";
 import BranchedMenu from "../../landing/rb/BranchedMenu";
 import { agentImg } from "@/lib/agents";
 import { api } from "@/lib/api";
@@ -17,9 +17,11 @@ import "./pro.css";
 
 const icon = (I: typeof Home) => <I size={16} />;
 const MENU = [
-  { label: "Workspace", icon: Home, children: [{ value: "overview", label: "Overview", icon: icon(Home) }, { value: "scan", label: "New scan", icon: icon(Plus) }, { value: "audits", label: "Projects and audits", icon: icon(FolderGit2) }, { value: "findings", label: "Findings", icon: icon(Bug) }, { value: "verify", label: "Fix and verify", icon: icon(ShieldCheck) }] },
-  { label: "Automation", icon: Activity, children: [{ value: "monitoring", label: "Monitoring", icon: icon(Activity) }, { value: "inbox", label: "Ask the team", icon: icon(MessagesSquare) }, { value: "team", label: "Purple team", icon: icon(Users) }] },
-  { label: "Setup", icon: Settings, children: [{ value: "integrations", label: "Integrations", icon: icon(Plug) }, { value: "settings", label: "Settings", icon: icon(Settings) }] },
+  { label: "Workspace", icon: Home, children: [{ value: "overview", label: "Overview", icon: icon(Home) }, { value: "scan", label: "New scan", icon: icon(Plus) }, { value: "audits", label: "Projects", icon: icon(FolderGit2) }, { value: "findings", label: "Findings", icon: icon(Bug) }, { value: "verify", label: "Fix and verify", icon: icon(ShieldCheck) }] },
+  { label: "AI Operations", icon: Bot, children: [{ value: "inbox", label: "Ask the team", icon: icon(MessagesSquare) }] },
+  { label: "Continuous security", icon: Activity, children: [{ value: "monitoring", label: "Monitoring", icon: icon(Activity) }] },
+  { label: "Integrations", icon: Plug, children: [{ value: "integrations", label: "Connected tools", icon: icon(Plug) }] },
+  { label: "Setup", icon: Settings, children: [{ value: "settings", label: "Settings", icon: icon(Settings) }] },
 ];
 const PAGES = MENU.flatMap((m) => m.children);
 const ENGINES = [["semgrep", "Semgrep", "code patterns"], ["trivy", "Trivy", "vulnerable dependencies"], ["gitleaks", "Gitleaks", "exposed secrets"]];
@@ -286,13 +288,16 @@ function Dashboard() {
         <span className="line"><button className="b ghost" onClick={() => act(`/v1/schedules/${s.id}`, { method: "PATCH", body: JSON.stringify({ enabled: !s.enabled }) }, "Updated.")}>{s.enabled ? "Pause" : "Resume"}</button>
           <button className="b ghost" onClick={() => act(`/v1/schedules/${s.id}`, { method: "DELETE" }, "Removed.")}>Remove</button></span></li>)}</ul>
       <button className="b" onClick={() => go("scan")}>Add a repository</button></section>,
-    inbox: <section className="panel"><h2>Ask the team</h2>
-      <div className="chat">{messages.map((m) => <div key={m.id} className={m.sender === "user" ? "me" : ""}>{m.sender !== "user" && <img src={agentImg(m.sender)} alt={m.sender} />}<p>{m.body}</p></div>)}</div>
-      <div className="line">{["what changed?", "status"].map((q) => <button key={q} className="b ghost" onClick={() => act("/v1/inbox", { method: "POST", body: JSON.stringify({ message: q }) }, "")}>{q}</button>)}</div>
-      <form className="line" onSubmit={(e) => { e.preventDefault(); const el = e.currentTarget; const message = String(new FormData(el).get("m")).trim(); if (message) act("/v1/inbox", { method: "POST", body: JSON.stringify({ message }) }, "").then((ok) => ok && el.reset()); }}>
-        <input name="m" aria-label="Message" placeholder="scan https://github.com/owner/repo every 12h" maxLength={2000} /><button className="b">Send</button></form></section>,
-    team: <div className="two">{agents.map((a) => <section key={a.key} className="panel agent"><img src={agentImg(a.key)} alt="" /><h2>{a.team}</h2><p>{a.role}. {a.tagline}</p>
-      {a.can_do_now.length > 0 && <><b>Today</b><ul>{a.can_do_now.map((x) => <li key={x}>{x}</li>)}</ul></>}{a.coming.length > 0 && <><b>Coming</b><ul>{a.coming.map((x) => <li key={x}>{x}</li>)}</ul></>}</section>)}</div>,
+    inbox: <>
+      <section className="panel"><h2>Ask the team</h2>
+        <div className="chat">{messages.map((m) => <div key={m.id} className={m.sender === "user" ? "me" : ""}>{m.sender !== "user" && <img src={agentImg(m.sender)} alt={m.sender} />}<p>{m.body}</p></div>)}</div>
+        <div className="line">{["what changed?", "status"].map((q) => <button key={q} className="b ghost" onClick={() => act("/v1/inbox", { method: "POST", body: JSON.stringify({ message: q }) }, "")}>{q}</button>)}</div>
+        <form className="line" onSubmit={(e) => { e.preventDefault(); const el = e.currentTarget; const message = String(new FormData(el).get("m")).trim(); if (message) act("/v1/inbox", { method: "POST", body: JSON.stringify({ message }) }, "").then((ok) => ok && el.reset()); }}>
+          <input name="m" aria-label="Message" placeholder="scan https://github.com/owner/repo every 12h" maxLength={2000} /><button className="b">Send</button></form>
+      </section>
+      <section className="panel"><h2>Agent team</h2><p>Security roles and capabilities</p><div className="two">{agents.map((a) => <section key={a.key} className="panel agent"><img src={agentImg(a.key)} alt="" /><h2>{a.team}</h2><p>{a.role}. {a.tagline}</p>
+        {a.can_do_now.length > 0 && <><b>Today</b><ul>{a.can_do_now.map((x) => <li key={x}>{x}</li>)}</ul></>}{a.coming.length > 0 && <><b>Coming</b><ul>{a.coming.map((x) => <li key={x}>{x}</li>)}</ul>}</section>)}</div></section>
+    </>,
     integrations: <>
       <section className="panel"><h2>Your coding agent (MCP)</h2><p>Runs on your machine. Install the project, then add the server.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">Full setup guide</Link></section>
       <section className="panel"><h2>Pull request check (GitHub Actions)</h2><pre>{"jobs:\n  grepurpl:\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre></section></>,
