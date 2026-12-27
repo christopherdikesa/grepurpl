@@ -172,12 +172,52 @@ def test_report_exposes_rule_coverage_per_detected_language(tmp_path: Path, monk
     )
 
     report = audit_directory(project, rules_path=rules)
-    coverage = report_to_dict(report)["language_rule_coverage"]
-    assert coverage["python"]["applicable_rules"] == 1
+    coverage = report_to_dict(report)["language_check_coverage"]
+    assert coverage["python"]["applicable_checks"] == 1
     assert coverage["javascript"]["applicable_rules"] == 1
     assert coverage["typescript"]["applicable_rules"] == 1
-    assert coverage["typescript"]["executed_rules"] == 1
+    assert coverage["typescript"]["executed_checks"] == 1
     assert coverage["typescript"]["status"] == "complete"
-    assert coverage["typescript"]["rules"] == [
+    assert coverage["typescript"]["checks"] == [
         {"rule_id": "test.js.one", "status": "executed"}
     ]
+
+
+
+def test_manifest_without_lockfile_makes_audit_incomplete(tmp_path: Path, monkeypatch) -> None:
+    _stub_engines(monkeypatch)
+    project = tmp_path / "unlocked"
+    project.mkdir()
+    (project / "pyproject.toml").write_text(
+        '[project]\\nname = "sample"\\nversion = "0.1.0"\\ndependencies = []\\n',
+        encoding="utf-8",
+    )
+    (project / "main.py").write_text("print('ok')\\n", encoding="utf-8")
+    report = audit_directory(project, rules_path=_rules(tmp_path))
+    assert report.score.score is None
+    assert any("pyproject.toml" in item and "lockfile" in item for item in report.limitations)
+
+
+def test_html_inline_script_makes_source_coverage_incomplete(tmp_path: Path, monkeypatch) -> None:
+    _stub_engines(monkeypatch)
+    project = tmp_path / "html-app"
+    project.mkdir()
+    (project / "main.py").write_text("print('ok')\\n", encoding="utf-8")
+    (project / "index.html").write_text(
+        '<html><script>const token = "x";</script></html>', encoding="utf-8"
+    )
+    report = audit_directory(project, rules_path=_rules(tmp_path))
+    assert report.score.score is None
+    assert any("index.html" in item and "inline JavaScript" in item for item in report.limitations)
+
+
+def test_nested_manifest_accepts_ancestor_lockfile(tmp_path: Path, monkeypatch) -> None:
+    _stub_engines(monkeypatch)
+    project = tmp_path / "monorepo"
+    nested = project / "packages" / "app"
+    nested.mkdir(parents=True)
+    (nested / "package.json").write_text('{"name":"app"}', encoding="utf-8")
+    (project / "pnpm-lock.yaml").write_text("lockfileVersion: '9.0'\\n", encoding="utf-8")
+    (nested / "app.js").write_text("const x = 1;", encoding="utf-8")
+    report = audit_directory(project, rules_path=_rules(tmp_path))
+    assert not any("package.json" in item and "lockfile" in item for item in report.limitations)
