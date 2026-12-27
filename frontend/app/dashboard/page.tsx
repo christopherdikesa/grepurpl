@@ -10,6 +10,8 @@ import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { SAMPLE, type Agent, type Audit, type Detail, type Diff, type Finding, type Message, type Report, type Schedule } from "./data";
 import { Explorer, Overview, Palette, rowsOf } from "./pro";
+import { clearScan, loadScan } from "@/lib/publicScan";
+import ScanArena from "./ScanArena";
 import GradientASCII from "../../landing/rb/GradientASCII";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
@@ -166,12 +168,21 @@ function Dashboard() {
         if (cancelled) return;
 
         setEmail(data.session.user.email ?? "");
-        const claim = new URLSearchParams(window.location.search).get("claim");
+        // A scan started before signing in: from the link, or remembered by this browser.
+        const claim = new URLSearchParams(window.location.search).get("claim") ?? loadScan()?.id;
         if (claim) {
           const result = await api(`/v1/public/scans/${claim}/claim`, { method: "POST" });
           if (cancelled) return;
-          setFlash(result.ok ? "Your scan was added to your account." : "We couldn’t attach that scan.");
-          router.replace("/dashboard");
+          if (result.ok || result.status === 404) clearScan();
+          if (result.ok) {
+            const list = await api<{ audits: Audit[] }>("/v1/audits?limit=50");
+            if (cancelled) return;
+            const done = list.data?.audits?.some((x) => x.audit_id === claim && x.status === "completed");
+            router.replace(done ? `/dashboard?v=audit&id=${claim}` : "/dashboard?v=audits");
+          } else if (window.location.search.includes("claim=")) {
+            setFlash("We couldn’t attach that scan.");
+            router.replace("/dashboard");
+          }
         }
 
         const roster = await api<{ agents: Agent[] }>("/v1/agents", {}, false);
@@ -427,6 +438,7 @@ function Dashboard() {
         </header>
         <div className="content">
           {flash && <p className="flash" role="status">{flash}</p>}
+          {pending && <ScanArena scans={audits.filter(PENDING)} />}
           {views[view] ?? views.overview}
         </div>
       </main>
