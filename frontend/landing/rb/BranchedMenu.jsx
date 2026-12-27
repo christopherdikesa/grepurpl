@@ -39,7 +39,7 @@ const PAD = 6;
 const MARK = 16;
 
 const renderIcon = icon => (isValidElement(icon) ? icon : <HugeiconsIcon icon={icon} size={16} strokeWidth={1.8} />);
-const toSet = open => new Set(Array.isArray(open) ? open : open >= 0 ? [open] : []);
+const toSet = open => new Set((Array.isArray(open) ? open : open >= 0 ? [open] : []).slice(0, 2));
 
 export default function BranchedMenu({
   items = DEFAULT_ITEMS,
@@ -109,8 +109,11 @@ export default function BranchedMenu({
   const toggle = i => {
     const next = new Set(open);
     const isOpen = !next.has(i);
-    if (isOpen) next.add(i);
-    else next.delete(i);
+    if (isOpen) {
+      // Keep at most two sections expanded. Close the oldest one when a third opens.
+      if (next.size >= 2) next.delete(next.values().next().value);
+      next.add(i);
+    } else next.delete(i);
     setOpen(next);
     latest.current.onToggle?.(i, isOpen);
   };
