@@ -77,3 +77,5 @@ dialog{background:#120c18;color:var(--ink);border:1px solid var(--rail);border-r
 .agents .logoloop{margin:36px 0 18px;color:var(--ink)}.agents{padding-block:64px}
 
 }
+
+.scan .slow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin:12px 0}
