@@ -57,3 +57,19 @@ body:has(.dash){background:#09080b}body:has(.dash[data-theme=light]){background:
 .dash .channels input{position:absolute;opacity:0}.dash .channels label:has(:focus-visible){outline:2px solid var(--accent)}
 .dash .channels img,.dash .channels svg{width:20px;height:20px;flex:none}
 body:has(.dash){overflow:hidden}
+
+/* Scan in progress */
+.dash .arena{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:24px;align-items:center;padding:20px;margin-bottom:16px;border:1px solid var(--accent);border-radius:12px;background:var(--card)}
+.dash .radar{position:relative;width:96px;height:96px;border-radius:50%;border:1px solid var(--line);overflow:hidden;background:conic-gradient(#a95fc500 60%,#a95fc5aa);animation:gp-spin 1.8s linear infinite}
+.dash .radar i{position:absolute;inset:16px;border:1px solid #a95fc555;border-radius:50%}.dash .radar i+i{inset:32px}.dash .radar i+i+i{inset:45px;background:#a95fc5}
+.dash .arena-info p{margin:0 0 10px}.dash .arena ol{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0;font-size:12px}
+.dash .arena li{padding:3px 10px;border:1px solid var(--line);border-radius:99px;color:var(--mute)}.dash .arena li[data-s=done]{color:var(--ink);border-color:#4fbf7a}.dash .arena li[data-s=now]{color:#fff;background:#7c3791;animation:gp-pulse 1.2s ease-in-out infinite}
+.dash .beam{height:6px;margin:12px 0 8px;border-radius:6px;background:linear-gradient(90deg,var(--line) 30%,#c98be0 50%,var(--line) 70%) 0 0/200% 100%;animation:gp-beam 1.4s linear infinite}
+.dash .arena small{color:var(--mute)}
+.dash .game p{display:flex;justify-content:space-between;gap:12px;margin:0 0 6px;font-size:12px}
+.dash .game>div{display:grid;grid-template-columns:repeat(4,36px);gap:4px;margin-bottom:4px}
+.dash .game button{display:grid;place-items:center;height:36px;padding:0;border:1px solid var(--line);border-radius:7px;background:transparent;color:#ff7a8a;cursor:pointer}
+.dash .game button[data-bug]{background:var(--hover);animation:gp-pop .25s ease-out}
+@keyframes gp-spin{to{transform:rotate(360deg)}}@keyframes gp-beam{to{background-position:-200% 0}}@keyframes gp-pulse{50%{opacity:.6}}@keyframes gp-pop{from{transform:scale(.6)}}
+@media(max-width:860px){.dash .arena{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}.dash .arena-info{width:100%}.dash .arena ol{justify-content:center}}
+@media(prefers-reduced-motion:reduce){.dash .radar,.dash .beam,.dash .arena li,.dash .game button{animation:none!important}}
