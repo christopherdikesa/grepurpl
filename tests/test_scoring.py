@@ -3,10 +3,10 @@ from __future__ import annotations
 import pytest
 
 from cerbere_flow.models import (
+    CheckCoverage,
     Evidence,
     Finding,
     FindingStatus,
-    CheckCoverage,
     Severity,
 )
 from cerbere_flow.scoring import SCORE_MODEL_VERSION, calculate_observed_score
