@@ -390,5 +390,6 @@ def report_to_dict(report: AuditReport) -> dict[str, object]:
     # adapters; per-engine results remain available for provenance/debugging.
     data["findings"] = [asdict(finding) for finding in report.findings]
     data["non_scored_findings"] = [asdict(finding) for finding in report.non_scored_findings]
+    data["non_scored_findings_count"] = len(report.non_scored_findings)
     data["language_check_coverage"] = report.language_check_coverage
     return data
