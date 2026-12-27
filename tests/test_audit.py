@@ -148,7 +148,7 @@ def test_report_exposes_flattened_normalized_findings(
     assert normalized["evidence"]["fingerprint"].startswith("sha256:")
 
 
-def test_report_exposes_rule_coverage_per_detected_language(tmp_path: Path, monkeypatch) -> None:
+def test_report_exposes_check_coverage_per_detected_language(tmp_path: Path, monkeypatch) -> None:
     _stub_engines(monkeypatch)
     project = tmp_path / "project"
     project.mkdir()
@@ -172,7 +172,10 @@ def test_report_exposes_rule_coverage_per_detected_language(tmp_path: Path, monk
     )
 
     report = audit_directory(project, rules_path=rules)
-    coverage = report_to_dict(report)["language_check_coverage"]
+    payload = report_to_dict(report)
+    coverage = payload["language_check_coverage"]
+    assert payload["coverage"]["applicable_checks"] == 4
+    assert "applicable_rules" not in payload["coverage"]
     assert coverage["python"]["applicable_checks"] == 1
     assert coverage["javascript"]["applicable_checks"] == 1
     assert coverage["typescript"]["applicable_checks"] == 1
