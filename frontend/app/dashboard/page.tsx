@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Plus, Settings, Sun, Users, BookOpen, Bot } from "lucide-react";
+import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Plus, Settings, Sun, BookOpen, Bot } from "lucide-react";
 import BranchedMenu from "../../landing/rb/BranchedMenu";
 import { agentImg } from "@/lib/agents";
 import { api } from "@/lib/api";
