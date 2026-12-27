@@ -10,7 +10,7 @@ from cerbere_flow.audit import AuditReport
 from cerbere_flow.engines import EngineResult
 from cerbere_flow.github import RetrievedRepository
 from cerbere_flow.inventory import Inventory
-from cerbere_flow.models import Evidence, Finding, FindingStatus, CheckCoverage, Severity
+from cerbere_flow.models import CheckCoverage, Evidence, Finding, FindingStatus, Severity
 from cerbere_flow.scoring import ScoreResult
 
 
