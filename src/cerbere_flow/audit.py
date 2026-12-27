@@ -18,7 +18,7 @@ from cerbere_flow.engines import (
 )
 from cerbere_flow.github import RetrievedRepository, fetch_public_repository
 from cerbere_flow.inventory import Inventory, build_inventory
-from cerbere_flow.models import Finding, RuleCoverage
+from cerbere_flow.models import CheckCoverage, Finding
 from cerbere_flow.repository import parse_public_github_url
 from cerbere_flow.scoring import ScoreResult, calculate_observed_score
 from cerbere_flow.sources import extract_zip_archive, snapshot_directory
@@ -39,12 +39,80 @@ class AuditReport:
     coverage: RuleCoverage
     score: ScoreResult
     limitations: tuple[str, ...]
-    language_rule_coverage: dict[str, dict[str, Any]] = field(default_factory=dict)
+    language_check_coverage: dict[str, dict[str, Any]] = field(default_factory=dict)
+    non_scored_findings: tuple[Finding, ...] = ()
 
     @property
     def findings(self) -> tuple[Finding, ...]:
         """Flatten scanner results into the canonical, evidence-backed finding set."""
         return tuple(finding for engine in self.engines for finding in engine.findings)
+
+
+
+
+_LOCKS = {
+    "pyproject.toml": ("poetry.lock", "uv.lock", "pdm.lock"),
+    "package.json": ("package-lock.json", "yarn.lock", "pnpm-lock.yaml"),
+}
+
+
+def _unlocked_manifests(workspace: Path, manifests: tuple[str, ...]) -> list[str]:
+    """Find Python/Node manifests without a same-workspace or ancestor lockfile."""
+    unlocked: list[str] = []
+    for manifest in manifests:
+        path = workspace / manifest
+        expected = _LOCKS.get(path.name)
+        if not expected:
+            continue
+        parent = path.parent
+        found = False
+        while True:
+            if any((parent / lockfile).is_file() for lockfile in expected):
+                found = True
+                break
+            if parent == workspace:
+                break
+            parent = parent.parent
+        if not found:
+            unlocked.append(manifest)
+    return sorted(unlocked)
+
+
+def _html_with_inline_scripts(workspace: Path) -> list[str]:
+    """List bounded HTML files containing script elements; these are not scanned."""
+    import re
+
+    ignored = {".git", ".hg", ".svn", ".venv", "venv", "node_modules", "vendor",
+               "dist", "build", "__pycache__", ".mypy_cache", ".pytest_cache"}
+    script = re.compile(r"<script\\b[^>]*>", re.IGNORECASE)
+    matches: list[str] = []
+    for path in sorted(workspace.rglob("*")):
+        if (not path.is_file() or path.is_symlink()
+                or any(part in ignored for part in path.relative_to(workspace).parts)
+                or path.suffix.lower() not in {".html", ".htm"}):
+            continue
+        try:
+            if path.stat().st_size > 2_000_000:
+                continue
+            if script.search(path.read_text(encoding="utf-8", errors="replace")):
+                matches.append(path.relative_to(workspace).as_posix())
+        except OSError:
+            continue
+    return matches
+
+
+def _is_test_or_demo_path(file_path: str | None) -> bool:
+    if not file_path:
+        return False
+    from pathlib import PurePosixPath
+
+    parts = {part.lower() for part in PurePosixPath(file_path).parts}
+    name = PurePosixPath(file_path).name.lower()
+    return bool(
+        parts & {"test", "tests", "__tests__", "demo", "demos", "examples"}
+        or name.startswith(("test_", "test.", "demo_", "demo."))
+        or name.endswith(("_test.py", ".spec.js", ".spec.ts", ".test.js", ".test.ts"))
+    )
 
 
 def _validated_rules(rules_path: Path) -> tuple[Path, str]:
@@ -106,8 +174,12 @@ def _assess(
     engines = tuple(results)
     deselected = [name for name in ALL_ENGINES if name not in selected_engines]
     findings = tuple(item for engine in engines for item in engine.findings)
+    non_scored_findings = tuple(
+        item for item in findings if _is_test_or_demo_path(item.evidence.file_path)
+    )
+    scored_findings = tuple(item for item in findings if item not in non_scored_findings)
 
-    language_rule_coverage: dict[str, dict[str, Any]] = {}
+    language_check_coverage: dict[str, dict[str, Any]] = {}
     semgrep = next((engine for engine in engines if engine.engine == "semgrep"), None)
     source_complete = not bool(
         retrieved.skipped_files or inventory.truncated or inventory.parse_errors
@@ -115,9 +187,9 @@ def _assess(
     for language in inventory.languages:
         applicable = rule_counts.get(language, 0)
         executed = applicable if semgrep is not None and semgrep.status == "success" else 0
-        language_rule_coverage[language] = {
-            "applicable_rules": applicable,
-            "executed_rules": executed,
+        language_check_coverage[language] = {
+            "applicable_checks": applicable,
+            "executed_checks": executed,
             "status": (
                 "unsupported" if applicable == 0 else
                 "complete" if executed == applicable and source_complete else
@@ -125,7 +197,7 @@ def _assess(
                 "not_executed"
             ),
             "source_complete": source_complete,
-            "rules": [
+            "checks": [
                 {
                     "rule_id": rule_id,
                     "status": (
@@ -139,6 +211,8 @@ def _assess(
         language for language in inventory.languages
         if language not in {"json", "yaml"} and rule_counts.get(language, 0) == 0
     }
+    unlocked_manifests = _unlocked_manifests(workspace, inventory.manifests)
+    inline_script_files = _html_with_inline_scripts(workspace)
     incomplete_source = bool(
         retrieved.skipped_files
         or inventory.truncated
@@ -146,6 +220,8 @@ def _assess(
         or inventory.unsupported_files
         or unsupported_languages
         or not inventory.languages
+        or unlocked_manifests
+        or inline_script_files
     )
     # One check per known engine plus source-scope completeness. An engine the
     # caller deselected still counts as applicable-but-skipped: the numeric score
@@ -159,13 +235,13 @@ def _assess(
         skipped_checks += 1
     else:
         executed_checks += 1
-    coverage = RuleCoverage(
-        applicable_rules=applicable_checks,
-        executed_rules=executed_checks,
-        failed_rules=failed_checks,
-        skipped_rules=skipped_checks,
+    coverage = CheckCoverage(
+        applicable_checks=applicable_checks,
+        executed_checks=executed_checks,
+        failed_checks=failed_checks,
+        skipped_checks=skipped_checks,
     )
-    score = calculate_observed_score(findings, coverage)
+    score = calculate_observed_score(scored_findings, coverage)
     limitations = [
         "Static analysis only; source code and build scripts were not executed.",
         "Dynamic exploitability validation was not performed.",
@@ -188,6 +264,20 @@ def _assess(
                 + (f": {engine.error}" if engine.error else "")
                 + "; its findings may be missing or incomplete."
             )
+    if unlocked_manifests:
+        limitations.append(
+            "Dependency manifests without a matching lockfile: " + ", ".join(unlocked_manifests)
+        )
+    if inline_script_files:
+        limitations.append(
+            "HTML files contain inline JavaScript that is not analyzed: "
+            + ", ".join(inline_script_files)
+        )
+    if non_scored_findings:
+        limitations.append(
+            f"{len(non_scored_findings)} finding(s) from tests or demos are shown separately "
+            "and excluded from the observed-risk score."
+        )
     if retrieved.skipped_files:
         limitations.append("Some files were skipped due to safety limits.")
     if inventory.truncated:
@@ -219,7 +309,8 @@ def _assess(
         coverage=coverage,
         score=score,
         limitations=tuple(limitations),
-        language_rule_coverage=language_rule_coverage,
+        language_check_coverage=language_check_coverage,
+        non_scored_findings=non_scored_findings,
     )
 
 
@@ -297,4 +388,6 @@ def report_to_dict(report: AuditReport) -> dict[str, object]:
     # Expose a stable top-level collection for API clients and persistence
     # adapters; per-engine results remain available for provenance/debugging.
     data["findings"] = [asdict(finding) for finding in report.findings]
+    data["non_scored_findings"] = [asdict(finding) for finding in report.non_scored_findings]
+    data["language_check_coverage"] = report.language_check_coverage
     return data
