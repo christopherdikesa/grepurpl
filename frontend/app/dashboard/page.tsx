@@ -337,12 +337,11 @@ function Dashboard() {
       <section className="panel"><h2>Sidebar</h2><div className="line">{[["open", "Expanded"], ["rail", "Collapsed"], ["hover", "Expand on hover"]].map(([v, l]) => <button key={v} className={side === v ? "b" : "b ghost"} onClick={() => pref("side", v)}>{l}</button>)}</div></section>
       <section className="panel"><h2>Plan</h2><p>Billing is not live during the preview.</p><Link href="/pricing">See plans</Link></section></>,
   };
-  const unavailableViews = ["agent-activity", "tasks", "approvals", "alerts", "security-events", "scan-history", "github", "github-actions", "mcp", "repositories", "security-reports", "risk-trends", "remediation-performance", "evidence", "team-access", "billing"];
+  const unavailableViews = ["agent-activity", "tasks", "approvals", "alerts", "security-events", "scan-history", "github", "mcp", "repositories", "security-reports", "risk-trends", "remediation-performance", "evidence", "team-access", "billing"];
   for (const key of unavailableViews) {
     views[key] = <section className="panel"><h2>{PAGES.find((p) => p.value === key)?.label ?? "Workspace"}</h2><p>This workspace section is not implemented yet. No sample activity or simulated data is shown here.</p></section>;
   }
   views["continuous-scans"] = views.monitoring;
-  views["github-actions"] = views["github-actions"];
   views.github = <section className="panel"><h2>GitHub</h2><p>Connect and manage GitHub access from the integrations setup.</p><Link href="/docs">GitHub setup guide</Link></section>;
   views.mcp = <section className="panel"><h2>MCP</h2><p>Runs on your machine. Install the project, then add the server.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">Full setup guide</Link></section>;
   views["github-actions"] = <section className="panel"><h2>GitHub Actions</h2><pre>{"jobs:\\n  grepurpl:\\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre></section>;
