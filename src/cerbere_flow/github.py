@@ -135,7 +135,8 @@ def fetch_public_repository(
                 skipped.append(raw_path)
                 continue
             try:
-                data = base64.b64decode(blob["content"], validate=True)
+                # GitHub wraps blob content in lines; strict decoding rejects newlines.
+                data = base64.b64decode("".join(blob["content"].split()), validate=True)
             except (ValueError, binascii.Error):
                 skipped.append(raw_path)
                 continue
@@ -146,6 +147,9 @@ def fetch_public_repository(
             target.write_bytes(data)
             written += 1
             total += len(data)
+        if skipped and total == 0:
+            # Never report a clean result for a repository whose content was not read.
+            raise ValueError("No file content could be read from the repository")
         return RetrievedRepository(
             repository=repository.full_name,
             commit_sha=commit_sha.lower(),
