@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { SAMPLE, type Agent, type Audit, type Detail, type Diff, type Finding, type Message, type Report, type Schedule } from "./data";
 import { Explorer, Overview, Palette, rowsOf } from "./pro";
+import GradientASCII from "../../landing/rb/GradientASCII";
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./dashboard.css";
@@ -69,9 +70,17 @@ function Dashboard() {
   const [theme, setTheme] = useState("dark");
   const [side, setSide] = useState("open");
   const [drawer, setDrawer] = useState(false);
+  const [compactGroup, setCompactGroup] = useState<number | null>(null);
+  const [alertModal, setAlertModal] = useState(false);
+  const [alertEvents, setAlertEvents] = useState<string[]>(["scan_completed", "vulnerability_found"]);
+  const [alertChannel, setAlertChannel] = useState("browser");
+  const [alertDestination, setAlertDestination] = useState("");
+  const [alertConfigured, setAlertConfigured] = useState(false);
 
-  const go = (v: string, id?: string) => { setDrawer(false); setFlash(""); router.push(`/dashboard?v=${v}${id ? `&id=${id}` : ""}`); };
+  const go = (v: string, id?: string) => { setDrawer(false); setCompactGroup(null); setFlash(""); router.push(`/dashboard?v=${v}${id ? `&id=${id}` : ""}`); };
   const pref = (key: string, value: string) => { (key === "theme" ? setTheme : setSide)(value); try { localStorage.setItem(`gp-${key}`, value); } catch {} };
+  useEffect(() => { try { const saved = localStorage.getItem("gp-alerts"); if (saved) { const config = JSON.parse(saved); setAlertEvents(config.events ?? []); setAlertChannel(config.channel ?? "browser"); setAlertDestination(config.destination ?? ""); setAlertConfigured(true); } } catch {} }, []);
+  const saveAlerts = () => { const config = { events: alertEvents, channel: alertChannel, destination: alertDestination }; try { localStorage.setItem("gp-alerts", JSON.stringify(config)); setAlertConfigured(true); setAlertModal(false); setFlash("Alert preferences saved in this browser. External delivery is not connected yet."); } catch { setFlash("Could not save alert preferences."); } };
 
   const refresh = useCallback(async () => {
     if (!safeSupabase()) return;
@@ -325,8 +334,13 @@ function Dashboard() {
       <aside data-drawer={drawer || undefined}>
         <Link href="/" className="brand"><img src="/landing/icon.png" alt="" /><span>grepurpl</span></Link>
         <div className="full"><BranchedMenu key={current} items={MENU} defaultOpen={[0, 1, 2, 3, 4, 5]} defaultActive={current} onSelect={(v: string) => go(v)} color="var(--ink)" accentColor="var(--accent)" lineColor="var(--line)" width={228} indent={34} /></div>
-        <nav className="mini">{PAGES.map((p) => <button key={p.value} title={p.label} aria-label={p.label} aria-current={p.value === current} onClick={() => go(p.value)}>{p.icon}</button>)}</nav>
-        <button className="mode" onClick={() => pref("side", side === "open" ? "rail" : side === "rail" ? "hover" : "open")} title="Change sidebar mode"><PanelLeft size={16} /><span>{side === "open" ? "Expanded" : side === "rail" ? "Collapsed" : "On hover"}</span></button>
+        <nav className="mini" aria-label="Dashboard groups">{MENU.map((group, i) => <button key={group.label} title={group.label} aria-label={group.label} aria-expanded={compactGroup === i} aria-current={group.children.some((p) => p.value === current)} onClick={() => setCompactGroup(compactGroup === i ? null : i)}>{icon(group.icon)}</button>)}</nav>
+        {side !== "open" && compactGroup !== null && <div className="mini-popover" role="menu" aria-label={MENU[compactGroup].label}>
+          <div className="mini-popover__title">{MENU[compactGroup].label}<button aria-label="Close group" onClick={() => setCompactGroup(null)}>×</button></div>
+          {MENU[compactGroup].children.map((p) => <button key={p.value} role="menuitem" aria-current={p.value === current} onClick={() => go(p.value)}>{p.icon}<span>{p.label}</span></button>)}
+        </div>}
+        <div className="sidebar-art" aria-hidden="true"><GradientASCII colors={["#a855f7","#f6f8ff","#c6a7e4","#755493"]} shape="horizon" characters=" =+xX0S8#@" cellSize={14} density={0.86} glyphOpacity={0.85} glow={0.2} depthOfField={0.22} flicker={0.2} softness={0.5} scale={1} flow={0.5} speed={1} gradientOpacity={0.65} grain={0.08} variation={0} mouseInteraction scrambleRadius={0.1} clickEffect="wave" intro lightMode /></div>
+        <button className="mode" onClick={() => { setCompactGroup(null); pref("side", side === "open" ? "rail" : side === "rail" ? "hover" : "open"); }} title="Change sidebar mode"><PanelLeft size={16} /><span>{side === "open" ? "Expanded" : side === "rail" ? "Collapsed" : "On hover"}</span></button>
       </aside>
       {palette && <Palette close={closePalette} items={[
         ...PAGES.map((p) => ({ label: p.label, hint: "Page", run: () => { setPalette(false); go(p.value); } })),
@@ -339,6 +353,7 @@ function Dashboard() {
           <button className="icon burger" aria-label="Menu" onClick={() => setDrawer(true)}><Menu size={18} /></button>
           <h1>{PAGES.find((p) => p.value === current)?.label ?? "Overview"}</h1>
           <button className="find" onClick={() => setPalette(true)}>Search<kbd>⌘K</kbd></button>
+          <button className={`icon bell-toggle ${alertConfigured ? "is-configured" : ""}`} aria-label="Configure notifications" title={alertConfigured ? "Notification preferences configured" : "Configure notifications"} onClick={() => setAlertModal(true)}><Bell size={18} /><span>{alertConfigured ? "On" : "Set up"}</span></button>
           <button className="icon" aria-label="Switch theme" onClick={() => pref("theme", theme === "dark" ? "light" : "dark")}>{theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}</button>
           <Link className="doc" href="/docs"><BookOpen size={15} /><span>Documentation</span></Link>
           <button className="b" onClick={() => go("scan")}>New scan</button>
