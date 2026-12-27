@@ -9,7 +9,7 @@ import { agentImg } from "@/lib/agents";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { SAMPLE, type Agent, type Audit, type Detail, type Diff, type Finding, type Message, type Report, type Schedule } from "./data";
-import { Explorer, Overview, Palette, rowsOf } from "./pro";
+import { Explorer, Overview, Palette, rowsOf, SEV } from "./pro";
 import { clearScan, loadScan } from "@/lib/publicScan";
 import ScanArena from "./ScanArena";
 import GradientASCII from "../../landing/rb/GradientASCII";
@@ -29,8 +29,8 @@ const MENU = [
   { label: "AI Operations", icon: Bot, children: [
     { value: "inbox", label: "Ask the team", icon: icon(MessagesSquare) },
     { value: "agent-activity", label: "Agent activity", icon: icon(Activity) },
-    { value: "tasks", label: "Tasks and delegation", icon: icon(ListTodo) },
-    { value: "approvals", label: "Agent results and approvals", icon: icon(ClipboardCheck) },
+    { value: "tasks", label: "Security work queue", icon: icon(ListTodo) },
+    { value: "approvals", label: "Fix review queue", icon: icon(ClipboardCheck) },
   ] },
   { label: "Monitoring", icon: Activity, children: [
     { value: "monitoring", label: "Continuous scans", icon: icon(Radio) },
@@ -42,7 +42,7 @@ const MENU = [
     { value: "github", label: "GitHub", icon: icon(GitBranch) },
     { value: "github-actions", label: "GitHub Actions", icon: icon(GitBranch) },
     { value: "mcp", label: "MCP", icon: icon(Bot) },
-    { value: "repositories", label: "Connected repositories", icon: icon(FolderGit2) },
+    { value: "repositories", label: "Scanned repositories", icon: icon(FolderGit2) },
   ] },
   { label: "Reports", icon: FileText, children: [
     { value: "security-reports", label: "Security reports", icon: icon(FileText) },
@@ -124,7 +124,7 @@ function Dashboard() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
-  const saveAlerts = () => { const config = { events: alertEvents, channel: alertChannel, destination: alertDestination }; try { localStorage.setItem("gp-alerts", JSON.stringify(config)); setAlertConfigured(true); setAlertModal(false); setFlash("Alert preferences saved in this browser. External delivery is not connected yet."); } catch { setFlash("Could not save alert preferences."); } };
+  const saveAlerts = async () => { const config = { events: alertEvents, channel: alertChannel, destination: alertDestination }; try { if (alertChannel === "browser" && "Notification" in window && Notification.permission === "default") await Notification.requestPermission(); localStorage.setItem("gp-alerts", JSON.stringify(config)); setAlertConfigured(true); setAlertModal(false); setFlash(alertChannel === "browser" ? (("Notification" in window && Notification.permission === "granted") ? "Browser alerts enabled on this device." : "Preferences saved. Allow browser notifications in your browser settings to receive alerts.") : "Preferences saved. External delivery needs server-side provider credentials; no messages will be sent until those are configured."); } catch { setFlash("Could not save alert preferences."); } };
 
   const refresh = useCallback(async () => {
     if (!safeSupabase()) return;
@@ -202,6 +202,29 @@ function Dashboard() {
     return () => { cancelled = true; };
   }, [refresh, router]);
 
+  useEffect(() => {
+    if (!ready || !audits.length) return;
+    try {
+      const current = Object.fromEntries(audits.map((a) => [a.audit_id, a.status]));
+      const key = "gp-audit-status";
+      const previousRaw = localStorage.getItem(key);
+      if (previousRaw) {
+        const previous = JSON.parse(previousRaw) as Record<string, string>;
+        const config = JSON.parse(localStorage.getItem("gp-alerts") ?? "{}") as { events?: string[]; channel?: string };
+        if (config.channel === "browser" && "Notification" in window && Notification.permission === "granted") {
+          for (const audit of audits) {
+            const before = previous[audit.audit_id];
+            const event = audit.status === "completed" && before && before !== "completed" ? "scan_completed"
+              : audit.status === "failed" && before && before !== "failed" ? "scan_failed" : null;
+            if (event && config.events?.includes(event)) new Notification(event === "scan_completed" ? "GrePurpl scan completed" : "GrePurpl scan failed", { body: audit.repository });
+          }
+        }
+      }
+      localStorage.setItem(key, JSON.stringify(current));
+    } catch (error) {
+      console.warn("[GrePurpl] Browser notification delivery failed:", error);
+    }
+  }, [audits, ready]);
   const pending = audits.some(PENDING);
   useEffect(() => {
     if (!pending) return;
@@ -370,10 +393,42 @@ function Dashboard() {
       <section className="panel"><h2>Sidebar</h2><div className="line">{[["open", "Expanded"], ["rail", "Collapsed"], ["hover", "Expand on hover"]].map(([v, l]) => <button key={v} className={side === v ? "b" : "b ghost"} onClick={() => pref("side", v)}>{l}</button>)}</div></section>
       <section className="panel"><h2>Plan</h2><p>Billing is not live during the preview.</p><Link href="/pricing">See plans</Link></section></>,
   };
-  const unavailableViews = ["agent-activity", "tasks", "approvals", "alerts", "security-events", "scan-history", "security-reports", "risk-trends", "remediation-performance", "evidence", "team-access", "billing"];
-  for (const key of unavailableViews) {
-    views[key] = <section className="panel"><h2>{PAGES.find((p) => p.value === key)?.label}</h2><p>This section is not implemented yet. No sample activity or simulated data is shown here.</p></section>;
-  }
+  const downloadJson = (filename: string, value: unknown) => {
+    const blob = new Blob([JSON.stringify(value, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+  const allRows = rowsOf(projects);
+  const completed = audits.filter((a) => a.status === "completed");
+  const timeline = [...audits].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const severityCount = (level: string) => allRows.filter((f) => f.severity.toLowerCase() === level).length;
+  const eventRows = [
+    ...audits.map((a) => ({ id: a.audit_id, at: a.created_at, kind: a.status === "failed" ? "scan_failed" : a.status === "completed" ? "scan_completed" : "scan_started", title: a.repository, detail: a.error ?? a.status })),
+    ...allRows.map((f) => ({ id: `${f.auditId}:${f.title}`, at: audits.find((a) => a.audit_id === f.auditId)?.created_at ?? "", kind: "finding_detected", title: f.title, detail: `${f.severity} · ${f.repo} · ${f.evidence.file_path}` })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  const exportAudit = async (id: string) => {
+    const [report, findings, diff] = await Promise.all([
+      api<Report>(`/v1/audits/${id}`), api<{ findings: Finding[] }>(`/v1/audits/${id}/findings`), api<Diff>(`/v1/audits/${id}/diff`)
+    ]);
+    if (!report.ok || !report.data || !findings.ok || !findings.data) { setFlash("Evidence export failed. The audit data could not be loaded."); return; }
+    downloadJson(`grepurpl-evidence-${id}.json`, { schema: "grepurpl.evidence.v1", exported_at: new Date().toISOString(), report: report.data, findings: findings.data.findings, comparison: diff.data });
+  };
+  views["agent-activity"] = <section className="panel"><h2>Agent activity</h2><p>Live activity recorded by the four deterministic GrePurpl agents.</p>{messages.length ? <ul className="rows">{messages.filter((m) => m.sender !== "user").map((m) => <li key={m.id} className="line"><span><b>{m.sender.toUpperCase()} TEAM</b><small>{m.body}</small></span></li>)}</ul> : <p>No agent activity has been recorded. Start a conversation in Ask the team.</p>}<button className="b ghost" onClick={() => go("inbox")}>Open agent inbox</button></section>;
+  views.tasks = <section className="panel"><h2>Security work queue</h2><p>Actionable work derived from your latest completed audits. Each item links to its underlying evidence; no synthetic tasks are created.</p>{allRows.length ? <ul className="rows">{allRows.map((f) => <li key={`${f.auditId}:${f.title}`}><button onClick={() => go("audit", f.auditId)}><span><b>{f.title}</b><small>{f.repo} · {f.evidence.file_path}</small></span><em className={`st ${f.severity.toLowerCase()}`}>{f.severity}</em></button></li>)}</ul> : <p>No findings are waiting for action.</p>}</section>;
+  views.approvals = <section className="panel"><h2>Fix review queue</h2><p>Dependency upgrades are suggestions, not applied changes. Review the package, target version and evidence before running the fixer.</p>{allRows.filter((f) => f.package && f.fixed_versions?.length).length ? <ul className="rows">{allRows.filter((f) => f.package && f.fixed_versions?.length).map((f) => <li key={`${f.auditId}:${f.title}`}><span><b>{f.package} → {f.fixed_versions?.[0]}</b><small>{f.title} · {f.repo} · {f.evidence.file_path}</small></span><button className="b ghost" onClick={() => { go("verify", f.auditId); }}>Review</button></li>)}</ul> : <p>No supported dependency upgrade proposals are available in the latest findings.</p>}</section>;
+  views.alerts = <section className="panel"><h2>Alerts</h2><p>Browser alerts are delivered on this device when scan status changes. Slack, WhatsApp and webhook delivery require server-side provider credentials and are not represented as connected.</p><p>{alertConfigured ? `Configured events: ${alertEvents.join(", ")} · destination: ${alertChannel}` : "No alert preferences configured."}</p><button className="b" onClick={() => setAlertModal(true)}>Configure alerts</button></section>;
+  views["security-events"] = <section className="panel"><h2>Security events</h2><p>Events are derived from persisted audit and finding records.</p>{eventRows.length ? <ul className="rows">{eventRows.map((e) => <li key={e.id} className="line"><span><b>{e.kind.replace(/_/g, " ")}</b><small>{e.title} · {e.detail}</small></span><time>{e.at ? date(e.at) : "—"}</time></li>)}</ul> : <p>No security events recorded yet.</p>}</section>;
+  views["scan-history"] = <section className="panel"><h2>Scan history</h2><p>Every scan submitted to this workspace, including failed and in-progress jobs.</p>{list(timeline)}</section>;
+  views["security-reports"] = <section className="panel"><h2>Security reports</h2><p>Download the canonical report and normalized findings for any completed audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{date(a.created_at)} · {a.audit_id}</small></span><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>Export report</button></li>)}</ul> : <p>Reports appear after an audit completes.</p>}</section>;
+  views["risk-trends"] = <section className="panel"><h2>Risk trends</h2><p>Finding severity across completed scans currently loaded for this workspace. This is a scan-level snapshot, not a prediction.</p>{SEV.map((s) => <div key={s} className="line between"><span>{s}</span><span>{severityCount(s)}</span></div>)}<p>{completed.length} completed scans · {allRows.length} findings in the latest project snapshots.</p></section>;
+  views["remediation-performance"] = <section className="panel"><h2>Remediation performance</h2><p>Measured only from comparable before/after audit records. No estimated savings or simulated success rates.</p>{projects.length ? <ul className="rows">{projects.map((p) => <li key={p.id}><span><b>{p.report.repository}</b><small>{p.diff?.previous_audit_id ? `${p.diff.resolved?.length ?? 0} resolved · ${p.diff.unchanged ?? 0} unchanged · ${p.diff.new?.length ?? 0} new` : "Baseline only — rescan to measure remediation"}</small></span><button className="b ghost" onClick={() => go("audit", p.id)}>Evidence</button></li>)}</ul> : <p>Complete at least one audit to establish a baseline.</p>}</section>;
+  views.evidence = <section className="panel"><h2>Exportable evidence</h2><p>Export the stored report, findings and before/after comparison for an individual audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{a.audit_id} · {date(a.created_at)}</small></span><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>Download evidence</button></li>)}</ul> : <p>No completed audit evidence is available yet.</p>}</section>;
+  views["team-access"] = <section className="panel"><h2>Team and access</h2><p>Current authenticated identity and session controls.</p><p><b>{email || "Authenticated user"}</b></p><p>Multi-member invitations and role-based workspace membership are not enabled by the current identity schema. This page will not claim to manage seats it cannot enforce.</p><button className="b ghost" onClick={signOut}>Sign out</button></section>;
+  views.billing = <section className="panel"><h2>Billing and plan</h2><p>Billing is not connected to a payment provider in this deployment. No subscription, invoice or payment status is fabricated.</p><Link className="b" href="/pricing">View available plans</Link></section>;
   views.github = <section className="panel"><h2>GitHub</h2><p>Manage GitHub access and repository connections through the existing setup flow.</p><Link href="/docs">GitHub setup guide</Link></section>;
   views["github-actions"] = <section className="panel"><h2>GitHub Actions</h2><p>Run GrePurpl security checks in your pull request workflow.</p><pre>{"jobs:\\n  grepurpl:\\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre><Link href="/docs">Workflow setup guide</Link></section>;
   views.mcp = <section className="panel"><h2>MCP</h2><p>Connect your local coding agent to GrePurpl.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">MCP setup guide</Link></section>;
