@@ -88,3 +88,15 @@ Do not publish a score until all are true:
 A score of 100 means only that this specific scoring model found no confirmed
 risk points in the completed applicable rule set and that no unresolved
 signals remain. It never means "the repository is secure".
+
+
+Findings located under test and demo paths remain in the canonical `findings`
+collection and are additionally listed in `non_scored_findings`. They do not
+contribute risk points to the production observed-risk score. This is a scoring
+scope distinction, not a suppression rule: secrets and other signals in tests
+remain visible for review.
+
+Reports use `CheckCoverage` and the JSON fields `applicable_checks`,
+`executed_checks`, `failed_checks`, and `skipped_checks`. The previous
+Python `RuleCoverage` class remains as a deprecated compatibility model; the
+report JSON schema was bumped to version 5.
