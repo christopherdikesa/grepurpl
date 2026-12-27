@@ -77,4 +77,5 @@
   .dash .mode{display:flex;flex:0 0 40px}
   .dash aside>.full{flex:1 1 auto;min-height:0;overflow-y:auto}
   .dash .sidebar-art{display:block;flex:0 0 72px;height:72px;min-height:72px}
+  .dash[data-side=rail] .sidebar-art,.dash[data-side=hover] .sidebar-art{display:none}
 }
