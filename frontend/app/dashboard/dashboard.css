@@ -79,3 +79,15 @@
   .dash .sidebar-art{display:block;flex:0 0 72px;height:72px;min-height:72px}
   .dash[data-side=rail] .sidebar-art,.dash[data-side=hover] .sidebar-art{display:none}
 }
+
+
+/* Lock the dashboard shell to the viewport; only the central content scrolls. */
+.dash{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.dash aside{position:relative;top:auto;height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.dash main{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.dash .content{min-height:0;overflow-y:auto;overscroll-behavior:contain;align-content:start}
+@media(max-width:860px){
+  .dash aside,.dash[data-side] aside{position:fixed;top:0;left:0;height:100vh;height:100dvh;max-height:100dvh;overflow:hidden}
+  .dash main{height:100vh;height:100dvh;min-height:0}
+  .dash .content{min-height:0;overflow-y:auto}
+}
