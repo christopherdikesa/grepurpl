@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Audit, Detail, Finding, Schedule } from "./data";
+import ActivityRibbon from "./ActivityRibbon";
+import "./activity-ribbon.css";
 
 export const SEV = ["critical", "high", "medium", "low", "info"];
 export type Row = Finding & { repo: string; auditId: string };
@@ -38,8 +40,7 @@ export function Overview({ projects, audits, schedules, open, go }: { projects: 
         {rows.length === 0 && <p className="empty">{has ? "No open finding in the latest scans." : "No completed results to show yet."}</p>}
         {rows.slice(0, 5).map((f, i) => <button key={i} className="row" onClick={() => open(f)}><Mark s={sev(f)} /><span><b>{f.title}</b><code>{where(f)}</code></span><em>{f.repo}</em></button>)}</section>
       <section className="box"><header><h2>Scan activity</h2><span>14 days</span></header>
-        <div className="spark">{days.map((n, i) => <i key={i} title={`${n} scan(s)`} style={{ height: `${8 + (n / Math.max(1, ...days)) * 92}%` }} data-on={n ? "" : undefined} />)}</div>
-        {end > 0 && <div className="axis"><span>{short(end - 13 * 864e5)}</span><span>{short(end)}</span></div>}
+        <ActivityRibbon data={days.map((value, i) => ({ label: short(end - (13 - i) * 864e5), value }))} label="Completed and queued scans" unit="scans" />
         <ul className="feed">{audits.slice(0, 4).map((a) => <li key={a.audit_id}><i className={`dot ${a.status}`} /><span>{a.repository}</span><time>{new Date(a.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</time></li>)}</ul></section>
     </div>
     <div className="grid thirds">

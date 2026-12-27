@@ -29,3 +29,65 @@
 .dash .story{list-style:none;margin:14px 0 0;padding:0}.dash .story li{position:relative;padding:0 0 20px 28px;border-left:2px solid var(--line);margin-left:7px}.dash .story li:last-child{border-color:transparent;padding-bottom:0}.dash .story li::before{content:"";position:absolute;left:-8px;top:5px;width:14px;height:14px;border-radius:50%;background:var(--card);border:2px solid var(--line)}.dash .story li.on::before{background:#a95fc5;border-color:#a95fc5}.dash .story pre{margin:6px 0 10px}
 .dash .panel>.line:has(input){margin-bottom:10px}
 .dash .between>em{text-transform:none}
+
+/* Compact grouped navigation */
+.dash aside{position:sticky;isolation:isolate}
+.dash .mini{position:relative;align-items:center}
+.dash .mini button{flex:none}
+.dash .mini button[aria-expanded=true]{background:var(--field);color:var(--accent);border-color:var(--line)}
+.dash .mini-popover{position:fixed;left:76px;top:112px;z-index:30;width:224px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--side);box-shadow:0 16px 48px #0008}
+.dash .mini-popover__title{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 10px;font-weight:700;color:var(--ink)}
+.dash .mini-popover__title button{border:0;background:none;color:var(--mute);font-size:20px;cursor:pointer}
+.dash .mini-popover>button{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border:0;border-radius:9px;background:none;color:var(--mute);text-align:left;cursor:pointer}
+.dash .mini-popover>button:hover,.dash .mini-popover>button[aria-current=true]{background:var(--field);color:var(--accent)}
+.dash .sidebar-art{height:92px;width:100%;min-width:0;margin-top:auto;overflow:hidden;border-radius:12px;opacity:.9}
+.dash[data-side=rail] .sidebar-art,.dash[data-side=hover] .sidebar-art{width:40px;height:52px;margin-top:auto;align-self:center}
+.dash .sidebar-art .gradient-ascii-container{border-radius:12px}
+.dash .bell-toggle{display:flex;align-items:center;gap:6px;width:auto;padding:0 10px;border:1px solid var(--line);border-radius:999px;white-space:nowrap;transition:width .2s,background .2s}
+.dash .bell-toggle span{font-size:11px;max-width:40px;opacity:.8;transition:opacity .2s}
+.dash .bell-toggle.is-configured{color:var(--accent);border-color:var(--accent)}
+.dash .alert-backdrop{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:18px;background:#050307b8;backdrop-filter:blur(8px)}
+.dash .alert-modal{position:relative;width:min(480px,100%);max-height:min(85vh,720px);overflow:auto;padding:26px;border:1px solid var(--line);border-radius:20px;background:var(--side);box-shadow:0 24px 80px #0009}
+.dash .alert-modal h2{margin:0 30px 6px 0}.dash .alert-modal>p{font-size:13px}
+.dash .alert-close{position:absolute;right:16px;top:14px;border:0;background:none;color:var(--mute);font-size:24px;cursor:pointer}
+.dash .alert-modal fieldset{display:grid;gap:8px;margin:20px 0;border:0;padding:0}
+.dash .alert-modal legend{margin-bottom:8px;font-weight:700}
+.dash .alert-modal fieldset label{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink)}
+.dash .alert-modal input[type=checkbox]{flex:none;width:17px;height:17px;min-width:17px;min-height:17px;accent-color:#a855f7}
+.dash .alert-field{display:grid;gap:7px;margin:14px 0;color:var(--mute);font-size:13px}
+.dash .alert-field input,.dash .alert-field select{width:100%;min-width:0}
+.dash .alert-note{padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:12px}
+.dash .alert-modal .line{margin-top:18px}
+@media(max-width:860px){.dash .sidebar-art{display:none}.dash .mini-popover{left:272px;top:100px}.dash .bell-toggle span{display:inline!important}}
+
+
+/* Keep navigation scroll separate from the fixed sidebar controls. */
+.dash aside{overflow:hidden}
+.dash aside>.full{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.dash aside>.mini{flex:1 1 auto;min-height:0}
+.dash .sidebar-art{display:block;flex:0 0 104px;width:100%;height:104px;min-height:104px;margin:0;align-self:stretch;overflow:visible;border:0;border-radius:0;opacity:.9}
+.dash .sidebar-art .gradient-ascii-container{width:100%;height:100%;border:0!important;border-radius:0!important;background:transparent!important;overflow:visible}
+.dash .sidebar-art canvas{display:block;max-width:100%}
+.dash[data-side=rail] .sidebar-art,.dash[data-side=hover] .sidebar-art{display:none}
+.dash .mode{position:sticky;bottom:0;z-index:2;flex:0 0 40px;margin-top:0;background:var(--side);box-shadow:0 -8px 14px var(--side);justify-content:flex-start}
+.dash[data-side=rail] .mode,.dash[data-side=hover] .mode{width:40px;min-width:40px;padding:0;align-self:center;justify-content:center}
+.dash[data-side=rail] .mode span,.dash[data-side=hover] .mode span{display:none}
+.dash .bell-toggle{flex:0 0 auto}
+@media(max-width:860px){
+  .dash .mode{display:flex;flex:0 0 40px}
+  .dash aside>.full{flex:1 1 auto;min-height:0;overflow-y:auto}
+  .dash .sidebar-art{display:block;flex:0 0 72px;height:72px;min-height:72px}
+  .dash[data-side=rail] .sidebar-art,.dash[data-side=hover] .sidebar-art{display:none}
+}
+
+
+/* Lock the dashboard shell to the viewport; only the central content scrolls. */
+.dash{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.dash aside{position:relative;top:auto;height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.dash main{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.dash .content{min-height:0;overflow-y:auto;overscroll-behavior:contain;align-content:start}
+@media(max-width:860px){
+  .dash aside,.dash[data-side] aside{position:fixed;top:0;left:0;height:100vh;height:100dvh;max-height:100dvh;overflow:hidden}
+  .dash main{height:100vh;height:100dvh;min-height:0}
+  .dash .content{min-height:0;overflow-y:auto}
+}
