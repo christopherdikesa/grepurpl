@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Plus, Settings, Sun, BookOpen, Bot, GitBranch, Github, FileText, TrendingUp, Download, Bell, History, Users, CreditCard, ClipboardCheck, ListTodo, Radio, Workflow } from "lucide-react";
+import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Settings, Sun, BookOpen, Bot, GitBranch, FileText, TrendingUp, Download, Bell, History, Users, CreditCard, ClipboardCheck, ListTodo, Radio, Workflow } from "lucide-react";
 import BranchedMenu from "../../landing/rb/BranchedMenu";
 import { agentImg } from "@/lib/agents";
 import { api } from "@/lib/api";
@@ -20,7 +20,7 @@ const MENU = [
   { label: "Workspace", icon: Home, children: [{ value: "overview", label: "Overview", icon: icon(Home) }, { value: "audits", label: "Projects", icon: icon(FolderGit2) }, { value: "findings", label: "Findings", icon: icon(Bug) }, { value: "verify", label: "Fix and verify", icon: icon(ShieldCheck) }] },
   { label: "AI Operations", icon: Bot, children: [{ value: "inbox", label: "Ask the team", icon: icon(MessagesSquare) }, { value: "agent-activity", label: "Agent activity", icon: icon(Activity) }, { value: "tasks", label: "Tasks and delegation", icon: icon(ListTodo) }, { value: "approvals", label: "Agent results and approvals", icon: icon(ClipboardCheck) }] },
   { label: "Monitoring", icon: Activity, children: [{ value: "monitoring", label: "Continuous scans", icon: icon(Radio) }, { value: "alerts", label: "Alerts", icon: icon(Bell) }, { value: "security-events", label: "Security events", icon: icon(ShieldCheck) }, { value: "scan-history", label: "Scan history", icon: icon(History) }] },
-  { label: "Integrations", icon: Plug, children: [{ value: "github", label: "GitHub", icon: icon(Github) }, { value: "github-actions", label: "GitHub Actions", icon: icon(Workflow) }, { value: "mcp", label: "MCP", icon: icon(Bot) }, { value: "repositories", label: "Connected repositories", icon: icon(GitBranch) }] },
+  { label: "Integrations", icon: Plug, children: [{ value: "github", label: "GitHub", icon: icon(GitBranch) }, { value: "github-actions", label: "GitHub Actions", icon: icon(Workflow) }, { value: "mcp", label: "MCP", icon: icon(Bot) }, { value: "repositories", label: "Connected repositories", icon: icon(GitBranch) }] },
   { label: "Reports", icon: FileText, children: [{ value: "security-reports", label: "Security reports", icon: icon(FileText) }, { value: "risk-trends", label: "Risk trends", icon: icon(TrendingUp) }, { value: "remediation-performance", label: "Remediation performance", icon: icon(Activity) }, { value: "evidence", label: "Exportable evidence", icon: icon(Download) }] },
   { label: "Setup", icon: Settings, children: [{ value: "team-access", label: "Team and access", icon: icon(Users) }, { value: "settings", label: "Settings", icon: icon(Settings) }, { value: "billing", label: "Billing and plan", icon: icon(CreditCard) }] },
 ];
