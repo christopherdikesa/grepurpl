@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from cerbere_flow.models import Finding, FindingStatus, RuleCoverage, Severity
+from cerbere_flow.models import CheckCoverage, Finding, FindingStatus, Severity
 
 SCORE_MODEL_VERSION = "observed-risk-v0.1"
 
@@ -40,7 +40,7 @@ class ScoreResult:
 
 def calculate_observed_score(
     findings: tuple[Finding, ...] | list[Finding],
-    coverage: RuleCoverage,
+    coverage: CheckCoverage,
     *,
     weights: Mapping[Severity, int] = DEFAULT_SEVERITY_WEIGHTS,
 ) -> ScoreResult:
