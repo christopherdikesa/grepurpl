@@ -84,7 +84,7 @@ def _html_with_inline_scripts(workspace: Path) -> list[str]:
 
     ignored = {".git", ".hg", ".svn", ".venv", "venv", "node_modules", "vendor",
                "dist", "build", "__pycache__", ".mypy_cache", ".pytest_cache"}
-    script = re.compile(r"<script\b[^>]*>", re.IGNORECASE)
+    script = re.compile(r"<script\b(?![^>]*\bsrc\s*=)[^>]*>", re.IGNORECASE)
     matches: list[str] = []
     for path in sorted(workspace.rglob("*")):
         if (not path.is_file() or path.is_symlink()
