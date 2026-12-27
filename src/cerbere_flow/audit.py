@@ -181,8 +181,11 @@ def _assess(
 
     language_check_coverage: dict[str, dict[str, Any]] = {}
     semgrep = next((engine for engine in engines if engine.engine == "semgrep"), None)
+    unlocked_manifests = _unlocked_manifests(workspace, inventory.manifests)
+    inline_script_files = _html_with_inline_scripts(workspace)
     source_complete = not bool(
         retrieved.skipped_files or inventory.truncated or inventory.parse_errors
+        or unlocked_manifests or inline_script_files
     )
     for language in inventory.languages:
         applicable = rule_counts.get(language, 0)
@@ -211,8 +214,6 @@ def _assess(
         language for language in inventory.languages
         if language not in {"json", "yaml"} and rule_counts.get(language, 0) == 0
     }
-    unlocked_manifests = _unlocked_manifests(workspace, inventory.manifests)
-    inline_script_files = _html_with_inline_scripts(workspace)
     incomplete_source = bool(
         retrieved.skipped_files
         or inventory.truncated
