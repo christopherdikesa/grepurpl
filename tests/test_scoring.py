@@ -6,7 +6,7 @@ from cerbere_flow.models import (
     Evidence,
     Finding,
     FindingStatus,
-    RuleCoverage,
+    CheckCoverage,
     Severity,
 )
 from cerbere_flow.scoring import SCORE_MODEL_VERSION, calculate_observed_score
@@ -35,7 +35,7 @@ def finding(
 
 
 def test_confirmed_findings_reduce_score_deterministically() -> None:
-    coverage = RuleCoverage(applicable_rules=10, executed_rules=10)
+    coverage = CheckCoverage(applicable_rules=10, executed_rules=10)
     findings = [
         finding("critical-1", Severity.CRITICAL, FindingStatus.CONFIRMED),
         finding("medium-1", Severity.MEDIUM, FindingStatus.CONFIRMED),
@@ -134,3 +134,12 @@ def test_negative_weights_are_rejected() -> None:
             RuleCoverage(applicable_rules=1, executed_rules=1),
             weights=weights,
         )
+
+
+
+def test_test_and_demo_findings_remain_visible_but_are_not_scored() -> None:
+    from cerbere_flow.audit import _is_test_or_demo_path
+
+    assert _is_test_or_demo_path("tests/fixtures/leaked_secret.py")
+    assert _is_test_or_demo_path("examples/demo/app.js")
+    assert not _is_test_or_demo_path("src/app.py")
