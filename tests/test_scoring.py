@@ -54,7 +54,7 @@ def test_confirmed_findings_reduce_score_deterministically() -> None:
 def test_incomplete_coverage_withholds_numeric_score() -> None:
     result = calculate_observed_score(
         [],
-        CheckCoverage(applicable_rules=4, executed_rules=3, skipped_checks=1),
+        CheckCoverage(applicable_checks=4, executed_checks=3, skipped_checks=1),
     )
 
     assert result.score is None
@@ -68,7 +68,7 @@ def test_unresolved_signals_withhold_numeric_score() -> None:
             finding("signal-1", Severity.HIGH, FindingStatus.DETECTED),
             finding("signal-2", Severity.HIGH, FindingStatus.INDETERMINATE),
         ],
-        RuleCoverage(applicable_rules=2, executed_rules=2),
+        CheckCoverage(applicable_checks=2, executed_checks=2),
     )
 
     assert result.score is None
@@ -80,7 +80,7 @@ def test_unresolved_signals_withhold_numeric_score() -> None:
 def test_false_positives_do_not_reduce_score() -> None:
     result = calculate_observed_score(
         [finding("fp-1", Severity.CRITICAL, FindingStatus.FALSE_POSITIVE)],
-        RuleCoverage(applicable_rules=1, executed_rules=1),
+        CheckCoverage(applicable_checks=1, executed_checks=1),
     )
 
     assert result.score == 100
@@ -91,7 +91,7 @@ def test_false_positives_do_not_reduce_score() -> None:
 def test_unknown_severity_withholds_numeric_score() -> None:
     result = calculate_observed_score(
         [finding("unknown-1", Severity.UNKNOWN, FindingStatus.CONFIRMED)],
-        RuleCoverage(applicable_rules=1, executed_rules=1),
+        CheckCoverage(applicable_checks=1, executed_checks=1),
     )
 
     assert result.score is None
@@ -105,20 +105,20 @@ def test_duplicate_finding_ids_are_rejected() -> None:
     with pytest.raises(ValueError, match="duplicate finding_id"):
         calculate_observed_score(
             [item, item],
-            RuleCoverage(applicable_rules=1, executed_rules=1),
+            CheckCoverage(applicable_checks=1, executed_checks=1),
         )
 
 
 def test_invalid_coverage_is_rejected() -> None:
     with pytest.raises(ValueError, match="cannot exceed"):
-        RuleCoverage(applicable_rules=2, executed_rules=2, failed_checks=1)
+        CheckCoverage(applicable_checks=2, executed_checks=2, failed_checks=1)
 
 
 def test_missing_severity_weight_is_rejected() -> None:
     with pytest.raises(ValueError, match="every Severity"):
         calculate_observed_score(
             [],
-            RuleCoverage(applicable_rules=0, executed_rules=0),
+            CheckCoverage(applicable_checks=0, executed_checks=0),
             weights={Severity.HIGH: 1},
         )
 
@@ -131,7 +131,7 @@ def test_negative_weights_are_rejected() -> None:
     with pytest.raises(ValueError, match="cannot be negative"):
         calculate_observed_score(
             [],
-            RuleCoverage(applicable_rules=1, executed_rules=1),
+            CheckCoverage(applicable_checks=1, executed_checks=1),
             weights=weights,
         )
 
