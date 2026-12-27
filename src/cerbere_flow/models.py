@@ -90,8 +90,55 @@ class Finding:
 
 
 @dataclass(frozen=True, slots=True)
+class CheckCoverage:
+    """Coverage of applicable audit checks, including engines and source scope."""
+
+    applicable_checks: int
+    executed_checks: int
+    failed_checks: int = 0
+    skipped_checks: int = 0
+
+    def __post_init__(self) -> None:
+        values = (
+            self.applicable_checks,
+            self.executed_checks,
+            self.failed_checks,
+            self.skipped_checks,
+        )
+        if any(value < 0 for value in values):
+            raise ValueError("Check counts cannot be negative")
+        if self.executed_checks + self.failed_checks + self.skipped_checks > self.applicable_checks:
+            raise ValueError("Check outcomes cannot exceed applicable_checks")
+        if self.executed_checks > self.applicable_checks:
+            raise ValueError("executed_checks cannot exceed applicable_checks")
+
+    @property
+    def execution_ratio(self) -> float | None:
+        if self.applicable_checks == 0:
+            return None
+        return self.executed_checks / self.applicable_checks
+
+    # Compatibility properties for existing Python integrations.
+    @property
+    def applicable_rules(self) -> int:
+        return self.applicable_checks
+
+    @property
+    def executed_rules(self) -> int:
+        return self.executed_checks
+
+    @property
+    def failed_rules(self) -> int:
+        return self.failed_checks
+
+    @property
+    def skipped_rules(self) -> int:
+        return self.skipped_checks
+
+
+@dataclass(frozen=True, slots=True)
 class RuleCoverage:
-    """Coverage of a versioned, applicable rule set—not total application security."""
+    """Deprecated compatibility model; new reports use CheckCoverage."""
 
     applicable_rules: int
     executed_rules: int
@@ -99,21 +146,13 @@ class RuleCoverage:
     skipped_rules: int = 0
 
     def __post_init__(self) -> None:
-        values = (
-            self.applicable_rules,
-            self.executed_rules,
-            self.failed_rules,
-            self.skipped_rules,
+        CheckCoverage(
+            self.applicable_rules, self.executed_rules, self.failed_rules, self.skipped_rules
         )
-        if any(value < 0 for value in values):
-            raise ValueError("Rule counts cannot be negative")
-        if self.executed_rules + self.failed_rules + self.skipped_rules > self.applicable_rules:
-            raise ValueError("Rule outcomes cannot exceed applicable_rules")
-        if self.executed_rules > self.applicable_rules:
-            raise ValueError("executed_rules cannot exceed applicable_rules")
 
     @property
     def execution_ratio(self) -> float | None:
         if self.applicable_rules == 0:
             return None
         return self.executed_rules / self.applicable_rules
+

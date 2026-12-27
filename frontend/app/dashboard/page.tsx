@@ -317,12 +317,18 @@ function Dashboard() {
     </section>
   );
 
-  const list = (rows: Audit[]) => rows.length === 0 ? <p>No scan yet.</p> : (
-    <ul className="rows">{rows.map((a) => (
-      <li key={a.audit_id}><button disabled={a.status !== "completed"} onClick={() => go("audit", a.audit_id)}>
-        <span><b>{a.repository}</b><small>{a.source_kind} · {date(a.created_at)}{a.error ? ` · ${a.error}` : ""}</small></span><em className={`st ${a.status}`}>{a.status}</em>
-      </button></li>
-    ))}</ul>
+  const list = (rows: Audit[], allowRescan = false) => rows.length === 0 ? <p>No scan yet.</p> : (
+    <ul className="rows">{rows.map((a) => {
+      const rescanPending = audits.some((item) => item.repository === a.repository && PENDING(item));
+      return (
+        <li key={a.audit_id} className="line between">
+          <button disabled={a.status !== "completed"} onClick={() => go("audit", a.audit_id)}>
+            <span><b>{a.repository}</b><small>{a.source_kind} · {date(a.created_at)}{a.error ? ` · ${a.error}` : ""}</small></span><em className={`st ${a.status}`}>{a.status}</em>
+          </button>
+          {allowRescan && a.source_kind === "github" && <button className="b ghost" disabled={rescanPending || demo} title={demo ? "Connect the API to rescan projects." : rescanPending ? "A scan is already running for this project." : "Run the same security checks again"} onClick={() => void act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(a.repository), engines: ENGINES.map(([engine]) => engine) }) }, "Rescan queued. The new run will appear in Projects.")}>Re-scan</button>}
+        </li>
+      );
+    })}</ul>
   );
 
   const openRow = (r: { auditId: string; title: string; evidence: { file_path: string; start_line: number | null } }) => { setFocus(`${r.auditId}|${r.title}|${r.evidence.file_path}${r.evidence.start_line ? `:${r.evidence.start_line}` : ""}`); setPalette(false); go("findings"); };
@@ -356,7 +362,7 @@ function Dashboard() {
     overview: audits.length === 0 ? (<>
       <section className="panel"><h2>Three steps to your first proof</h2><ol><li>Scan a repository.</li><li>Fix what matters first.</li><li>Scan again and compare.</li></ol></section>{scanForm}</>) : <Overview projects={projects} audits={audits} schedules={schedules} open={openRow} go={go} />,
     scan: scanForm,
-    audits: <section className="panel"><h2>Projects and audits</h2><p>Open a completed scan to see its findings and coverage.</p><div className="line">{search}</div>{list(audits.filter((a) => a.repository.toLowerCase().includes(query.toLowerCase())))}</section>,
+    audits: <section className="panel"><h2>Projects and audits</h2><p>Open a completed scan to see its findings and coverage.</p><div className="line">{search}</div>{list(audits.filter((a) => a.repository.toLowerCase().includes(query.toLowerCase())), true)}</section>,
     findings: explorer(rowsOf(projects)),
     verify: projects.length ? <>{projects.map(verify)}</> : <section className="panel"><h2>Nothing to verify yet</h2><p>Scan a project first.</p><button className="b" onClick={() => go("scan")}>New scan</button></section>,
     audit: !latest ? <p>Loading…</p> : (<>
