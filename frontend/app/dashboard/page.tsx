@@ -73,6 +73,90 @@ function safeSupabase() {
   }
 }
 
+
+const pdfEscape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[char] ?? char));
+
+function openAuditPdf(detail: Detail, existingPopup?: Window): boolean {
+  const report = detail.report;
+  const findings = detail.findings ?? [];
+  const excluded = report.non_scored_findings ?? [];
+  const scored = findings.filter((finding) => !excluded.some((item) => item.finding_id && item.finding_id === finding.finding_id));
+  const levels = ["critical", "high", "medium", "low", "info", "unknown"];
+  const counts = Object.fromEntries(levels.map((level) => [level, scored.filter((f) => f.severity.toLowerCase() === level).length]));
+  const maxCount = Math.max(1, ...Object.values(counts));
+  const colors: Record<string, string> = { critical: "#991b1b", high: "#dc2626", medium: "#d97706", low: "#2563eb", info: "#64748b", unknown: "#94a3b8" };
+  const chart = levels.filter((level) => counts[level] > 0).map((level) =>
+    '<div class="bar-row"><span>' + pdfEscape(level.toUpperCase()) + '</span><div class="bar-track"><i style="width:' +
+    Math.max(2, Math.round((counts[level] / maxCount) * 100)) + '%;background:' + colors[level] +
+    '"></i></div><b>' + counts[level] + '</b></div>'
+  ).join("") || '<p class="muted">No findings were recorded in this audit.</p>';
+  const coverage = report.coverage;
+  const coveragePercent = coverage?.applicable_checks ? Math.round(coverage.executed_checks / coverage.applicable_checks * 100) : null;
+  const engineRows = (report.engines ?? []).map((engine) =>
+    '<tr><td>' + pdfEscape(engine.engine) + '</td><td>' + pdfEscape(engine.status.replace(/_/g, " ")) +
+    '</td><td>' + pdfEscape(engine.version ?? "—") + '</td><td>' + pdfEscape(engine.error ?? "—") + '</td></tr>'
+  ).join("");
+  const renderFinding = (finding: Finding, index: number, excluded = false) => {
+    const evidence = finding.evidence;
+    const location = evidence.file_path
+      ? evidence.file_path + (evidence.start_line ? ':' + evidence.start_line + (evidence.end_line && evidence.end_line !== evidence.start_line ? '-' + evidence.end_line : '') : '')
+      : "File location not provided";
+    const fix = finding.fixed_versions?.length
+      ? '<p><b>Available upgrade:</b> ' + pdfEscape(finding.package ?? "Dependency") + ' → ' + pdfEscape(finding.fixed_versions.join(", ")) + '</p>'
+      : '<p><b>Next step:</b> Inspect the evidence, understand the code path or configuration involved, apply a targeted fix, then run the audit again.</p>';
+    return '<article class="finding"><div class="finding-head"><span class="pill ' + pdfEscape(finding.severity.toLowerCase()) + '">' +
+      pdfEscape(finding.severity.toUpperCase()) + '</span><span class="muted">' + (excluded ? "Not included in score" : "Finding " + (index + 1)) +
+      '</span></div><h3>' + pdfEscape(finding.title) + '</h3><p>' +
+      pdfEscape(finding.description || "The scanner reported this signal but did not provide a longer explanation.") +
+      '</p><dl><div><dt>Where</dt><dd><code>' + pdfEscape(location) + '</code></dd></div><div><dt>Detected by</dt><dd>' +
+      pdfEscape(evidence.source) + '</dd></div>' + (evidence.rule_id ? '<div><dt>Check</dt><dd><code>' + pdfEscape(evidence.rule_id) + '</code></dd></div>' : '') +
+      (finding.status ? '<div><dt>Evidence status</dt><dd>' + pdfEscape(finding.status.replace(/_/g, " ")) + '</dd></div>' : '') +
+      (finding.cwe_ids?.length ? '<div><dt>Weakness</dt><dd>' + pdfEscape(finding.cwe_ids.join(", ")) + '</dd></div>' : '') +
+      (finding.cvss_vector ? '<div><dt>CVSS vector</dt><dd><code>' + pdfEscape(finding.cvss_vector) + '</code></dd></div>' : '') +
+      '</dl>' + fix + '</article>';
+  };
+  const scoreText = report.score.score_status === "ready" && typeof report.score.score === "number" ? report.score.score + "/100" : "Not scored";
+  const inventory = report.inventory;
+  const diff = detail.diff;
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>GrePurpl security audit</title><style>' +
+  '@page{size:A4;margin:16mm 15mm 18mm}*{box-sizing:border-box}body{font:10pt/1.5 Arial,sans-serif;color:#172033}h1{font-size:25pt;margin:8px 0}h2{font-size:16pt;margin:0 0 10px}h3{font-size:12pt;margin:8px 0 5px}p{margin:5px 0 9px}.cover{padding:22px 0 18px;border-bottom:3px solid #7c3aed;margin-bottom:22px}.brand{font-weight:bold;color:#6d28d9;letter-spacing:2px}.sub,.muted{color:#64748b;font-size:8.5pt}.meta{display:flex;gap:18px;flex-wrap:wrap;margin-top:16px}.meta b{display:block;font-size:8pt;color:#64748b;text-transform:uppercase}.meta span{font-size:9pt;overflow-wrap:anywhere}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}.card{border:1px solid #e2e8f0;border-radius:8px;padding:11px}.card b{font-size:19pt;display:block}.card span{font-size:8pt;color:#64748b}.section{margin:22px 0;break-inside:avoid}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.bar-row{display:grid;grid-template-columns:78px 1fr 24px;gap:8px;align-items:center;margin:7px 0;font-size:8pt}.bar-track{height:9px;background:#f1f5f9;border-radius:9px;overflow:hidden}.bar-track i{display:block;height:100%}table{width:100%;border-collapse:collapse;font-size:8.5pt}th,td{text-align:left;padding:7px;border-bottom:1px solid #e2e8f0;vertical-align:top}th{background:#f8fafc}.finding{border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin:10px 0;break-inside:avoid}.finding-head{display:flex;justify-content:space-between}.pill{font-size:8pt;font-weight:bold;padding:3px 8px;border-radius:12px;background:#e2e8f0}.pill.critical,.pill.high{background:#fee2e2;color:#991b1b}.pill.medium{background:#fef3c7;color:#92400e}.pill.low{background:#dbeafe;color:#1d4ed8}.finding dl{margin:10px 0;display:grid;grid-template-columns:1fr 1fr;gap:7px}.finding dt{font-size:7.5pt;text-transform:uppercase;color:#64748b}.finding dd{margin:1px 0;overflow-wrap:anywhere}code{font-family:Consolas,monospace;font-size:8.5pt;overflow-wrap:anywhere}.notice{padding:10px 12px;background:#f8fafc;border-left:3px solid #7c3aed}.limitations li{margin:5px 0}.footer{border-top:1px solid #e2e8f0;padding-top:8px;margin-top:25px;color:#64748b;font-size:8pt}.break{break-before:page}@media print{.section,.finding{break-inside:avoid}.break{break-before:page}}</style></head><body>' +
+  '<header class="cover"><div class="brand">GREPURPL · SECURITY REPORT</div><h1>Security audit</h1><div class="sub">A developer-readable explanation of what was checked, what was found, and what to do next.</div><div class="meta"><div><b>Repository</b><span>' +
+  pdfEscape(report.repository) + '</span></div><div><b>Audit ID</b><span>' + pdfEscape(detail.id) + '</span></div><div><b>Generated</b><span>' + pdfEscape(new Date().toLocaleString("en-US")) +
+  '</span></div><div><b>Source</b><span>' + pdfEscape(report.source_kind ?? "repository") + '</span></div><div><b>Commit</b><span><code>' +
+  pdfEscape(report.commit_sha ?? "Not provided") + '</code></span></div></div></header>' +
+  '<section class="section"><h2>Executive summary</h2><p class="notice">' +
+  (findings.length ? 'The audit reported ' + findings.length + ' finding(s). Start with critical and high severity items, then review medium and low severity signals.' : 'No findings were reported by the configured checks. This does not prove that the repository is secure.') +
+  ' ' + (report.score.score_status === "ready" ? 'The observed-risk score is available.' : 'A numeric score is withheld because complete-coverage requirements were not met.') +
+  '</p><div class="cards"><div class="card"><b>' + scoreText + '</b><span>Observed-risk score</span></div><div class="card"><b>' + scored.length +
+  '</b><span>Scored findings</span></div><div class="card"><b>' + (counts.critical + counts.high) + '</b><span>Critical + high</span></div><div class="card"><b>' +
+  (coveragePercent === null ? '—' : coveragePercent + '%') + '</b><span>Check execution coverage</span></div></div></section>' +
+  '<section class="section grid"><div><h2>Finding breakdown</h2>' + chart + '</div><div><h2>How to read this report</h2><p><b>Severity</b> helps prioritize investigation; it is not proof an issue can be exploited.</p><p><b>Detected</b> means a scanner produced a signal supported by evidence. Confirm exploitability in the real application before treating it as a confirmed vulnerability.</p><p><b>Score withheld</b> means coverage or execution was incomplete. Do not interpret it as a clean bill of health.</p></div></section>' +
+  '<section class="section"><h2>What was checked</h2><p>GrePurpl uses static analysis. It reads source files and configuration; it does not execute the application.</p><table><thead><tr><th>Engine</th><th>Status</th><th>Version</th><th>Details</th></tr></thead><tbody>' +
+  (engineRows || '<tr><td colspan="4">No engine metadata was stored.</td></tr>') + '</tbody></table><p>' +
+  (coverage ? 'Checks executed: ' + coverage.executed_checks + ' of ' + coverage.applicable_checks + '. Failed: ' + coverage.failed_checks + '. Skipped: ' + coverage.skipped_checks + '.' : 'Detailed check coverage was not included in the stored report.') +
+  '</p>' + (inventory ? '<p><b>Repository inventory:</b> ' + (inventory.file_count ?? '—') + ' files · Languages: ' + pdfEscape(inventory.languages?.join(", ") || "not identified") +
+  ' · Manifests: ' + pdfEscape(inventory.manifests?.join(", ") || "none listed") + ' · Frameworks: ' + pdfEscape(inventory.frameworks?.join(", ") || "not identified") + '.</p>' : '') +
+  (report.language_check_coverage ? '<table><thead><tr><th>Language</th><th>Checks</th><th>Executed</th><th>Status</th></tr></thead><tbody>' +
+  Object.entries(report.language_check_coverage).map(([language, item]) => '<tr><td>' + pdfEscape(language) + '</td><td>' + item.applicable_checks + '</td><td>' + item.executed_checks + '</td><td>' + pdfEscape(item.status) + '</td></tr>').join("") + '</tbody></table>' : '') + '</section>' +
+  (diff?.previous_audit_id ? '<section class="section"><h2>Since the previous scan</h2><div class="cards"><div class="card"><b>' + (diff.resolved?.length ?? 0) +
+  '</b><span>Resolved</span></div><div class="card"><b>' + (diff.new?.length ?? 0) + '</b><span>New</span></div><div class="card"><b>' + (diff.unchanged ?? 0) +
+  '</b><span>Unchanged</span></div></div><p class="muted">Comparison is based on stored before/after audit records.</p></section>' : '') +
+  '<section class="section"><h2>Findings and recommended next steps</h2>' + (scored.length ? scored.map((f, i) => renderFinding(f, i)).join("") : '<p>No scored findings were stored for this audit.</p>') + '</section>' +
+  (excluded.length ? '<section class="section break"><h2>Test and demo findings (not scored)</h2><p class="muted">These are retained for visibility but excluded from the production observed-risk score.</p>' + excluded.map((f, i) => renderFinding(f, i, true)).join("") + '</section>' : '') +
+  '<section class="section break"><h2>Coverage limits and important caveats</h2><ul class="limitations">' + (report.limitations ?? []).map((item) => '<li>' + pdfEscape(item) + '</li>').join("") +
+  '</ul><p class="notice"><b>Important:</b> This is an evidence-backed static assessment, not a penetration test or a guarantee of security. Validate findings in context before changing production code.</p></section>' +
+  '<footer class="footer">GrePurpl · Audit ' + pdfEscape(detail.id) + ' · Generated ' + new Date().toISOString() + ' · Keep this report with the commit and remediation record.</footer>' +
+  '<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),350));</script></body></html>';
+  const popup = existingPopup ?? window.open("", "_blank");
+  if (!popup) return false;
+  popup.document.open();
+  popup.document.write(html);
+  popup.document.close();
+  return true;
+}
+
 function Dashboard() {
   const router = useRouter();
   const params = useSearchParams();
@@ -293,9 +377,14 @@ function Dashboard() {
   }
 
   function exportReport() {
+    if (!detail || !openAuditPdf(detail)) setFlash("Allow pop-ups to create your PDF report.");
+  }
+
+  function exportJsonReport() {
+    if (!detail) return;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(detail, null, 2)], { type: "application/json" }));
-    a.download = `grepurpl-${detail?.report.repository.replace(/\W+/g, "-")}.json`;
+    a.download = `grepurpl-${detail.report.repository.replace(/\W+/g, "-")}.json`;
     a.click();
   }
 
@@ -367,7 +456,7 @@ function Dashboard() {
     verify: projects.length ? <>{projects.map(verify)}</> : <section className="panel"><h2>Nothing to verify yet</h2><p>Scan a project first.</p><button className="b" onClick={() => go("scan")}>New scan</button></section>,
     audit: !latest ? <p>Loading…</p> : (<>
       <section className="panel">
-        <div className="line between"><h2>{latest.report.repository}</h2><button className="b ghost" onClick={exportReport}>Export report</button></div>
+        <div className="line between"><h2>{latest.report.repository}</h2><span className="line"><button className="b" onClick={exportReport}>Download PDF</button><button className="b ghost" onClick={exportJsonReport}>JSON</button></span></div>
         <p>{latest.report.score.score_status === "ready" ? "Score ready." : "Score withheld until every check has run and findings are confirmed."}</p>
         {latest.diff?.previous_audit_id && <p>Since the previous scan: {latest.diff.resolved?.length ?? 0} resolved, {latest.diff.new?.length ?? 0} new, {latest.diff.unchanged ?? 0} unchanged.</p>}
       </section>
@@ -423,13 +512,28 @@ function Dashboard() {
     if (!report.ok || !report.data || !findings.ok || !findings.data) { setFlash("Evidence export failed. The audit data could not be loaded."); return; }
     downloadJson(`grepurpl-evidence-${id}.json`, { schema: "grepurpl.evidence.v1", exported_at: new Date().toISOString(), report: report.data, findings: findings.data.findings, comparison: diff.data });
   };
+
+  const exportPdfAudit = async (id: string) => {
+    const popup = window.open("", "_blank");
+    if (!popup) { setFlash("Allow pop-ups to create your PDF report."); return; }
+    popup.document.write("<p style='font:14px Arial;padding:24px'>Preparing your GrePurpl report…</p>");
+    const [report, findings, diff] = await Promise.all([
+      api<Report>(`/v1/audits/${id}`), api<{ findings: Finding[] }>(`/v1/audits/${id}/findings`), api<Diff>(`/v1/audits/${id}/diff`)
+    ]);
+    if (!report.ok || !report.data || !findings.ok || !findings.data) {
+      popup.close();
+      setFlash("PDF export failed. The audit data could not be loaded.");
+      return;
+    }
+    openAuditPdf({ id, report: report.data, findings: findings.data.findings, diff: diff.data ?? null }, popup);
+  };
   views["agent-activity"] = <section className="panel"><h2>Agent activity</h2><p>Live activity recorded by the four deterministic GrePurpl agents.</p>{messages.length ? <ul className="rows">{messages.filter((m) => m.sender !== "user").map((m) => <li key={m.id} className="line"><span><b>{m.sender.toUpperCase()} TEAM</b><small>{m.body}</small></span></li>)}</ul> : <p>No agent activity has been recorded. Start a conversation in Ask the team.</p>}<button className="b ghost" onClick={() => go("inbox")}>Open agent inbox</button></section>;
   views.tasks = <section className="panel"><h2>Security work queue</h2><p>Actionable work derived from your latest completed audits. Each item links to its underlying evidence; no synthetic tasks are created.</p>{allRows.length ? <ul className="rows">{allRows.map((f) => <li key={`${f.auditId}:${f.title}`}><button onClick={() => go("audit", f.auditId)}><span><b>{f.title}</b><small>{f.repo} · {f.evidence.file_path}</small></span><em className={`st ${f.severity.toLowerCase()}`}>{f.severity}</em></button></li>)}</ul> : <p>No findings are waiting for action.</p>}</section>;
   views.approvals = <section className="panel"><h2>Fix review queue</h2><p>Dependency upgrades are suggestions, not applied changes. Review the package, target version and evidence before running the fixer.</p>{allRows.filter((f) => f.package && f.fixed_versions?.length).length ? <ul className="rows">{allRows.filter((f) => f.package && f.fixed_versions?.length).map((f) => <li key={`${f.auditId}:${f.title}`}><span><b>{f.package} → {f.fixed_versions?.[0]}</b><small>{f.title} · {f.repo} · {f.evidence.file_path}</small></span><button className="b ghost" onClick={() => { go("verify", f.auditId); }}>Review</button></li>)}</ul> : <p>No supported dependency upgrade proposals are available in the latest findings.</p>}</section>;
   views.alerts = <section className="panel"><h2>Alerts</h2><p>Browser alerts are delivered on this device when scan status changes. Slack, WhatsApp and webhook delivery require server-side provider credentials and are not represented as connected.</p><p>{alertConfigured ? `Configured events: ${alertEvents.join(", ")} · destination: ${alertChannel}` : "No alert preferences configured."}</p><button className="b" onClick={() => setAlertModal(true)}>Configure alerts</button></section>;
   views["security-events"] = <section className="panel"><h2>Security events</h2><p>Events are derived from persisted audit and finding records.</p>{eventRows.length ? <ul className="rows">{eventRows.map((e) => <li key={e.id} className="line"><span><b>{e.kind.replace(/_/g, " ")}</b><small>{e.title} · {e.detail}</small></span><time>{e.at ? date(e.at) : "—"}</time></li>)}</ul> : <p>No security events recorded yet.</p>}</section>;
   views["scan-history"] = <section className="panel"><h2>Scan history</h2><p>Every scan submitted to this workspace, including failed and in-progress jobs.</p>{list(timeline)}</section>;
-  views["security-reports"] = <section className="panel"><h2>Security reports</h2><p>Download the canonical report and normalized findings for any completed audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{date(a.created_at)} · {a.audit_id}</small></span><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>Export report</button></li>)}</ul> : <p>Reports appear after an audit completes.</p>}</section>;
+  views["security-reports"] = <section className="panel"><h2>Security reports</h2><p>Download the canonical report and normalized findings for any completed audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{date(a.created_at)} · {a.audit_id}</small></span><span className="line"><button className="b ghost" onClick={() => void exportPdfAudit(a.audit_id)}>PDF</button><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>JSON</button></span></li>)}</ul> : <p>Reports appear after an audit completes.</p>}</section>;
   views["risk-trends"] = <section className="panel"><h2>Risk trends</h2><p>Finding severity across completed scans currently loaded for this workspace. This is a scan-level snapshot, not a prediction.</p>{SEV.map((s) => <div key={s} className="line between"><span>{s}</span><span>{severityCount(s)}</span></div>)}<p>{completed.length} completed scans · {allRows.length} findings in the latest project snapshots.</p></section>;
   views["remediation-performance"] = <section className="panel"><h2>Remediation performance</h2><p>Measured only from comparable before/after audit records. No estimated savings or simulated success rates.</p>{projects.length ? <ul className="rows">{projects.map((p) => <li key={p.id}><span><b>{p.report.repository}</b><small>{p.diff?.previous_audit_id ? `${p.diff.resolved?.length ?? 0} resolved · ${p.diff.unchanged ?? 0} unchanged · ${p.diff.new?.length ?? 0} new` : "Baseline only — rescan to measure remediation"}</small></span><button className="b ghost" onClick={() => go("audit", p.id)}>Evidence</button></li>)}</ul> : <p>Complete at least one audit to establish a baseline.</p>}</section>;
   views.evidence = <section className="panel"><h2>Exportable evidence</h2><p>Export the stored report, findings and before/after comparison for an individual audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{a.audit_id} · {date(a.created_at)}</small></span><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>Download evidence</button></li>)}</ul> : <p>No completed audit evidence is available yet.</p>}</section>;
