@@ -23,7 +23,7 @@ from cerbere_flow.repository import parse_public_github_url
 from cerbere_flow.scoring import ScoreResult, calculate_observed_score
 from cerbere_flow.sources import extract_zip_archive, snapshot_directory
 
-REPORT_SCHEMA_VERSION = 4
+REPORT_SCHEMA_VERSION = 5
 ALL_ENGINES = ("semgrep", "trivy", "gitleaks")
 
 
@@ -36,7 +36,7 @@ class AuditReport:
     inventory: Inventory
     retrieval: RetrievedRepository
     engines: tuple[EngineResult, ...]
-    coverage: RuleCoverage
+    coverage: CheckCoverage
     score: ScoreResult
     limitations: tuple[str, ...]
     language_check_coverage: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -84,7 +84,7 @@ def _html_with_inline_scripts(workspace: Path) -> list[str]:
 
     ignored = {".git", ".hg", ".svn", ".venv", "venv", "node_modules", "vendor",
                "dist", "build", "__pycache__", ".mypy_cache", ".pytest_cache"}
-    script = re.compile(r"<script\\b[^>]*>", re.IGNORECASE)
+    script = re.compile(r"<script\b[^>]*>", re.IGNORECASE)
     matches: list[str] = []
     for path in sorted(workspace.rglob("*")):
         if (not path.is_file() or path.is_symlink()
