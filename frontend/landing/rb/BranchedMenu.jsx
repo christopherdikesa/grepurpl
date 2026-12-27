@@ -39,7 +39,7 @@ const PAD = 6;
 const MARK = 16;
 
 const renderIcon = icon => (isValidElement(icon) ? icon : <HugeiconsIcon icon={icon} size={16} strokeWidth={1.8} />);
-const toSet = open => new Set((Array.isArray(open) ? open : open >= 0 ? [open] : []).slice(-2));
+const toSet = open => new Set((Array.isArray(open) ? open : open >= 0 ? [open] : []).slice(0, 2));
 
 export default function BranchedMenu({
   items = DEFAULT_ITEMS,
