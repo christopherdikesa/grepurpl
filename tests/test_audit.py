@@ -44,7 +44,7 @@ def test_zip_audit_report_is_json_serialisable_and_versioned(tmp_path: Path, mon
     report = audit_zip_archive(archive, rules_path=_rules(tmp_path))
     data = report_to_dict(report)
     json.dumps(data, default=str)
-    assert data["schema_version"] == 4
+    assert data["schema_version"] == 5
     assert report.source_kind == "zip"
     assert report.rules_digest.startswith("sha256:")
     assert report.score.score_status == "ready"
@@ -174,7 +174,7 @@ def test_report_exposes_rule_coverage_per_detected_language(tmp_path: Path, monk
     report = audit_directory(project, rules_path=rules)
     coverage = report_to_dict(report)["language_check_coverage"]
     assert coverage["python"]["applicable_checks"] == 1
-    assert coverage["javascript"]["applicable_rules"] == 1
+    assert coverage["javascript"]["applicable_checks"] == 1
     assert coverage["typescript"]["applicable_rules"] == 1
     assert coverage["typescript"]["executed_checks"] == 1
     assert coverage["typescript"]["status"] == "complete"
