@@ -4,7 +4,7 @@ export type Message = { id: string; sender: string; body: string };
 export type Agent = { key: string; team: string; role: string; tagline: string; can_do_now: string[]; coming: string[] };
 export type Finding = {
   finding_id?: string; title: string; severity: string; status?: string; description: string;
-  evidence: { file_path: string | null; start_line: number | null; end_line?: number | null; source: string; rule_id?: string; evidence_hash?: string };
+  evidence: { file_path: string; start_line: number | null; end_line?: number | null; source: string; rule_id?: string; evidence_hash?: string };
   cwe_ids: string[]; cvss_vector?: string | null; package?: string; installed_version?: string;
   fixed_versions?: string[];
 };
