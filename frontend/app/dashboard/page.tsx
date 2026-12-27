@@ -296,7 +296,7 @@ function Dashboard() {
           <input name="m" aria-label="Message" placeholder="scan https://github.com/owner/repo every 12h" maxLength={2000} /><button className="b">Send</button></form>
       </section>
       <section className="panel"><h2>Agent team</h2><p>Security roles and capabilities</p><div className="two">{agents.map((a) => <section key={a.key} className="panel agent"><img src={agentImg(a.key)} alt="" /><h2>{a.team}</h2><p>{a.role}. {a.tagline}</p>
-        {a.can_do_now.length > 0 && <><b>Today</b><ul>{a.can_do_now.map((x) => <li key={x}>{x}</li>)}</ul></>}{a.coming.length > 0 && <><b>Coming</b><ul>{a.coming.map((x) => <li key={x}>{x}</li>)}</ul>}</section>)}</div></section>
+        {a.can_do_now.length > 0 && <><b>Today</b><ul>{a.can_do_now.map((x) => <li key={x}>{x}</li>)}</ul></>}{a.coming.length > 0 && <><b>Coming</b><ul>{a.coming.map((x) => <li key={x}>{x}</li>)}</ul></>}</section>)}</div></section>
     </>,
     integrations: <>
       <section className="panel"><h2>Your coding agent (MCP)</h2><p>Runs on your machine. Install the project, then add the server.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">Full setup guide</Link></section>
