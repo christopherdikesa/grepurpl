@@ -37,7 +37,8 @@ RUN pip install --no-cache-dir ".[server]"
 # 72 hours or past NextUpdate. Rebuild/refresh the cache at least every 72 hours:
 # trivy image --download-db-only --cache-dir /opt/trivy-cache
 ENV CERBERE_TRIVY_CACHE_DIR=/opt/trivy-cache
-RUN trivy image --download-db-only --cache-dir "$CERBERE_TRIVY_CACHE_DIR"
+ARG TRIVY_DB_WINDOW=manual
+RUN echo "Trivy DB window: $TRIVY_DB_WINDOW" && trivy image --download-db-only --cache-dir "$CERBERE_TRIVY_CACHE_DIR"
 
 RUN useradd --create-home app \
  && mkdir -p /data/uploads \
