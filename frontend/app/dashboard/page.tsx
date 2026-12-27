@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Plus, Settings, Sun, BookOpen, Bot } from "lucide-react";
+import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Plus, Settings, Sun, BookOpen, Bot, GitBranch, Github, FileText, TrendingUp, Download, Bell, History, Users, CreditCard, ClipboardCheck, ListTodo, Radio, Workflow } from "lucide-react";
 import BranchedMenu from "../../landing/rb/BranchedMenu";
 import { agentImg } from "@/lib/agents";
 import { api } from "@/lib/api";
@@ -17,11 +17,41 @@ import "./pro.css";
 
 const icon = (I: typeof Home) => <I size={16} />;
 const MENU = [
-  { label: "Workspace", icon: Home, children: [{ value: "overview", label: "Overview", icon: icon(Home) }, { value: "scan", label: "New scan", icon: icon(Plus) }, { value: "audits", label: "Projects", icon: icon(FolderGit2) }, { value: "findings", label: "Findings", icon: icon(Bug) }, { value: "verify", label: "Fix and verify", icon: icon(ShieldCheck) }] },
-  { label: "AI Operations", icon: Bot, children: [{ value: "inbox", label: "Ask the team", icon: icon(MessagesSquare) }] },
-  { label: "Continuous security", icon: Activity, children: [{ value: "monitoring", label: "Monitoring", icon: icon(Activity) }] },
-  { label: "Integrations", icon: Plug, children: [{ value: "integrations", label: "Connected tools", icon: icon(Plug) }] },
-  { label: "Setup", icon: Settings, children: [{ value: "settings", label: "Settings", icon: icon(Settings) }] },
+  { label: "Workspace", icon: Home, children: [
+    { value: "overview", label: "Overview", icon: icon(Home) },
+    { value: "audits", label: "Projects", icon: icon(FolderGit2) },
+    { value: "findings", label: "Findings", icon: icon(Bug) },
+    { value: "verify", label: "Fix and verify", icon: icon(ShieldCheck) },
+  ] },
+  { label: "AI Operations", icon: Bot, children: [
+    { value: "inbox", label: "Ask the team", icon: icon(MessagesSquare) },
+    { value: "agent-activity", label: "Agent activity", icon: icon(Activity) },
+    { value: "tasks", label: "Tasks and delegation", icon: icon(ListTodo) },
+    { value: "approvals", label: "Agent results and approvals", icon: icon(ClipboardCheck) },
+  ] },
+  { label: "Monitoring", icon: Activity, children: [
+    { value: "monitoring", label: "Continuous scans", icon: icon(Radio) },
+    { value: "alerts", label: "Alerts", icon: icon(Bell) },
+    { value: "security-events", label: "Security events", icon: icon(Workflow) },
+    { value: "scan-history", label: "Scan history", icon: icon(History) },
+  ] },
+  { label: "Integrations", icon: Plug, children: [
+    { value: "github", label: "GitHub", icon: icon(Github) },
+    { value: "github-actions", label: "GitHub Actions", icon: icon(GitBranch) },
+    { value: "mcp", label: "MCP", icon: icon(Bot) },
+    { value: "repositories", label: "Connected repositories", icon: icon(FolderGit2) },
+  ] },
+  { label: "Reports", icon: FileText, children: [
+    { value: "security-reports", label: "Security reports", icon: icon(FileText) },
+    { value: "risk-trends", label: "Risk trends", icon: icon(TrendingUp) },
+    { value: "remediation-performance", label: "Remediation performance", icon: icon(Activity) },
+    { value: "evidence", label: "Exportable evidence", icon: icon(Download) },
+  ] },
+  { label: "Setup", icon: Settings, children: [
+    { value: "team-access", label: "Team and access", icon: icon(Users) },
+    { value: "settings", label: "Settings", icon: icon(Settings) },
+    { value: "billing", label: "Billing and plan", icon: icon(CreditCard) },
+  ] },
 ];
 const PAGES = MENU.flatMap((m) => m.children);
 const ENGINES = [["semgrep", "Semgrep", "code patterns"], ["trivy", "Trivy", "vulnerable dependencies"], ["gitleaks", "Gitleaks", "exposed secrets"]];
@@ -307,6 +337,16 @@ function Dashboard() {
       <section className="panel"><h2>Sidebar</h2><div className="line">{[["open", "Expanded"], ["rail", "Collapsed"], ["hover", "Expand on hover"]].map(([v, l]) => <button key={v} className={side === v ? "b" : "b ghost"} onClick={() => pref("side", v)}>{l}</button>)}</div></section>
       <section className="panel"><h2>Plan</h2><p>Billing is not live during the preview.</p><Link href="/pricing">See plans</Link></section></>,
   };
+  const unavailableViews = ["agent-activity", "tasks", "approvals", "alerts", "security-events", "scan-history", "github", "github-actions", "mcp", "repositories", "security-reports", "risk-trends", "remediation-performance", "evidence", "team-access", "billing"];
+  for (const key of unavailableViews) {
+    views[key] = <section className="panel"><h2>{PAGES.find((p) => p.value === key)?.label ?? "Workspace"}</h2><p>This workspace section is not implemented yet. No sample activity or simulated data is shown here.</p></section>;
+  }
+  views["continuous-scans"] = views.monitoring;
+  views["github-actions"] = views["github-actions"];
+  views.github = <section className="panel"><h2>GitHub</h2><p>Connect and manage GitHub access from the integrations setup.</p><Link href="/docs">GitHub setup guide</Link></section>;
+  views.mcp = <section className="panel"><h2>MCP</h2><p>Runs on your machine. Install the project, then add the server.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">Full setup guide</Link></section>;
+  views["github-actions"] = <section className="panel"><h2>GitHub Actions</h2><pre>{"jobs:\\n  grepurpl:\\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre></section>;
+  views.repositories = <section className="panel"><h2>Connected repositories</h2><p>Repository inventory is currently available through Projects.</p><button className="b" onClick={() => go("audits")}>View projects</button></section>;
   const current = view === "audit" ? "audits" : view;
 
   if (!ready) return <div className="dash" data-theme={theme}><p className="loading">Loading your dashboard…</p></div>;
