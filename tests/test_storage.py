@@ -10,7 +10,7 @@ from cerbere_flow.audit import AuditReport
 from cerbere_flow.engines import EngineResult
 from cerbere_flow.github import RetrievedRepository
 from cerbere_flow.inventory import Inventory
-from cerbere_flow.models import Evidence, Finding, FindingStatus, RuleCoverage, Severity
+from cerbere_flow.models import Evidence, Finding, FindingStatus, CheckCoverage, Severity
 from cerbere_flow.scoring import ScoreResult
 
 
@@ -87,7 +87,7 @@ def make_report() -> AuditReport:
             skipped_files=(),
         ),
         engines=(EngineResult("semgrep", "1.2", "success", (finding,)),),
-        coverage=RuleCoverage(4, 4),
+        coverage=CheckCoverage(4, 4),
         score=ScoreResult(
             score=90,
             score_status="ready",
