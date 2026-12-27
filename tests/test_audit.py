@@ -175,7 +175,7 @@ def test_report_exposes_rule_coverage_per_detected_language(tmp_path: Path, monk
     coverage = report_to_dict(report)["language_check_coverage"]
     assert coverage["python"]["applicable_checks"] == 1
     assert coverage["javascript"]["applicable_checks"] == 1
-    assert coverage["typescript"]["applicable_rules"] == 1
+    assert coverage["typescript"]["applicable_checks"] == 1
     assert coverage["typescript"]["executed_checks"] == 1
     assert coverage["typescript"]["status"] == "complete"
     assert coverage["typescript"]["checks"] == [
@@ -221,3 +221,37 @@ def test_nested_manifest_accepts_ancestor_lockfile(tmp_path: Path, monkeypatch) 
     (nested / "app.js").write_text("const x = 1;", encoding="utf-8")
     report = audit_directory(project, rules_path=_rules(tmp_path))
     assert not any("package.json" in item and "lockfile" in item for item in report.limitations)
+
+
+def test_test_findings_are_kept_out_of_score_but_remain_in_report(
+    tmp_path: Path, monkeypatch
+) -> None:
+    test_finding = Finding(
+        finding_id="test-secret",
+        title="Secret in test fixture",
+        severity=Severity.CRITICAL,
+        status=FindingStatus.CONFIRMED,
+        evidence=Evidence(
+            source="gitleaks",
+            rule_id="generic.secret",
+            scanner_version="1",
+            commit_sha="a" * 40,
+            evidence_hash="sha256:" + "e" * 64,
+            file_path="tests/fixtures/credentials.py",
+        ),
+    )
+    _stub_engines(monkeypatch)
+    monkeypatch.setattr(
+        audit, "run_gitleaks",
+        lambda *a, **k: EngineResult("gitleaks", "1", "success", (test_finding,)),
+    )
+    project = tmp_path / "project"
+    (project / "tests" / "fixtures").mkdir(parents=True)
+    (project / "main.py").write_text("print('ok')\\n", encoding="utf-8")
+    report = audit_directory(project, rules_path=_rules(tmp_path))
+    payload = report_to_dict(report)
+    assert report.findings == (test_finding,)
+    assert report.non_scored_findings == (test_finding,)
+    assert payload["findings"][0]["finding_id"] == "test-secret"
+    assert payload["non_scored_findings"][0]["finding_id"] == "test-secret"
+    assert report.score.score == 100
