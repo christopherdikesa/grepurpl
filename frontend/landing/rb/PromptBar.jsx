@@ -167,6 +167,8 @@ export default function PromptBar({
   defaultEffort = '',
   onEffortChange,
   busy = false,
+  keepDraft = false,
+  initialDraft = '',
   onSend,
   onStop,
   onAttach,
@@ -197,7 +199,7 @@ export default function PromptBar({
   const latest = useRef({});
   latest.current = { onSend, onStop, onAttach, onDictate, onEffortChange };
 
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft);
   const [attachments, setAttachments] = useState([]);
   const [modelKey, setModelKey] = useState(defaultModel);
   const [plusOpen, setPlusOpen] = useState(false);
@@ -454,7 +456,7 @@ export default function PromptBar({
   const send = () => {
     if (!canSend || busy) return;
     latest.current.onSend?.(draft.trim(), { attachments, model, effort: level });
-    setDraft('');
+    if (!keepDraft) setDraft('');
     setAttachments([]);
     setDismissed(false);
     closeMenus();
