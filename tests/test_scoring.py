@@ -143,3 +143,10 @@ def test_test_and_demo_findings_remain_visible_but_are_not_scored() -> None:
     assert _is_test_or_demo_path("tests/fixtures/leaked_secret.py")
     assert _is_test_or_demo_path("examples/demo/app.js")
     assert not _is_test_or_demo_path("src/app.py")
+
+
+def test_legacy_rule_coverage_constructor_remains_compatible() -> None:
+    from cerbere_flow.models import RuleCoverage
+
+    legacy = RuleCoverage(applicable_rules=2, executed_rules=1, skipped_rules=1)
+    assert legacy.execution_ratio == 0.5
