@@ -79,7 +79,20 @@ function Dashboard() {
 
   const go = (v: string, id?: string) => { setDrawer(false); setCompactGroup(null); setFlash(""); router.push(`/dashboard?v=${v}${id ? `&id=${id}` : ""}`); };
   const pref = (key: string, value: string) => { (key === "theme" ? setTheme : setSide)(value); try { localStorage.setItem(`gp-${key}`, value); } catch {} };
-  useEffect(() => { try { const saved = localStorage.getItem("gp-alerts"); if (saved) { const config = JSON.parse(saved); setAlertEvents(config.events ?? []); setAlertChannel(config.channel ?? "browser"); setAlertDestination(config.destination ?? ""); setAlertConfigured(true); } } catch {} }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = localStorage.getItem("gp-alerts");
+        if (!saved) return;
+        const config = JSON.parse(saved);
+        setAlertEvents(Array.isArray(config.events) ? config.events : []);
+        setAlertChannel(typeof config.channel === "string" ? config.channel : "browser");
+        setAlertDestination(typeof config.destination === "string" ? config.destination : "");
+        setAlertConfigured(true);
+      } catch {}
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   const saveAlerts = () => { const config = { events: alertEvents, channel: alertChannel, destination: alertDestination }; try { localStorage.setItem("gp-alerts", JSON.stringify(config)); setAlertConfigured(true); setAlertModal(false); setFlash("Alert preferences saved in this browser. External delivery is not connected yet."); } catch { setFlash("Could not save alert preferences."); } };
 
   const refresh = useCallback(async () => {
