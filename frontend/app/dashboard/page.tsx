@@ -78,11 +78,13 @@ const pdfEscape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (c
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[char] ?? char));
 
-function openAuditPdf(detail: Detail): boolean {
+function openAuditPdf(detail: Detail, existingPopup?: Window): boolean {
   const report = detail.report;
   const findings = detail.findings ?? [];
+  const excluded = report.non_scored_findings ?? [];
+  const scored = findings.filter((finding) => !excluded.some((item) => item.finding_id && item.finding_id === finding.finding_id));
   const levels = ["critical", "high", "medium", "low", "info", "unknown"];
-  const counts = Object.fromEntries(levels.map((level) => [level, findings.filter((f) => f.severity.toLowerCase() === level).length]));
+  const counts = Object.fromEntries(levels.map((level) => [level, scored.filter((f) => f.severity.toLowerCase() === level).length]));
   const maxCount = Math.max(1, ...Object.values(counts));
   const colors: Record<string, string> = { critical: "#991b1b", high: "#dc2626", medium: "#d97706", low: "#2563eb", info: "#64748b", unknown: "#94a3b8" };
   const chart = levels.filter((level) => counts[level] > 0).map((level) =>
@@ -115,8 +117,6 @@ function openAuditPdf(detail: Detail): boolean {
       (finding.cvss_vector ? '<div><dt>CVSS vector</dt><dd><code>' + pdfEscape(finding.cvss_vector) + '</code></dd></div>' : '') +
       '</dl>' + fix + '</article>';
   };
-  const excluded = report.non_scored_findings ?? [];
-  const scored = findings.filter((finding) => !excluded.some((item) => item.finding_id && item.finding_id === finding.finding_id));
   const scoreText = report.score.score_status === "ready" && typeof report.score.score === "number" ? report.score.score + "/100" : "Not scored";
   const inventory = report.inventory;
   const diff = detail.diff;
@@ -149,7 +149,7 @@ function openAuditPdf(detail: Detail): boolean {
   '</ul><p class="notice"><b>Important:</b> This is an evidence-backed static assessment, not a penetration test or a guarantee of security. Validate findings in context before changing production code.</p></section>' +
   '<footer class="footer">GrePurpl · Audit ' + pdfEscape(detail.id) + ' · Generated ' + new Date().toISOString() + ' · Keep this report with the commit and remediation record.</footer>' +
   '<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),350));</script></body></html>';
-  const popup = window.open("", "_blank");
+  const popup = existingPopup ?? window.open("", "_blank");
   if (!popup) return false;
   popup.document.open();
   popup.document.write(html);
@@ -514,13 +514,18 @@ function Dashboard() {
   };
 
   const exportPdfAudit = async (id: string) => {
+    const popup = window.open("", "_blank");
+    if (!popup) { setFlash("Allow pop-ups to create your PDF report."); return; }
+    popup.document.write("<p style='font:14px Arial;padding:24px'>Preparing your GrePurpl report…</p>");
     const [report, findings, diff] = await Promise.all([
       api<Report>(`/v1/audits/${id}`), api<{ findings: Finding[] }>(`/v1/audits/${id}/findings`), api<Diff>(`/v1/audits/${id}/diff`)
     ]);
-    if (!report.ok || !report.data || !findings.ok || !findings.data) { setFlash("PDF export failed. The audit data could not be loaded."); return; }
-    if (!openAuditPdf({ id, report: report.data, findings: findings.data.findings, diff: diff.data ?? null })) {
-      setFlash("Allow pop-ups to create your PDF report.");
+    if (!report.ok || !report.data || !findings.ok || !findings.data) {
+      popup.close();
+      setFlash("PDF export failed. The audit data could not be loaded.");
+      return;
     }
+    openAuditPdf({ id, report: report.data, findings: findings.data.findings, diff: diff.data ?? null }, popup);
   };
   views["agent-activity"] = <section className="panel"><h2>Agent activity</h2><p>Live activity recorded by the four deterministic GrePurpl agents.</p>{messages.length ? <ul className="rows">{messages.filter((m) => m.sender !== "user").map((m) => <li key={m.id} className="line"><span><b>{m.sender.toUpperCase()} TEAM</b><small>{m.body}</small></span></li>)}</ul> : <p>No agent activity has been recorded. Start a conversation in Ask the team.</p>}<button className="b ghost" onClick={() => go("inbox")}>Open agent inbox</button></section>;
   views.tasks = <section className="panel"><h2>Security work queue</h2><p>Actionable work derived from your latest completed audits. Each item links to its underlying evidence; no synthetic tasks are created.</p>{allRows.length ? <ul className="rows">{allRows.map((f) => <li key={`${f.auditId}:${f.title}`}><button onClick={() => go("audit", f.auditId)}><span><b>{f.title}</b><small>{f.repo} · {f.evidence.file_path}</small></span><em className={`st ${f.severity.toLowerCase()}`}>{f.severity}</em></button></li>)}</ul> : <p>No findings are waiting for action.</p>}</section>;
