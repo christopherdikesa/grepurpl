@@ -35,81 +35,25 @@ body:has(.dash){background:#09080b}body:has(.dash[data-theme=light]){background:
 .dash .live{border-color:#e5b53a66}
 @media(max-width:1000px){.dash .grid.thirds{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.dash .doc{display:none}}
-/* the sidebar column is painted by the page, so it runs the full height whatever the content length */
-@media(min-width:861px){
-.dash,body:has(.dash){--w:260px;background-image:linear-gradient(90deg,var(--side) calc(var(--w) - 1px),var(--line) calc(var(--w) - 1px) var(--w),transparent var(--w))}
-.dash[data-side=rail],.dash[data-side=hover],body:has(.dash[data-side=rail]),body:has(.dash[data-side=hover]){--w:68px}
-body:has(.dash){--side:#060507;--line:#211d27}body:has(.dash[data-theme=light]){--side:#f5f3f7;--line:#e8e4ec}
-}
-
-
-/* Dashboard viewport layout: keep the sidebar independently scrollable and let
-   the workspace use the full available width and height. */
-@media (min-width: 861px) {
-  .dash {
-    min-height: 100dvh;
-    height: auto;
-    overflow: visible;
-  }
-
-  .dash aside {
-    position: sticky;
-    top: 0;
-    align-self: start;
-    height: 100dvh;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .dash aside > .full {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .dash main {
-    min-height: 100dvh;
-    height: auto;
-    overflow: visible;
-  }
-
-  .dash .content {
-    flex: 1 0 auto;
-    width: 100%;
-    max-width: none;
-    min-height: calc(100dvh - 53px);
-    margin: 0;
-    align-content: stretch;
-  }
-
-  .dash .content:has(> :only-child) {
-    grid-template-rows: minmax(0, 1fr);
-  }
-
-  .dash .content:has(> :only-child) > :only-child {
-    min-height: 100%;
-  }
-}
-
-@media (max-width: 860px) {
-  .dash {
-    min-height: 100dvh;
-    height: auto;
-    overflow: visible;
-  }
-
-  .dash main {
-    min-height: 100dvh;
-    height: auto;
-    overflow: visible;
-  }
-
-  .dash .content {
-    width: 100%;
-    max-width: none;
-    min-height: calc(100dvh - 53px);
-    margin: 0;
-    align-content: start;
-  }
-}
+/* App shell: pinned to the viewport. The page never scrolls; only .content does. */
+.dash{position:fixed;inset:0;height:auto;min-height:0;overflow:hidden;grid-template-rows:minmax(0,1fr)}
+.dash aside,.dash main{height:100%;min-height:0}
+.dash main{overflow:hidden}
+.dash main>header{flex:none}
+.dash .content{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;max-width:none;margin:0;align-content:start;grid-auto-rows:max-content}
+@media(max-width:860px){.dash aside,.dash[data-side] aside{height:100%}}
+/* Sidebar ASCII art: no visible box, it fades out towards the bottom */
+.dash aside{gap:12px}
+.dash .sidebar-art{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 22%,#000 40%,transparent),linear-gradient(to right,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 22%,#000 40%,transparent),linear-gradient(to right,transparent,#000 18%,#000 82%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}
+.dash[data-side=hover] aside:is(:hover,:focus-within) .sidebar-art{display:block}
+/* Mode button: always the last item, at the very bottom, at the same spot in every mode */
+.dash aside>.mode{position:static;flex:0 0 40px;margin-top:auto;box-shadow:none;align-self:stretch}
+.dash[data-side=rail] aside>.mode,.dash[data-side=hover] aside>.mode{align-self:flex-start}
+.dash[data-side=hover] aside:is(:hover,:focus-within)>.mode{width:100%;padding:0 12px;justify-content:flex-start;align-self:stretch}
+.dash[data-side=hover] aside:is(:hover,:focus-within)>.mode span{display:inline}
+/* Notification destinations */
+.dash .alert-modal fieldset.channels{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dash .alert-modal .channels label{cursor:pointer}.dash .alert-modal .channels label:has(:checked){border-color:var(--accent);background:var(--hover)}
+.dash .channels input{position:absolute;opacity:0}.dash .channels label:has(:focus-visible){outline:2px solid var(--accent)}
+.dash .channels img,.dash .channels svg{width:20px;height:20px;flex:none}
+body:has(.dash){overflow:hidden}

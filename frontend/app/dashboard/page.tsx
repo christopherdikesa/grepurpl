@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Settings, Sun, BookOpen, Bot, GitBranch, FileText, TrendingUp, Download, Bell, History, Users, CreditCard, ClipboardCheck, ListTodo, Radio, Workflow } from "lucide-react";
+import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Settings, Sun, BookOpen, Bot, GitBranch, FileText, TrendingUp, Download, Bell, History, Users, CreditCard, ClipboardCheck, ListTodo, Radio, Workflow, Globe, Webhook } from "lucide-react";
 import BranchedMenu from "../../landing/rb/BranchedMenu";
 import { agentImg } from "@/lib/agents";
 import { api } from "@/lib/api";
@@ -396,7 +396,9 @@ function Dashboard() {
           <fieldset><legend>Notify me when</legend>
             {[[ "scan_completed", "A scan is completed" ], [ "vulnerability_found", "A vulnerability is found" ], [ "scan_failed", "A scan fails" ]].map(([value, label]) => <label key={value}><input type="checkbox" checked={alertEvents.includes(value)} onChange={(e) => setAlertEvents((old) => e.target.checked ? [...old, value] : old.filter((x) => x !== value))} />{label}</label>)}
           </fieldset>
-          <label className="alert-field">Destination<select value={alertChannel} onChange={(e) => setAlertChannel(e.target.value)}><option value="browser">Browser notification</option><option value="slack">Slack</option><option value="whatsapp">WhatsApp</option><option value="webhook">Webhook</option></select></label>
+          <fieldset className="channels"><legend>Destination</legend>
+            {([["browser", "Browser", <Globe key="i" size={20} />], ["slack", "Slack", <img key="i" src="/brands/slack.svg" alt="" />], ["whatsapp", "WhatsApp", <img key="i" src="/brands/whatsapp.svg" alt="" />], ["webhook", "Webhook", <Webhook key="i" size={20} />]] as const).map(([value, label, mark]) => <label key={value}><input type="radio" name="alert-channel" value={value} checked={alertChannel === value} onChange={() => setAlertChannel(value)} />{mark}<span>{label}</span></label>)}
+          </fieldset>
           {alertChannel !== "browser" && <label className="alert-field">{alertChannel === "slack" ? "Slack webhook URL" : alertChannel === "whatsapp" ? "WhatsApp number or provider endpoint" : "Webhook URL"}<input value={alertDestination} onChange={(e) => setAlertDestination(e.target.value)} placeholder={alertChannel === "whatsapp" ? "+243…" : "https://…"} /></label>}
           <p className="alert-note">{alertChannel === "browser" ? "Browser notifications use this device. Permission will be requested when browser delivery is connected." : "External delivery is not connected to the backend yet. These destination details are saved locally only; no Slack, WhatsApp or webhook message will be sent yet."}</p>
           <div className="line"><button className="b" disabled={!alertEvents.length || (alertChannel !== "browser" && !alertDestination.trim())} onClick={saveAlerts}>Save preferences</button><button className="b ghost" onClick={() => setAlertModal(false)}>Cancel</button></div>
