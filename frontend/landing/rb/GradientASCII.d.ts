@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 type GradientASCIIProps = {
   colors?: string[];
   shape?: "horizon" | "pinch" | "rise" | "eclipse";
@@ -23,7 +25,8 @@ type GradientASCIIProps = {
   fontFamily?: string;
   dpr?: number;
   className?: string;
-  style?: React.CSSProperties;
+  style?: CSSProperties;
 };
+
 declare const GradientASCII: (props: GradientASCIIProps) => React.JSX.Element;
 export default GradientASCII;

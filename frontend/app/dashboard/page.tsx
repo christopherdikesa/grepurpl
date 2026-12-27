@@ -18,12 +18,41 @@ import "./pro.css";
 
 const icon = (I: typeof Home) => <I size={16} />;
 const MENU = [
-  { label: "Workspace", icon: Home, children: [{ value: "overview", label: "Overview", icon: icon(Home) }, { value: "audits", label: "Projects", icon: icon(FolderGit2) }, { value: "findings", label: "Findings", icon: icon(Bug) }, { value: "verify", label: "Fix and verify", icon: icon(ShieldCheck) }] },
-  { label: "AI Operations", icon: Bot, children: [{ value: "inbox", label: "Ask the team", icon: icon(MessagesSquare) }, { value: "agent-activity", label: "Agent activity", icon: icon(Activity) }, { value: "tasks", label: "Tasks and delegation", icon: icon(ListTodo) }, { value: "approvals", label: "Agent results and approvals", icon: icon(ClipboardCheck) }] },
-  { label: "Monitoring", icon: Activity, children: [{ value: "monitoring", label: "Continuous scans", icon: icon(Radio) }, { value: "alerts", label: "Alerts", icon: icon(Bell) }, { value: "security-events", label: "Security events", icon: icon(ShieldCheck) }, { value: "scan-history", label: "Scan history", icon: icon(History) }] },
-  { label: "Integrations", icon: Plug, children: [{ value: "github", label: "GitHub", icon: icon(GitBranch) }, { value: "github-actions", label: "GitHub Actions", icon: icon(Workflow) }, { value: "mcp", label: "MCP", icon: icon(Bot) }, { value: "repositories", label: "Connected repositories", icon: icon(GitBranch) }] },
-  { label: "Reports", icon: FileText, children: [{ value: "security-reports", label: "Security reports", icon: icon(FileText) }, { value: "risk-trends", label: "Risk trends", icon: icon(TrendingUp) }, { value: "remediation-performance", label: "Remediation performance", icon: icon(Activity) }, { value: "evidence", label: "Exportable evidence", icon: icon(Download) }] },
-  { label: "Setup", icon: Settings, children: [{ value: "team-access", label: "Team and access", icon: icon(Users) }, { value: "settings", label: "Settings", icon: icon(Settings) }, { value: "billing", label: "Billing and plan", icon: icon(CreditCard) }] },
+  { label: "Workspace", icon: Home, children: [
+    { value: "overview", label: "Overview", icon: icon(Home) },
+    { value: "audits", label: "Projects", icon: icon(FolderGit2) },
+    { value: "findings", label: "Findings", icon: icon(Bug) },
+    { value: "verify", label: "Fix and verify", icon: icon(ShieldCheck) },
+  ] },
+  { label: "AI Operations", icon: Bot, children: [
+    { value: "inbox", label: "Ask the team", icon: icon(MessagesSquare) },
+    { value: "agent-activity", label: "Agent activity", icon: icon(Activity) },
+    { value: "tasks", label: "Tasks and delegation", icon: icon(ListTodo) },
+    { value: "approvals", label: "Agent results and approvals", icon: icon(ClipboardCheck) },
+  ] },
+  { label: "Monitoring", icon: Activity, children: [
+    { value: "monitoring", label: "Continuous scans", icon: icon(Radio) },
+    { value: "alerts", label: "Alerts", icon: icon(Bell) },
+    { value: "security-events", label: "Security events", icon: icon(Workflow) },
+    { value: "scan-history", label: "Scan history", icon: icon(History) },
+  ] },
+  { label: "Integrations", icon: Plug, children: [
+    { value: "github", label: "GitHub", icon: icon(GitBranch) },
+    { value: "github-actions", label: "GitHub Actions", icon: icon(GitBranch) },
+    { value: "mcp", label: "MCP", icon: icon(Bot) },
+    { value: "repositories", label: "Connected repositories", icon: icon(FolderGit2) },
+  ] },
+  { label: "Reports", icon: FileText, children: [
+    { value: "security-reports", label: "Security reports", icon: icon(FileText) },
+    { value: "risk-trends", label: "Risk trends", icon: icon(TrendingUp) },
+    { value: "remediation-performance", label: "Remediation performance", icon: icon(Activity) },
+    { value: "evidence", label: "Exportable evidence", icon: icon(Download) },
+  ] },
+  { label: "Setup", icon: Settings, children: [
+    { value: "team-access", label: "Team and access", icon: icon(Users) },
+    { value: "settings", label: "Settings", icon: icon(Settings) },
+    { value: "billing", label: "Billing and plan", icon: icon(CreditCard) },
+  ] },
 ];
 const PAGES = MENU.flatMap((m) => m.children);
 const ENGINES = [["semgrep", "Semgrep", "code patterns"], ["trivy", "Trivy", "vulnerable dependencies"], ["gitleaks", "Gitleaks", "exposed secrets"]];
