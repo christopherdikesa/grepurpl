@@ -99,7 +99,7 @@ class CheckCoverage:
     skipped_checks: int = 0
 
     def __post_init__(self) -> None:
-        values = (self.applicable_checks, self.executed_checks, self.failed_checks, self.skipped_checks)
+        values = (\n            self.applicable_checks, self.executed_checks, self.failed_checks, self.skipped_checks\n        )
         if any(value < 0 for value in values):
             raise ValueError("Check counts cannot be negative")
         if self.executed_checks + self.failed_checks + self.skipped_checks > self.applicable_checks:
