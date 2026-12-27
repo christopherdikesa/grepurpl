@@ -12,8 +12,8 @@ Every assessment must keep these concepts separate:
 
 1. **Observed-risk score** — deterministic score derived from confirmed findings
    in the checks that actually ran.
-2. **Rule execution coverage** — executed applicable rules divided by the
-   applicable rules in a named, versioned rule pack, broken down by detected language.
+2. **Check execution coverage** — executed applicable checks divided by the
+   applicable checks in a named, versioned rule pack, broken down by detected language.
 3. **Unconfirmed signals** — detections that have not met the confirmation bar.
 4. **Verification status** — whether a finding was independently validated,
    not merely emitted by a scanner.
@@ -26,7 +26,7 @@ does not measure the security of an entire repository.
 
 ## v0.1 implementation
 
-Audit reports now include `language_rule_coverage`: for each detected language, the configured rule IDs, each rule's execution state (`executed`, `executed_partial_scope`, or `not_executed`), applicable/executed counts, and a language status (`complete`, `partial`, `not_executed`, or `unsupported`). Execution is inferred from the Semgrep engine result and source completeness; it is not a precision/recall measurement. The aggregate score gate remains conservative and withholds a score when enabled engine/source checks are incomplete.
+Audit reports now include `language_check_coverage`: for each detected language, the configured check IDs, each check's execution state (`executed`, `executed_partial_scope`, or `not_executed`), applicable/executed counts, and a language status (`complete`, `partial`, `not_executed`, or `unsupported`). Execution is inferred from the Semgrep engine result and source completeness; it is not a precision/recall measurement. The aggregate score gate remains conservative and withholds a score when enabled engine/source checks are incomplete.
 
 The current internal primitive uses explicit, versioned severity weights:
 
