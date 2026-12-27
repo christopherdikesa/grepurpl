@@ -360,19 +360,6 @@ function Dashboard() {
           <div className="line"><button className="b" disabled={!alertEvents.length || (alertChannel !== "browser" && !alertDestination.trim())} onClick={saveAlerts}>Save preferences</button><button className="b ghost" onClick={() => setAlertModal(false)}>Cancel</button></div>
         </section>
       </div>}
-      {alertModal && <div className="alert-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setAlertModal(false); }}>
-        <section className="alert-modal" role="dialog" aria-modal="true" aria-labelledby="alert-title">
-          <button className="alert-close" aria-label="Close" onClick={() => setAlertModal(false)}>×</button>
-          <h2 id="alert-title">Notification preferences</h2><p>Choose which scan events should trigger an alert and where you want to receive it.</p>
-          <fieldset><legend>Notify me when</legend>
-            {[[ "scan_completed", "A scan is completed" ], [ "vulnerability_found", "A vulnerability is found" ], [ "scan_failed", "A scan fails" ]].map(([value, label]) => <label key={value}><input type="checkbox" checked={alertEvents.includes(value)} onChange={(e) => setAlertEvents((old) => e.target.checked ? [...old, value] : old.filter((x) => x !== value))} />{label}</label>)}
-          </fieldset>
-          <label className="alert-field">Destination<select value={alertChannel} onChange={(e) => setAlertChannel(e.target.value)}><option value="browser">Browser notification</option><option value="slack">Slack</option><option value="whatsapp">WhatsApp</option><option value="webhook">Webhook</option></select></label>
-          {alertChannel !== "browser" && <label className="alert-field">{alertChannel === "slack" ? "Slack webhook URL" : alertChannel === "whatsapp" ? "WhatsApp number or provider endpoint" : "Webhook URL"}<input value={alertDestination} onChange={(e) => setAlertDestination(e.target.value)} placeholder={alertChannel === "whatsapp" ? "+243…" : "https://…"} /></label>}
-          <p className="alert-note">{alertChannel === "browser" ? "Browser notifications use this device. Permission will be requested when browser delivery is connected." : "External delivery is not connected to the backend yet. These destination details are saved locally only; no Slack, WhatsApp or webhook message will be sent yet."}</p>
-          <div className="line"><button className="b" disabled={!alertEvents.length || (alertChannel !== "browser" && !alertDestination.trim())} onClick={saveAlerts}>Save preferences</button><button className="b ghost" onClick={() => setAlertModal(false)}>Cancel</button></div>
-        </section>
-      </div>}
       <main>
         <header>
           {demo && <span className="sample">Sample data</span>}
