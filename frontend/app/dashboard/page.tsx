@@ -9,7 +9,7 @@ import { agentImg } from "@/lib/agents";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { SAMPLE, type Agent, type Audit, type Detail, type Diff, type Finding, type Message, type Report, type Schedule } from "./data";
-import { Explorer, Overview, Palette, rowsOf } from "./pro";
+import { Explorer, Overview, Palette, rowsOf, SEV } from "./pro";
 import { clearScan, loadScan } from "@/lib/publicScan";
 import ScanArena from "./ScanArena";
 import GradientASCII from "../../landing/rb/GradientASCII";
@@ -124,7 +124,7 @@ function Dashboard() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
-  const saveAlerts = () => { const config = { events: alertEvents, channel: alertChannel, destination: alertDestination }; try { localStorage.setItem("gp-alerts", JSON.stringify(config)); setAlertConfigured(true); setAlertModal(false); setFlash("Alert preferences saved in this browser. External delivery is not connected yet."); } catch { setFlash("Could not save alert preferences."); } };
+  const saveAlerts = async () => { const config = { events: alertEvents, channel: alertChannel, destination: alertDestination }; try { if (alertChannel === "browser" && "Notification" in window && Notification.permission === "default") await Notification.requestPermission(); localStorage.setItem("gp-alerts", JSON.stringify(config)); setAlertConfigured(true); setAlertModal(false); setFlash(alertChannel === "browser" ? (Notification.permission === "granted" ? "Browser alerts enabled on this device." : "Preferences saved. Allow browser notifications in your browser settings to receive alerts.") : "Preferences saved. External delivery needs server-side provider credentials; no messages will be sent until those are configured."); } catch { setFlash("Could not save alert preferences."); } };
 
   const refresh = useCallback(async () => {
     if (!safeSupabase()) return;
@@ -202,6 +202,29 @@ function Dashboard() {
     return () => { cancelled = true; };
   }, [refresh, router]);
 
+  useEffect(() => {
+    if (!ready || !audits.length) return;
+    try {
+      const current = Object.fromEntries(audits.map((a) => [a.audit_id, a.status]));
+      const key = "gp-audit-status";
+      const previousRaw = localStorage.getItem(key);
+      if (previousRaw) {
+        const previous = JSON.parse(previousRaw) as Record<string, string>;
+        const config = JSON.parse(localStorage.getItem("gp-alerts") ?? "{}") as { events?: string[]; channel?: string };
+        if (config.channel === "browser" && "Notification" in window && Notification.permission === "granted") {
+          for (const audit of audits) {
+            const before = previous[audit.audit_id];
+            const event = audit.status === "completed" && before && before !== "completed" ? "scan_completed"
+              : audit.status === "failed" && before && before !== "failed" ? "scan_failed" : null;
+            if (event && config.events?.includes(event)) new Notification(event === "scan_completed" ? "GrePurpl scan completed" : "GrePurpl scan failed", { body: audit.repository });
+          }
+        }
+      }
+      localStorage.setItem(key, JSON.stringify(current));
+    } catch (error) {
+      console.warn("[GrePurpl] Browser notification delivery failed:", error);
+    }
+  }, [audits, ready]);
   const pending = audits.some(PENDING);
   useEffect(() => {
     if (!pending) return;
