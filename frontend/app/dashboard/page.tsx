@@ -29,8 +29,8 @@ const MENU = [
   { label: "AI Operations", icon: Bot, children: [
     { value: "inbox", label: "Ask the team", icon: icon(MessagesSquare) },
     { value: "agent-activity", label: "Agent activity", icon: icon(Activity) },
-    { value: "tasks", label: "Tasks and delegation", icon: icon(ListTodo) },
-    { value: "approvals", label: "Agent results and approvals", icon: icon(ClipboardCheck) },
+    { value: "tasks", label: "Security work queue", icon: icon(ListTodo) },
+    { value: "approvals", label: "Fix review queue", icon: icon(ClipboardCheck) },
   ] },
   { label: "Monitoring", icon: Activity, children: [
     { value: "monitoring", label: "Continuous scans", icon: icon(Radio) },
@@ -42,7 +42,7 @@ const MENU = [
     { value: "github", label: "GitHub", icon: icon(GitBranch) },
     { value: "github-actions", label: "GitHub Actions", icon: icon(GitBranch) },
     { value: "mcp", label: "MCP", icon: icon(Bot) },
-    { value: "repositories", label: "Connected repositories", icon: icon(FolderGit2) },
+    { value: "repositories", label: "Scanned repositories", icon: icon(FolderGit2) },
   ] },
   { label: "Reports", icon: FileText, children: [
     { value: "security-reports", label: "Security reports", icon: icon(FileText) },
@@ -124,7 +124,7 @@ function Dashboard() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
-  const saveAlerts = async () => { const config = { events: alertEvents, channel: alertChannel, destination: alertDestination }; try { if (alertChannel === "browser" && "Notification" in window && Notification.permission === "default") await Notification.requestPermission(); localStorage.setItem("gp-alerts", JSON.stringify(config)); setAlertConfigured(true); setAlertModal(false); setFlash(alertChannel === "browser" ? (Notification.permission === "granted" ? "Browser alerts enabled on this device." : "Preferences saved. Allow browser notifications in your browser settings to receive alerts.") : "Preferences saved. External delivery needs server-side provider credentials; no messages will be sent until those are configured."); } catch { setFlash("Could not save alert preferences."); } };
+  const saveAlerts = async () => { const config = { events: alertEvents, channel: alertChannel, destination: alertDestination }; try { if (alertChannel === "browser" && "Notification" in window && Notification.permission === "default") await Notification.requestPermission(); localStorage.setItem("gp-alerts", JSON.stringify(config)); setAlertConfigured(true); setAlertModal(false); setFlash(alertChannel === "browser" ? (("Notification" in window && Notification.permission === "granted") ? "Browser alerts enabled on this device." : "Preferences saved. Allow browser notifications in your browser settings to receive alerts.") : "Preferences saved. External delivery needs server-side provider credentials; no messages will be sent until those are configured."); } catch { setFlash("Could not save alert preferences."); } };
 
   const refresh = useCallback(async () => {
     if (!safeSupabase()) return;
