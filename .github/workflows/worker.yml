@@ -49,10 +49,12 @@ jobs:
       - name: Run audit worker
         env:
           CERBERE_DATABASE_URL: ${{ secrets.CERBERE_DATABASE_URL }}
+          GITHUB_TOKEN: ${{ secrets.SCAN_GITHUB_TOKEN }}
         run: |
           docker run --rm \
             --entrypoint cerbere-worker \
             -e CERBERE_DATABASE_URL \
+            -e GITHUB_TOKEN \
             grepurpl-worker:latest \
             --rules rules/semgrep.yml \
             --once
