@@ -35,7 +35,7 @@ def finding(
 
 
 def test_confirmed_findings_reduce_score_deterministically() -> None:
-    coverage = CheckCoverage(applicable_rules=10, executed_rules=10)
+    coverage = CheckCoverage(applicable_checks=10, executed_checks=10)
     findings = [
         finding("critical-1", Severity.CRITICAL, FindingStatus.CONFIRMED),
         finding("medium-1", Severity.MEDIUM, FindingStatus.CONFIRMED),
@@ -54,7 +54,7 @@ def test_confirmed_findings_reduce_score_deterministically() -> None:
 def test_incomplete_coverage_withholds_numeric_score() -> None:
     result = calculate_observed_score(
         [],
-        RuleCoverage(applicable_rules=4, executed_rules=3, skipped_rules=1),
+        CheckCoverage(applicable_rules=4, executed_rules=3, skipped_checks=1),
     )
 
     assert result.score is None
@@ -111,7 +111,7 @@ def test_duplicate_finding_ids_are_rejected() -> None:
 
 def test_invalid_coverage_is_rejected() -> None:
     with pytest.raises(ValueError, match="cannot exceed"):
-        RuleCoverage(applicable_rules=2, executed_rules=2, failed_rules=1)
+        RuleCoverage(applicable_rules=2, executed_rules=2, failed_checks=1)
 
 
 def test_missing_severity_weight_is_rejected() -> None:
