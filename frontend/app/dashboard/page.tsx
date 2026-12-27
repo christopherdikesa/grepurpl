@@ -346,7 +346,7 @@ function Dashboard() {
       {drawer && <button className="veil" aria-label="Close menu" onClick={() => setDrawer(false)} />}
       <aside data-drawer={drawer || undefined}>
         <Link href="/" className="brand"><img src="/landing/icon.png" alt="" /><span>grepurpl</span></Link>
-        <div className="full"><BranchedMenu key={current} items={MENU} defaultOpen={[0, 1, 2, 3, 4, 5]} defaultActive={current} onSelect={(v: string) => go(v)} color="var(--ink)" accentColor="var(--accent)" lineColor="var(--line)" width={228} indent={34} /></div>
+        <div className="full"><BranchedMenu items={MENU} defaultOpen={Math.max(0, MENU.findIndex((group) => group.children.some((item) => item.value === current)))} defaultActive={current} onSelect={(v: string) => go(v)} color="var(--ink)" accentColor="var(--accent)" lineColor="var(--line)" width={228} indent={34} /></div>
         <nav className="mini" aria-label="Dashboard groups">{MENU.map((group, i) => <button key={group.label} title={group.label} aria-label={group.label} aria-expanded={compactGroup === i} aria-current={group.children.some((p) => p.value === current)} onClick={() => setCompactGroup(compactGroup === i ? null : i)}>{icon(group.icon)}</button>)}</nav>
         {side !== "open" && compactGroup !== null && <div className="mini-popover" role="menu" aria-label={MENU[compactGroup].label}>
           <div className="mini-popover__title">{MENU[compactGroup].label}<button aria-label="Close group" onClick={() => setCompactGroup(null)}>×</button></div>
