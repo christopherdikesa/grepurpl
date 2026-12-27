@@ -37,12 +37,17 @@ jobs:
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      # A new value every 6 hours rebuilds the Trivy database layer instead of reusing a stale one.
+      - name: Set Trivy database window
+        run: echo "TRIVY_DB_WINDOW=$(date -u +%Y%m%d)-$(( 10#$(date -u +%H) / 6 ))" >> "$GITHUB_ENV"
+
       - name: Build GrePurpl worker image
         uses: docker/build-push-action@v6
         with:
           context: .
           load: true
           tags: grepurpl-worker:latest
+          build-args: TRIVY_DB_WINDOW=${{ env.TRIVY_DB_WINDOW }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
