@@ -131,4 +131,23 @@ class CheckCoverage:
         return self.skipped_checks
 
 
-RuleCoverage = CheckCoverage
+@dataclass(frozen=True, slots=True)
+class RuleCoverage:
+    """Deprecated compatibility model; new reports use CheckCoverage."""
+
+    applicable_rules: int
+    executed_rules: int
+    failed_rules: int = 0
+    skipped_rules: int = 0
+
+    def __post_init__(self) -> None:
+        CheckCoverage(
+            self.applicable_rules, self.executed_rules, self.failed_rules, self.skipped_rules
+        )
+
+    @property
+    def execution_ratio(self) -> float | None:
+        if self.applicable_rules == 0:
+            return None
+        return self.executed_rules / self.applicable_rules
+
