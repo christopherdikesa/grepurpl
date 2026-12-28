@@ -333,6 +333,7 @@ def run_zap_baseline(
                 command = [
                     zap_binary, "-daemon", "-host", "127.0.0.1", "-port", str(port),
                     "-config", f"api.key={api_key}",
+                    "-config", "api.disablekey=false",
                     "-config", "api.addrs.addr.name=127.0.0.1",
                     "-config", "api.addrs.addr.regex=false",
                     "-config", "spider.maxDuration=1",
@@ -386,8 +387,14 @@ def run_zap_baseline(
 
                     context_name = "GrePurpl"
                     api("context", "action", "newContext", contextName=context_name)
+                    explicit_port = urlsplit(origin).port
+                    port_pattern = (
+                        re.escape(f":{explicit_port}")
+                        if explicit_port is not None
+                        else r"(?::(?:80|443))?"
+                    )
                     scope_regex = (
-                        rf"^https?://{re.escape(host)}(?::(?:80|443))?(?:/.*)?$"
+                        rf"^https?://{re.escape(host)}{port_pattern}(?:/.*)?$"
                     )
                     api(
                         "context", "action", "includeInContext",
