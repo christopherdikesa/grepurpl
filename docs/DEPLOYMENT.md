@@ -37,11 +37,11 @@ The Compose file is for local development: database and API ports bind to loopba
 
 ```bash
 pip install ".[server]"
-psql "$CERBERE_DATABASE_URL" \\
-  -f migrations/001_audit_storage.sql \\
-  -f migrations/002_audit_jobs.sql \\
-  -f migrations/003_public_scans_schedules_inbox.sql \\
-  -f migrations/004_domain_audits.sql \\
+psql "$CERBERE_DATABASE_URL" \
+  -f migrations/001_audit_storage.sql \
+  -f migrations/002_audit_jobs.sql \
+  -f migrations/003_public_scans_schedules_inbox.sql \
+  -f migrations/004_domain_audits.sql \
   -f migrations/005_ownership_badges.sql
 cerbere-worker --rules rules/semgrep.yml &
 uvicorn --factory cerbere_flow.server:create_app_from_env --host 127.0.0.1 --port 8000
