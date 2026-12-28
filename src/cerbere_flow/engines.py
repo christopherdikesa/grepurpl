@@ -246,7 +246,8 @@ def _relative_path(raw: str, root: Path) -> str:
     """Repository-relative POSIX path; never leak the temporary workspace."""
     candidate = Path(raw)
     try:
-        return candidate.resolve().relative_to(root.resolve()).as_posix()
+        resolved = (candidate if candidate.is_absolute() else root / candidate).resolve()
+        return resolved.relative_to(root.resolve()).as_posix()
     except (ValueError, OSError):
         return candidate.as_posix() if not candidate.is_absolute() else candidate.name
 
