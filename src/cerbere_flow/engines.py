@@ -1187,7 +1187,7 @@ def run_zizmor(
         )
     command = [
         "zizmor", *( [] if online_requested else ["--offline"] ),
-        "--no-config", "--no-exit-codes", "--format=json-v1",
+        "--no-config", "--no-exit-codes", "--strict-collection", "--format=json-v1",
         "--collect=workflows,actions", *[str(path) for path in inputs],
     ]
     try:
