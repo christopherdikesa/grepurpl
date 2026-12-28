@@ -6,7 +6,9 @@ Required: CERBERE_DATABASE_URL, CERBERE_OIDC_ISSUER, CERBERE_OIDC_AUDIENCE,
 CERBERE_OIDC_JWKS_URL. Optional: CERBERE_OIDC_TENANT_CLAIM (default tenant_id),
 CERBERE_UPLOAD_DIR (enables ZIP upload), CERBERE_CORS_ORIGINS (comma-separated),
 GREPURPL_IP_SALT (enables anonymous public scans), GREPURPL_TRUST_PROXY=1 and
-GREPURPL_TRUSTED_PROXY_CIDRS (behind explicitly trusted proxies).
+GREPURPL_TRUSTED_PROXY_CIDRS (behind explicitly trusted proxies), and the
+GitHub App settings GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY,
+GITHUB_APP_INSTALLATION_ID, GITHUB_APP_ALLOWED_REPOSITORIES.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from cerbere_flow.github_app import (
     check_installation_repository,
     public_check_result,
 )
+from cerbere_flow.platform_store import PostgresPlatformStore
 from cerbere_flow.pullrequest import open_pull_request
 from cerbere_flow.remediate import remediate_directory
 from cerbere_flow.repository import GitHubRepository, parse_public_github_url
