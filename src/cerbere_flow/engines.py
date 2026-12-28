@@ -1152,6 +1152,10 @@ def run_zizmor(
     github_dir = root / ".github"
     inputs: list[Path] = []
     workflows = github_dir / "workflows"
+    if (root / "action.yml").is_file():
+        inputs.append(root / "action.yml")
+    if (root / "action.yaml").is_file():
+        inputs.append(root / "action.yaml")
     if workflows.is_dir():
         inputs.extend(
             path for path in sorted(workflows.iterdir())
