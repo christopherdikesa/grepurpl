@@ -10,6 +10,8 @@ import pytest
 import cerbere_flow.engines as engines
 from cerbere_flow.engines import (
     EngineResult,
+    parse_checkov_payload,
+    parse_osv_payload,
     parse_semgrep_payload,
     parse_trivy_payload,
     run_semgrep,
@@ -287,3 +289,98 @@ def test_analyzer_timeout_uses_process_group_kill_on_posix(monkeypatch) -> None:
     finally:
         process.kill()
         process.wait()
+
+
+def test_checkov_parser_normalizes_failed_iac_policy(tmp_path: Path) -> None:
+    target = tmp_path / "main.tf"
+    target.write_text('resource "aws_s3_bucket" "data" {}', encoding="utf-8")
+    payload = [{
+        "check_type": "terraform",
+        "results": {
+            "failed_checks": [{
+                "check_id": "CKV_AWS_18",
+                "check_name": "Ensure S3 bucket has access logging enabled",
+                "file_path": str(target),
+                "file_line_range": [1, 1],
+                "severity": "HIGH",
+                "resource": "aws_s3_bucket.data",
+                "description": "Logging is not enabled.",
+            }],
+            "passed_checks": [],
+        },
+    }]
+    result = parse_checkov_payload(
+        payload, root=tmp_path, commit_sha=SHA, scanner_version="3.4.18"
+    )
+    assert result.status == "success"
+    assert len(result.findings) == 1
+    finding = result.findings[0]
+    assert finding.severity is Severity.HIGH
+    assert finding.evidence.source == "checkov"
+    assert finding.evidence.file_path == "main.tf"
+    assert finding.evidence.start_line == 1
+    assert finding.evidence.rule_id == "CKV_AWS_18"
+
+
+def test_checkov_malformed_output_is_not_clean(tmp_path: Path) -> None:
+    result = parse_checkov_payload(
+        [{"check_type": "terraform", "results": {"failed_checks": [None]}}],
+        root=tmp_path, commit_sha=SHA, scanner_version="3.4.18",
+    )
+    assert result.status == "partial_failure"
+    assert result.error and "malformed" in result.error
+
+
+def test_osv_parser_normalizes_lockfile_vulnerability(tmp_path: Path) -> None:
+    lockfile = tmp_path / "package-lock.json"
+    lockfile.write_text("{}", encoding="utf-8")
+    payload = {
+        "results": [{
+            "source": {"path": str(lockfile), "type": "lockfile"},
+            "packages": [{
+                "package": {"name": "left-pad", "version": "1.0.0", "ecosystem": "npm"},
+                "vulnerabilities": [{
+                    "id": "GHSA-test-0000-0000",
+                    "aliases": ["CVE-2026-1234"],
+                    "summary": "A test vulnerability",
+                    "database_specific": {"severity": "HIGH", "cwe_ids": ["CWE-79"]},
+                    "affected": [{
+                        "ranges": [{"events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}]
+                    }],
+                }],
+            }],
+        }],
+    }
+    result = parse_osv_payload(
+        payload, root=tmp_path, commit_sha=SHA, scanner_version="2.8.1"
+    )
+    assert result.status == "success"
+    assert len(result.findings) == 1
+    finding = result.findings[0]
+    assert finding.severity is Severity.HIGH
+    assert finding.package == "left-pad"
+    assert finding.installed_version == "1.0.0"
+    assert finding.fixed_versions == ("1.2.0",)
+    assert finding.evidence.file_path == "package-lock.json"
+    assert finding.cwe_ids == ("CWE-79",)
+
+
+def test_osv_database_requires_fresh_local_cache(tmp_path: Path) -> None:
+    assert "not configured" in (engines._osv_database_error(None) or "")
+    cache = tmp_path / "osv"
+    database = cache / "npm" / "all.zip"
+    database.parent.mkdir(parents=True)
+    database.write_bytes(b"database")
+    import os
+    os.utime(database, (datetime.now(UTC).timestamp() - 73 * 3600,) * 2)
+    assert "older than 72 hours" in (
+        engines._osv_database_error(cache, now=datetime.now(UTC)) or ""
+    )
+
+
+def test_osv_scanner_fails_closed_without_offline_database(tmp_path: Path) -> None:
+    result = engines.run_osv_scanner(
+        tmp_path, commit_sha=SHA, scanner_version="2.8.1", cache_dir=None
+    )
+    assert result.status == "error"
+    assert result.findings == ()
