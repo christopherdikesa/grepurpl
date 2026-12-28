@@ -12,8 +12,8 @@ from cerbere_flow.engines import (
     EngineResult,
     parse_checkov_payload,
     parse_osv_payload,
-    parse_zizmor_payload,
     parse_semgrep_payload,
+    parse_zizmor_payload,
     parse_trivy_payload,
     run_semgrep,
     run_trivy_filesystem,
@@ -418,3 +418,12 @@ def test_zizmor_parser_rejects_invalid_root(tmp_path: Path) -> None:
         {"findings": []}, root=tmp_path, commit_sha=SHA, scanner_version="1.33.1"
     )
     assert result.status == "error"
+
+
+def test_relative_scanner_paths_resolve_under_workspace(tmp_path: Path) -> None:
+    target = tmp_path / ".github" / "workflows" / "ci.yml"
+    target.parent.mkdir(parents=True)
+    target.write_text("name: CI\n", encoding="utf-8")
+    assert engines._relative_path("./.github/workflows/ci.yml", tmp_path) == (
+        ".github/workflows/ci.yml"
+    )
