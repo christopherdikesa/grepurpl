@@ -46,9 +46,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--engines",
-        default="semgrep,trivy,gitleaks,hardening",
+        default="semgrep,trivy,osv,gitleaks,hardening,checkov",
         help=(
-            "Comma-separated engines to run (semgrep,trivy,gitleaks,hardening). "
+            "Comma-separated engines to run (semgrep,trivy,osv,gitleaks,hardening,checkov). "
             "A deselected engine keeps the numeric score withheld."
         ),
     )
