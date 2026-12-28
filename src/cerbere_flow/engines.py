@@ -1145,16 +1145,16 @@ def run_zizmor(
     timeout_seconds: int = 120,
     scanner_version: str | None = None,
 ) -> EngineResult:
-    """Audit local GitHub Actions workflows/actions in offline mode; no remote repository fetch."""
+    """Audit local GitHub Actions workflows/actions; never fetch the target repository."""
     if not root.is_dir():
         raise ValueError("Workspace must exist")
     version = scanner_version or _tool_version(["zizmor", "--version"])
     github_dir = root / ".github"
     inputs: list[Path] = []
     workflows = github_dir / "workflows"
-    if (root / "action.yml").is_file():
+    if (root / "action.yml").is_file() and not (root / "action.yml").is_symlink():
         inputs.append(root / "action.yml")
-    if (root / "action.yaml").is_file():
+    if (root / "action.yaml").is_file() and not (root / "action.yaml").is_symlink():
         inputs.append(root / "action.yaml")
     if workflows.is_dir():
         inputs.extend(
