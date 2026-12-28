@@ -18,6 +18,7 @@ from cerbere_flow.engines import (
     run_osv_scanner,
     run_semgrep,
     run_trivy_filesystem,
+    run_zizmor,
 )
 from cerbere_flow.github import RetrievedRepository, fetch_public_repository
 from cerbere_flow.hardening import run_hardening_checks
@@ -28,7 +29,7 @@ from cerbere_flow.scoring import ScoreResult, calculate_observed_score
 from cerbere_flow.sources import extract_zip_archive, snapshot_directory
 
 REPORT_SCHEMA_VERSION = 5
-ALL_ENGINES = ("semgrep", "trivy", "osv", "gitleaks", "hardening", "checkov")
+ALL_ENGINES = ("semgrep", "trivy", "osv", "gitleaks", "hardening", "checkov", "zizmor")
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +182,8 @@ def _assess(
         results.append(run_checkov(workspace, commit_sha=retrieved.commit_sha))
     if "osv" in selected_engines:
         results.append(run_osv_scanner(workspace, commit_sha=retrieved.commit_sha))
+    if "zizmor" in selected_engines:
+        results.append(run_zizmor(workspace, commit_sha=retrieved.commit_sha))
     engines = tuple(results)
     deselected = [name for name in ALL_ENGINES if name not in selected_engines]
     findings = tuple(item for engine in engines for item in engine.findings)
