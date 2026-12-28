@@ -1104,8 +1104,7 @@ def parse_zizmor_payload(
         location = next(
             (
                 value for value in valid_locations
-                if _as_dict(_as_dict(value.get("symbolic")).get("kind")).get("Primary")
-                or _as_dict(value.get("symbolic")).get("kind") == "Primary"
+                if _as_dict(value.get("symbolic")).get("kind") == "Primary"
             ),
             valid_locations[0] if valid_locations else {},
         )
