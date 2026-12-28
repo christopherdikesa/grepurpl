@@ -39,7 +39,8 @@ actor is never read from the request body or query string.
 | --- | --- | --- |
 | GET | `/health` | Public process health |
 | POST | `/v1/audits` | Queue an audit of a public GitHub repository |
-| POST | `/v1/audits/zip` | Queue an audit of an uploaded ZIP (raw body) |\n| POST | `/v1/domain-audits` | Queue a conservative assessment of one public web origin |
+| POST | `/v1/audits/zip` | Queue an audit of an uploaded ZIP (raw body) |
+| POST | `/v1/domain-audits` | Queue a conservative assessment of one public web origin |
 | GET | `/v1/audits` | List the actor's audits, newest first (keyset pagination) |
 | GET | `/v1/audits/{id}` | Report when completed; `202` + state while queued/running; state + error when failed |
 | GET | `/v1/audits/{id}/findings` | Normalized findings, ordered critical to info |
