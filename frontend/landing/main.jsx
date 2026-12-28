@@ -15,10 +15,6 @@ const icon = '/landing/icon.png';
 const word = '/landing/word.png';
 const dash = '/landing/dashboard.webp';
 const wordbig = '/landing/wordbig.webp';
-const red = '/landing/red.webp';
-const blue = '/landing/blue.webp';
-const green = '/landing/green.webp';
-const yellow = '/landing/yellow.webp';
 import LogoLoop from './rb/LogoLoop';
 const claudecode = '/landing/claudecode-color.svg';
 const codex = '/landing/codex-color.svg';
@@ -36,7 +32,7 @@ import './style.css';
 import './sections.css';
 
 const REPO = 'https://github.com/christopherdikesa/grepurpl';
-const NAV = [['How it works', '#how'], ['Your team', '#team'], ['Plans', '#plans'], ['FAQ', '#faq']].map(([label, href]) => ({ label, href }));
+const NAV = [['How it works', '#how'], ['Plans', '#plans'], ['FAQ', '#faq']].map(([label, href]) => ({ label, href }));
 const STEPS = ['Pin the snapshot to a commit', 'Run Semgrep rules', 'Check dependencies with Trivy', 'Look for secrets with Gitleaks', 'Fingerprint each finding'];
 
 function Scan() {
@@ -143,7 +139,6 @@ const LOGIN_URL = '/login'; // mettre ici l’adresse de la page de connexion
 
 const PANELS = [
   ['From alert to proof', [['Inspect', 'Read the code without running it'], ['Record', 'Keep evidence for each finding'], ['Patch', 'Update pinned Python dependencies'], ['Compare', 'See what was resolved, remains or is new']]],
-  ['Your purple team', [['Red, the attacker', 'Where to look first', red], ['Blue, the defender', 'What is new or fixed', blue], ['Green, the fixer', 'Dependency upgrades with proof', green], ['Yellow, the coordinator', 'Scans on a schedule', yellow]]],
   ['Plans (provisional)', [['Free, $0', '5 scans and 5 fixes a day'], ['Pro, $15/month', 'Private repos and automated PRs'], ['Team, $95/month', 'Roles and pooled quotas'], ['Enterprise, $500+/month', 'Private infrastructure']]],
   ['Quick answers', [['Do you run my code?', 'No, the analysis is static'], ['Do you prove exploits?', 'No, findings are signals to review'], ['Do you keep secrets?', 'No, their values are redacted']]],
 ];
@@ -248,7 +243,7 @@ cerbere-audit --path examples/vulnerable-app --engines semgrep`}</pre><p>Needs P
       <div className="cols">
         <div><a className="brand" href="#top"><img src={icon} alt="" /><img src={word} alt="grepurpl" /></a><p>Evidence-driven security assessment for software repositories.</p></div>
         {[
-          ['Product', [['How it works', '#how'], ['Your team', '#team'], ['Plans', '#plans'], ['FAQ', '#faq']]],
+          ['Product', [['How it works', '#how'], ['Plans', '#plans'], ['FAQ', '#faq']]],
           ['Developers', [['Repository', REPO], ['Documentation', `${REPO}/tree/main/docs`], ['API', `${REPO}/blob/main/docs/API.md`], ['Changelog', `${REPO}/blob/main/CHANGELOG.md`]]],
           ['Trust', [['Security policy', `${REPO}/blob/main/SECURITY.md`], ['Threat model', `${REPO}/blob/main/docs/SANDBOX-THREAT-MODEL.md`], ['Roadmap', `${REPO}/blob/main/docs/ROADMAP.md`], ['License', `${REPO}/blob/main/LICENSE`], ['Docs', '/docs'], ['Pricing', '/pricing']]],
         ].map(([h, l]) => <nav key={h} aria-label={h}><h4>{h}</h4>{l.map(([t, u]) => <a key={t} href={u} {...(u[0] === '#' ? {} : { target: '_blank', rel: 'noreferrer' })}>{t}</a>)}</nav>)}

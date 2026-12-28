@@ -1,12 +1,7 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import PixelCard from './rb/PixelCard';
-import AgentRelay from './rb/AgentRelay';
 import Reveal from './rb/AnimatedContent';
-const red = '/landing/red.webp';
-const blue = '/landing/blue.webp';
-const green = '/landing/green.webp';
-const yellow = '/landing/yellow.webp';
 
 const Win = ({ title, badge, children }) => (
   <div className="win"><div className="bar"><i /><i /><i /><span>{title}</span>{badge && <em>{badge}</em>}</div>{children}</div>
@@ -15,40 +10,6 @@ const Win = ({ title, badge, children }) => (
 const Code = ({ lines }) => (
   <pre className="code">{lines.map((l, i) => { const [c, t] = Array.isArray(l) ? l : ['', l]; return <span key={i} className={c}>{t || ' '}</span>; })}</pre>
 );
-
-const TEAM = [
-  { id: 'red', img: red, name: 'Red', task: 'The attacker', color: '#ff6b74', out: 'Where to look first', sub: 'Priority list', next: 'sandboxed exploit validation' },
-  { id: 'blue', img: blue, name: 'Blue', task: 'The defender', color: '#6ea0ff', out: 'New vs fixed', sub: 'Regression report', next: 'alert routing' },
-  { id: 'green', img: green, name: 'Green', task: 'The fixer', color: '#5fd693', out: 'Upgrade plan', sub: 'With proof', next: 'code patches' },
-  { id: 'yellow', img: yellow, name: 'Yellow', task: 'The coordinator', color: '#ffcc4d', out: 'Scheduled report', sub: 'Always running', next: 'Slack and Teams alerts' },
-];
-
-function Team() {
-  const [i, setI] = useState(0);
-  const [held, setHeld] = useState(false);
-  useEffect(() => {
-    if (held || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const t = setInterval(() => setI(v => (v + 1) % TEAM.length), 3200);
-    return () => clearInterval(t);
-  }, [held]);
-  const pick = id => setI(TEAM.findIndex(a => a.id === id));
-  const agent = TEAM[i];
-  return (
-    <div className="flow" style={{ '--c': agent.color }} onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)}>
-      <div className="flip"><AgentRelay reverse label="" width={340} spacing={22} value={agent.id} onChange={pick}
-        agents={TEAM.map(a => ({ ...a, icon: <img src={a.img} alt="" /> }))} /></div>
-      <div className="repo">
-        <div className="tag">source code</div>
-        <b>your-org / app</b>
-        <Code lines={['api/auth.py', 'web/query.ts', ['hl', 'requirements.txt'], 'config/settings.py', 'package.json']} />
-        <small>read, never executed</small>
-      </div>
-      <AgentRelay label="" width={340} spacing={22} value={agent.id} onChange={pick}
-        agents={TEAM.map(a => ({ id: a.id, name: a.out, task: a.sub, color: a.color, icon: <span>✓</span> }))} />
-      <p className="coming">{agent.name}, coming next: {agent.next}</p>
-    </div>
-  );
-}
 
 const PLANS = [
   ['Free', '$0', 'Secure your first projects.', ['5 scans and 5 fixes a day', 'Public repos without an account', 'Account for private repos and .zip', 'Security dashboard', 'Git connection and PRs, with quotas', 'Detailed results, limited history']],
@@ -134,12 +95,6 @@ export default function Sections() {
         </Win>
         <p className="hint">Illustration with sample data. Remediation covers pinned Python dependencies today.</p><Row><Go to="#top">Try it on your repo</Go><Go ghost to={`${G}/blob/main/docs/REMEDIATION.md`}>Learn more</Go></Row>
       </div>
-    </section></Reveal>
-
-    <Reveal><section id="team" className="mid">
-      <h2>Meet your purple team</h2>
-      <p>Four agents work from the same source code. Pick one to follow what it hands back.</p>
-      <Team /><Row><Go to="#plans">Get your purple team</Go><Login /></Row>
     </section></Reveal>
 
     <Reveal><section className="duo">
