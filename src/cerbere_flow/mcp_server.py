@@ -97,7 +97,10 @@ def audit_github(
 
 
 @mcp.tool()
-def plan_fixes(path: str = ".", engines: str = "semgrep,trivy,osv,gitleaks,hardening,checkov,zizmor") -> dict[str, Any]:
+def plan_fixes(
+    path: str = ".",
+    engines: str = "semgrep,trivy,osv,gitleaks,hardening,checkov,zizmor",
+) -> dict[str, Any]:
     """Dry run: propose dependency fixes, re-audit a copy and prove them. Files are not changed.
 
     Returns a unified diff you can apply yourself when ``ready_for_pr`` is true.
