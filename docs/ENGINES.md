@@ -21,6 +21,26 @@ out-of-band, record its build timestamp and digest, and define a maximum
 acceptable database age. The CLI adapter must not silently fetch a database
 from an untrusted repository context.
 
+## OSV-Scanner
+
+OSV-Scanner checks supported dependency lockfiles against a locally provisioned OSV
+vulnerability database. Audits run with `--offline`; repository manifests and package
+metadata are not sent to OSV.dev. The worker rejects a missing database and a database
+older than `GREPURPL_OSV_MAX_DB_AGE_HOURS` (default 72 hours). Set
+`GREPURPL_OSV_CACHE_DIR` and `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY` to the same
+provisioned cache path. Refresh the cache out of band and rebuild/redeploy workers.
+
+OSV and Trivy overlap in dependency coverage but use different advisory data and
+parsers. Their findings are kept as separate evidence sources rather than silently
+deduplicated. A clean OSV result applies only to supported lockfiles and ecosystems.
+
+## Checkov
+
+Checkov runs its built-in IaC policies against Terraform, Kubernetes, Docker and
+supported cloud configuration files. It uses JSON output, soft-fail semantics so
+policy findings remain data rather than process failures, and disables remote policy
+downloads. Findings are policy failures, not proof of exploitability.
+
 ## Gitleaks
 
 Secret scanning runs `gitleaks dir` on the isolated workspace with `--redact=100`, so secret
@@ -65,7 +85,7 @@ engine or deployment-specific review.
 
 ## Engine selection
 
-`--engines semgrep,trivy,gitleaks,hardening` (default all four). An engine that is not selected is still counted as
+`--engines semgrep,trivy,osv,gitleaks,hardening,checkov` (default all six). An engine that is not selected is still counted as
 applicable-but-not-run, so the numeric score stays withheld.
 
 ## Status semantics
