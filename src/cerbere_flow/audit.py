@@ -327,7 +327,7 @@ def _assess(
 
 
 def audit_domain(url: str) -> AuditReport:
-    """Assess one explicitly supplied public web origin without crawling or exploitation."""
+    """Assess one explicitly supplied public web origin using passive checks only."""
     origin, host = normalize_domain_url(url)
     commit_sha = "sha256:" + hashlib.sha256(origin.encode()).hexdigest()
     results = (
