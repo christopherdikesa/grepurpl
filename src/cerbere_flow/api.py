@@ -27,8 +27,8 @@ from cerbere_flow import __version__
 from cerbere_flow.api_extra import register_platform_routes
 from cerbere_flow.audit import ALL_ENGINES
 from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, PUBLIC_ACTOR, QuotaExceeded
-from cerbere_flow.repository import parse_public_github_url
 from cerbere_flow.domain import normalize_domain_url
+from cerbere_flow.repository import parse_public_github_url
 
 MAX_UPLOAD_BYTES = 50_000_000
 _ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06")
