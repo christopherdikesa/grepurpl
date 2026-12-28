@@ -114,6 +114,20 @@ class PostgresAuditStore:
             raise ValueError("Stored audit report is not a JSON object")
         return report
 
+    def get_remediation_source(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None:
+        """Return the source coordinates for an actor-owned completed GitHub audit."""
+        owner = _owner(actor_id)
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            row = connection.execute(
+                """
+                SELECT source_kind, source_ref, repository, commit_sha, engines
+                FROM audits
+                WHERE id = %s AND actor_id = %s AND status = 'completed'
+                """,
+                (audit_id, owner),
+            ).fetchone()
+        return None if row is None else dict(row)
+
     def list_findings(self, audit_id: UUID, *, actor_id: str) -> list[dict[str, Any]] | None:
         """List normalized findings; None means absent or not owned by actor."""
         owner = _owner(actor_id)
