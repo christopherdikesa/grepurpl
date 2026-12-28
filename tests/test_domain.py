@@ -1,6 +1,3 @@
-import socket
-from pathlib import Path
-
 import httpx
 
 from cerbere_flow.domain import normalize_domain_url, scan_domain
@@ -24,6 +21,7 @@ def test_reject_unsafe_domain_inputs() -> None:
 
 
 def test_scan_domain_reports_missing_headers(monkeypatch) -> None:
+    monkeypatch.setenv("GREPURPL_DOMAIN_SCAN_EGRESS_GUARD", "1")
     monkeypatch.setattr("cerbere_flow.domain._assert_public_dns", lambda host: None)
     response = httpx.Response(200, headers={"server": "nginx/1.2"}, request=httpx.Request("GET", "https://acme.com"))
     class FakeClient:
