@@ -436,7 +436,7 @@ function Dashboard() {
     const repo = p.report.repository;
     const source = audits.find((a) => a.audit_id === p.id)?.source_kind ?? "github";
     const fixes = p.findings.filter((f) => f.package && f.fixed_versions?.length);
-    const command = `grepurpl-fix ${source.includes("zip") ? "--zip app.zip" : repoUrl(repo)} --patch-out fix.diff`;
+    const command = source === "domain" ? "" : `grepurpl-fix ${source.includes("zip") ? "--zip app.zip" : repoUrl(repo)} --patch-out fix.diff`;
     const done = p.diff?.previous_audit_id ? p.diff.resolved?.length ?? 0 : 0;
     return (
       <section key={p.id} className="panel">
@@ -445,9 +445,12 @@ function Dashboard() {
           <li className="on"><b>Detected</b><p>{p.findings.length} open finding(s).</p><button className="b ghost" onClick={() => go("audit", p.id)}>See the evidence</button></li>
           <li className={fixes.length ? "on" : ""}><b>Proposed fix</b>
             {fixes.length ? <><pre>{fixes.map((f) => `+ ${f.package} ${f.fixed_versions?.[0]}   # ${f.evidence.file_path}`).join("\n")}</pre><p>To get a reviewable diff, run:</p><pre>{command}</pre><button className="b ghost" onClick={() => copy(command)}>Copy command</button></>
+              : source === "domain" ? <p>Domain-only findings require changes in the website or hosting configuration. Connect the corresponding source repository to enable code-level remediation.</p>
               : <p>No dependency upgrade to propose. Fix the code, or hand a finding to your coding agent.</p>}</li>
           <li><b>Rescan</b><p>After merging your fix, run the same checks again.</p>
-            {source.includes("zip") ? <button className="b ghost" onClick={() => go("scan")}>Upload the fixed .zip</button> : <button className="b" onClick={() => act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(repo) }) }, "Rescan queued.")}>Rescan now</button>}</li>
+            {source.includes("zip") ? <button className="b ghost" onClick={() => go("scan")}>Upload the fixed .zip</button>
+              : source === "domain" ? <button className="b" onClick={() => act("/v1/domain-audits", { method: "POST", body: JSON.stringify({ domain_url: `https://${repo}` }) }, "Domain rescan queued.")}>Rescan domain</button>
+              : <button className="b" onClick={() => act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(repo) }) }, "Rescan queued.")}>Rescan now</button>}</li>
           <li className={done ? "on" : ""}><b>Proof</b>{p.diff?.previous_audit_id ? <div className="delta"><span><strong>{done}</strong>resolved</span><span><strong>{p.diff.unchanged ?? 0}</strong>still there</span><span><strong>{p.diff.new?.length ?? 0}</strong>new</span></div> : <p>Appears after a second comparable scan.</p>}</li>
         </ol>
       </section>
