@@ -23,7 +23,7 @@ class GitHubAppConfig:
     allowed_repositories: tuple[str, ...]
 
     @classmethod
-    def from_env(cls, environ: dict[str, str]) -> "GitHubAppConfig | None":
+    def from_env(cls, environ: dict[str, str]) -> GitHubAppConfig | None:
         app_id = environ.get("GITHUB_APP_ID", "").strip()
         private_key = environ.get("GITHUB_APP_PRIVATE_KEY", "").strip().replace("\\n", "\n")
         installation = environ.get("GITHUB_APP_INSTALLATION_ID", "").strip()
