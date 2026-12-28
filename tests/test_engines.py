@@ -13,8 +13,8 @@ from cerbere_flow.engines import (
     parse_checkov_payload,
     parse_osv_payload,
     parse_semgrep_payload,
-    parse_zizmor_payload,
     parse_trivy_payload,
+    parse_zizmor_payload,
     run_semgrep,
     run_trivy_filesystem,
 )
@@ -427,3 +427,4 @@ def test_relative_scanner_paths_resolve_under_workspace(tmp_path: Path) -> None:
     assert engines._relative_path("./.github/workflows/ci.yml", tmp_path) == (
         ".github/workflows/ci.yml"
     )
+    assert engines._relative_path("../outside.txt", tmp_path) == "outside.txt"
