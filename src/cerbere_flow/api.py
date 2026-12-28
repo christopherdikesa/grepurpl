@@ -72,6 +72,12 @@ class SubmitDomain(BaseModel):
     domain_url: str = Field(min_length=1, max_length=2048)
 
 
+class SubmitComprehensive(BaseModel):
+    repository_url: str = Field(min_length=1, max_length=2048)
+    domain_url: str = Field(min_length=1, max_length=2048)
+    engines: list[str] | None = None
+
+
 def _reject_anonymous_request() -> str:
     """Default-deny authentication dependency."""
     raise HTTPException(
@@ -192,6 +198,35 @@ def create_app(
                 source_kind="domain",
                 repository=host,
                 source_ref=origin,
+                max_active=max_active_jobs,
+            )
+        except QuotaExceeded as exc:
+            raise _too_many_audits() from exc
+        response.headers["Location"] = f"/v1/audits/{audit_id}"
+        return {"audit_id": str(audit_id), "status": "queued"}
+
+
+    @app.post("/v1/comprehensive-audits", status_code=status.HTTP_202_ACCEPTED)
+    def submit_comprehensive(
+        body: SubmitComprehensive,
+        response: Response,
+        actor_id: str = Depends(authenticated_actor),
+    ) -> dict[str, str]:
+        try:
+            repository = parse_public_github_url(body.repository_url)
+            origin, _host = normalize_domain_url(body.domain_url)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            audit_id = store.create_job(
+                actor_id=actor_id,
+                source_kind="github_domain",
+                repository=repository.full_name,
+                source_ref=json.dumps({
+                    "repository_url": f"https://github.com/{repository.full_name}",
+                    "domain_url": origin,
+                }),
+                engines=_engines(body.engines),
                 max_active=max_active_jobs,
             )
         except QuotaExceeded as exc:
