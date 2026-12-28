@@ -333,9 +333,12 @@ def audit_domain(url: str) -> AuditReport:
     )
     score = calculate_observed_score(result.findings, coverage)
     limitations = (
-        "External surface inspection is limited to the supplied origin and its initial HTTP response.",
-        "No crawling, port scanning, authentication testing, payload injection or exploit attempts were performed.",
-        "DNS was checked before the request; production workers must enforce outbound network policy to prevent SSRF and DNS rebinding.",
+        "External surface inspection is limited to the supplied origin "
+        "and its initial HTTP response.",
+        "No crawling, port scanning, authentication testing, payload injection "
+        "or exploit attempts were performed.",
+        "DNS was checked before the request; production workers must enforce "
+        "outbound network policy to prevent SSRF and DNS rebinding.",
         "A clean result is not proof that the website is secure.",
     )
     return AuditReport(
@@ -367,10 +370,18 @@ def audit_repository_and_domain(
     domain_report = audit_domain(domain_url)
     combined_engines = code_report.engines + domain_report.engines
     coverage = CheckCoverage(
-        applicable_checks=code_report.coverage.applicable_checks + domain_report.coverage.applicable_checks,
-        executed_checks=code_report.coverage.executed_checks + domain_report.coverage.executed_checks,
-        failed_checks=code_report.coverage.failed_checks + domain_report.coverage.failed_checks,
-        skipped_checks=code_report.coverage.skipped_checks + domain_report.coverage.skipped_checks,
+        applicable_checks=(
+            code_report.coverage.applicable_checks + domain_report.coverage.applicable_checks
+        ),
+        executed_checks=(
+            code_report.coverage.executed_checks + domain_report.coverage.executed_checks
+        ),
+        failed_checks=(
+            code_report.coverage.failed_checks + domain_report.coverage.failed_checks
+        ),
+        skipped_checks=(
+            code_report.coverage.skipped_checks + domain_report.coverage.skipped_checks
+        ),
     )
     excluded = code_report.non_scored_findings
     findings = tuple(item for engine in combined_engines for item in engine.findings)
