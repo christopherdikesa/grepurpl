@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
-import json
 import os
 import socket
 import subprocess
@@ -17,9 +16,9 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from cerbere_flow.engines import _decode_json, _digest, _run_raw
-
 import httpx
+
+from cerbere_flow.engines import _decode_json, _digest, _run_raw
 
 from cerbere_flow.engines import EngineResult
 from cerbere_flow.models import Evidence, Finding, FindingStatus, Severity
@@ -219,7 +218,10 @@ def parse_zap_payload(
     """Convert ZAP baseline JSON alerts to normalized findings; discard query values."""
     sites = payload.get("site")
     if not isinstance(sites, list):
-        return EngineResult("owasp_zap", scanner_version, "error", (), "Invalid ZAP report: site must be an array")
+        return EngineResult(
+            "owasp_zap", scanner_version, "error", (),
+            "Invalid ZAP report: site must be an array",
+        )
     findings: dict[str, Finding] = {}
     malformed = 0
     for site in sites:
@@ -240,7 +242,11 @@ def parse_zap_payload(
                 malformed += 1
                 continue
             instances = alert.get("instances", [])
-            instance = instances[0] if isinstance(instances, list) and instances and isinstance(instances[0], dict) else {}
+            instance = (
+                instances[0]
+                if isinstance(instances, list) and instances and isinstance(instances[0], dict)
+                else {}
+            )
             raw_uri = instance.get("uri", "")
             path = "/"
             if isinstance(raw_uri, str):
@@ -300,7 +306,10 @@ def run_zap_baseline(
 
         binary = shutil.which("zap-baseline.py")
         if binary is None:
-            return EngineResult("owasp_zap", scanner_version, "unavailable", (), "OWASP ZAP baseline script not installed")
+            return EngineResult(
+                "owasp_zap", scanner_version, "unavailable", (),
+                "OWASP ZAP baseline script not installed",
+            )
         with tempfile.TemporaryDirectory(prefix="grepurpl-zap-") as temporary:
             temp = Path(temporary)
             report_path = temp / "zap-report.json"
@@ -328,13 +337,22 @@ def run_zap_baseline(
             except (OSError, ValueError) as exc:
                 return EngineResult("owasp_zap", scanner_version, "error", (), str(exc))
             if not isinstance(payload, dict):
-                return EngineResult("owasp_zap", scanner_version, "error", (), "ZAP report root must be an object")
+                return EngineResult(
+                    "owasp_zap", scanner_version, "error", (),
+                    "ZAP report root must be an object",
+                )
             return parse_zap_payload(
                 payload, host=host, commit_sha=commit_sha, scanner_version=scanner_version,
             )
     except FileNotFoundError:
-        return EngineResult("owasp_zap", scanner_version, "unavailable", (), "OWASP ZAP baseline script not installed")
+        return EngineResult(
+            "owasp_zap", scanner_version, "unavailable", (),
+            "OWASP ZAP baseline script not installed",
+        )
     except subprocess.TimeoutExpired:
-        return EngineResult("owasp_zap", scanner_version, "timeout", (), "OWASP ZAP baseline scan timed out")
+        return EngineResult(
+            "owasp_zap", scanner_version, "timeout", (),
+            "OWASP ZAP baseline scan timed out",
+        )
     except (OSError, ValueError) as exc:
         return EngineResult("owasp_zap", scanner_version, "error", (), str(exc))
