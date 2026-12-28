@@ -202,9 +202,9 @@ class PostgresAuditStore:
     ) -> UUID:
         """Queue an audit. The per-actor quota check and insert are atomic."""
         owner = _owner(actor_id)
-        if source_kind not in ("github", "zip", "domain"):
+        if source_kind not in ("github", "zip", "domain", "github_domain"):
             raise ValueError("Unsupported source kind for queued audits")
-        if source_kind in ("github", "domain") and not source_ref:
+        if source_kind in ("github", "domain", "github_domain") and not source_ref:
             raise ValueError("A source URL is required")
         if source_kind == "zip" and not upload_path:
             raise ValueError("An uploaded archive path is required")
