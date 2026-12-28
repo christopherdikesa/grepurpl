@@ -39,7 +39,7 @@ actor is never read from the request body or query string.
 | --- | --- | --- |
 | GET | `/health` | Public process health |
 | POST | `/v1/audits` | Queue an audit of a public GitHub repository |
-| POST | `/v1/audits/zip` | Queue an audit of an uploaded ZIP (raw body) |
+| POST | `/v1/audits/zip` | Queue an audit of an uploaded ZIP (raw body) |\n| POST | `/v1/domain-audits` | Queue a conservative assessment of one public web origin |
 | GET | `/v1/audits` | List the actor's audits, newest first (keyset pagination) |
 | GET | `/v1/audits/{id}` | Report when completed; `202` + state while queued/running; state + error when failed |
 | GET | `/v1/audits/{id}/findings` | Normalized findings, ordered critical to info |
@@ -54,7 +54,21 @@ curl -X POST https://api.example.com/v1/audits \
 ```
 
 Only canonical `https://github.com/OWNER/REPO` URLs are accepted (anything else is a 422, which
-is the SSRF boundary). `engines` is optional (default: all of `semgrep`, `trivy`, `gitleaks`).
+is the SSRF boundary). `engines` is optional (default: all of `semgrep`, `trivy`, `gitleaks`, `hardening`).
+
+### Submitting a domain
+
+```bash
+curl -X POST https://api.example.com/v1/domain-audits \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"domain_url": "https://www.example.com"}'
+```
+
+The worker inspects only the supplied origin's initial HTTP response. It does not crawl, scan
+ports, authenticate, inject payloads or attempt exploitation. Domain scanning stays unavailable
+until the operator sets `GREPURPL_DOMAIN_SCAN_EGRESS_GUARD=1` **after** enforcing outbound
+network restrictions for the worker. DNS preflight alone cannot prevent DNS rebinding; use a
+network-level egress policy that blocks private, loopback, link-local and metadata destinations.
 
 ### Uploading a ZIP
 
