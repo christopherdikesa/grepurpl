@@ -395,12 +395,22 @@ def test_zizmor_parser_maps_workflow_location_and_severity(tmp_path: Path) -> No
         "ident": "template-injection",
         "desc": "Untrusted pull request input reaches a shell command.",
         "determinations": {"severity": "High", "confidence": "High"},
-        "locations": [{
-            "symbolic": {
-                "key": {"Local": {"verbatim_path": "./.github/workflows/ci.yml"}}
+        "locations": [
+            {
+                "symbolic": {
+                    "key": {"Local": {"verbatim_path": "./.github/workflows/ci.yml"}},
+                    "kind": "Hidden",
+                },
+                "concrete": {"location": {"start_point": {"row": 0, "column": 0}}},
             },
-            "concrete": {"location": {"start_point": {"row": 1, "column": 4}}},
-        }],
+            {
+                "symbolic": {
+                    "key": {"Local": {"verbatim_path": "./.github/workflows/ci.yml"}},
+                    "kind": "Primary",
+                },
+                "concrete": {"location": {"start_point": {"row": 1, "column": 4}}},
+            },
+        ],
     }]
     result = parse_zizmor_payload(
         payload, root=tmp_path, commit_sha=SHA, scanner_version="1.33.1"
