@@ -17,11 +17,18 @@ from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 
 from cerbere_flow.api import create_app
 from cerbere_flow.auth import create_oidc_actor_dependency
 from cerbere_flow.platform_store import PostgresPlatformStore
+from cerbere_flow.github_app import (
+    GitHubAppConfig,
+    check_installation_repository,
+    public_check_result,
+)
+from cerbere_flow.repository import parse_public_github_url
+from pydantic import BaseModel, Field
 
 
 def _required(environ: Mapping[str, str], name: str) -> str:
@@ -78,7 +85,7 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
     if upload_dir is not None:
         upload_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     origins = [o.strip() for o in env.get("CERBERE_CORS_ORIGINS", "").split(",") if o.strip()]
-    return create_app(
+    app = create_app(
         PostgresPlatformStore(_required(env, "CERBERE_DATABASE_URL")),
         actor_dependency=actor_dependency,
         upload_dir=upload_dir,
@@ -90,3 +97,29 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
             if value.strip()
         ),
     )
+    github_app_config = GitHubAppConfig.from_env(dict(env))
+
+    class GitHubAppCheckRequest(BaseModel):
+        repository_url: str = Field(min_length=1, max_length=2048)
+
+    @app.post("/v1/github/app/check")
+    def check_github_app(
+        body: GitHubAppCheckRequest,
+        actor_id: str = Depends(actor_dependency),
+    ) -> dict[str, object]:
+        # The OIDC dependency establishes the caller identity; never accept actor IDs
+        # from request data. Installation tokens remain inside this backend.
+        if not actor_id.strip():
+            raise HTTPException(status_code=401, detail="Authentication required")
+        if github_app_config is None:
+            raise HTTPException(status_code=503, detail="GitHub App is not configured")
+        try:
+            repository = parse_public_github_url(body.repository_url)
+            result = check_installation_repository(github_app_config, repository.full_name)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return public_check_result(result)
+
+    return app
