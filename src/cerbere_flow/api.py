@@ -192,7 +192,10 @@ def create_app(
         actor_id: str = Depends(authenticated_actor),
     ) -> dict[str, str]:
         if not body.authorization_confirmed:
-            raise HTTPException(status_code=403, detail="Confirm that you own or are authorized to assess this domain")
+            raise HTTPException(
+                status_code=403,
+                detail="Confirm that you own or are authorized to assess this domain",
+            )
         try:
             origin, host = normalize_domain_url(body.domain_url)
         except ValueError as exc:
@@ -221,7 +224,7 @@ def create_app(
             raise HTTPException(status_code=403, detail="Confirm that you own or are authorized to assess this domain")
         try:
             repository = parse_public_github_url(body.repository_url)
-            origin, _host = normalize_domain_url(body.domain_url)
+            origin, _ = normalize_domain_url(body.domain_url)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         try:
