@@ -43,7 +43,7 @@ RUN set -eux; cd /tmp; \
     mkdir -p /opt/zap; tar xzf zap.tgz -C /opt/zap --strip-components=1; \
     ZAP_LAUNCHER="$(find /opt/zap -type f -name zap.sh -print -quit)"; \
     test -n "$ZAP_LAUNCHER"; printf '#!/bin/sh\nexec "%s" "$@"\n' "$ZAP_LAUNCHER" > /usr/local/bin/zap.sh; chmod 0755 /usr/local/bin/zap.sh; \
-    rm -f /tmp/*
+    rm -rf /tmp/*
 
 RUN pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" "checkov==${CHECKOV_VERSION}"
 
