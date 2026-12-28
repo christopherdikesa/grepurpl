@@ -112,7 +112,9 @@ def _require_ownership(store: JobStore, job: AuditJob) -> None:
         source = targets.get("domain_url", "") if isinstance(targets, dict) else ""
     host = ownership.normalize_target("domain", source)
     claim = store.get_claim(job.actor_id, "domain", host)
-    if claim is None or claim.get("verified_at") is None or not ownership.check(\n        "domain", host, claim["token"]\n    ):
+    if claim is None or claim.get("verified_at") is None or not ownership.check(
+        "domain", host, claim["token"]
+    ):
         raise ValueError("Domain ownership could not be verified")
 
 
@@ -186,7 +188,8 @@ def run_worker(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="cerbere-worker", description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(prog="cerbere-worker", description=__doc__.split("
+")[0])
     parser.add_argument("--rules", type=Path, default=Path("rules/semgrep.yml"))
     parser.add_argument(
         "--workspace-dir", type=Path, help="Parent directory for temporary workspaces"
