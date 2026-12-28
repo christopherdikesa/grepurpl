@@ -8,9 +8,15 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import json
 import os
 import socket
+import subprocess
+import tempfile
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
+
+from cerbere_flow.engines import _decode_json, _digest, _run_raw
 
 import httpx
 
@@ -190,3 +196,144 @@ def scan_domain(url: str, *, commit_sha: str, client: httpx.Client | None = None
     finally:
         if own_client and "session" in locals():
             session.close()
+
+
+def _zap_severity(raw: object) -> Severity:
+    return {
+        "0": Severity.INFO,
+        "1": Severity.LOW,
+        "2": Severity.MEDIUM,
+        "3": Severity.HIGH,
+        "4": Severity.CRITICAL,
+    }.get(str(raw), Severity.UNKNOWN)
+
+
+def parse_zap_payload(
+    payload: dict[str, object],
+    *,
+    host: str,
+    commit_sha: str,
+    scanner_version: str,
+) -> EngineResult:
+    """Convert ZAP baseline JSON alerts to normalized findings; discard query values."""
+    sites = payload.get("site")
+    if not isinstance(sites, list):
+        return EngineResult("owasp_zap", scanner_version, "error", (), "Invalid ZAP report: site must be an array")
+    findings: dict[str, Finding] = {}
+    malformed = 0
+    for site in sites:
+        if not isinstance(site, dict):
+            malformed += 1
+            continue
+        alerts = site.get("alerts", [])
+        if not isinstance(alerts, list):
+            malformed += 1
+            continue
+        for alert in alerts:
+            if not isinstance(alert, dict):
+                malformed += 1
+                continue
+            plugin_id = alert.get("pluginid")
+            name = alert.get("alert")
+            if not isinstance(plugin_id, str) or not isinstance(name, str):
+                malformed += 1
+                continue
+            instances = alert.get("instances", [])
+            instance = instances[0] if isinstance(instances, list) and instances and isinstance(instances[0], dict) else {}
+            raw_uri = instance.get("uri", "")
+            path = "/"
+            if isinstance(raw_uri, str):
+                try:
+                    parsed = urlsplit(raw_uri)
+                    path = parsed.path or "/"
+                except ValueError:
+                    path = "/"
+            confidence = str(alert.get("confidence") or "Unknown")
+            description = str(alert.get("desc") or alert.get("description") or name)[:3000]
+            evidence_hash = _digest(f"zap|{host}|{plugin_id}|{path}|{confidence}")
+            fingerprint = _digest(f"zap|{plugin_id}|{path}")
+            cwe = alert.get("cweid")
+            cwe_ids = (f"CWE-{cwe}",) if str(cwe).isdigit() and str(cwe) != "0" else ()
+            findings.setdefault(evidence_hash, Finding(
+                finding_id=evidence_hash,
+                title=name[:300],
+                severity=_zap_severity(alert.get("riskcode")),
+                status=FindingStatus.DETECTED,
+                description=description,
+                evidence=Evidence(
+                    source="owasp-zap", rule_id=plugin_id,
+                    scanner_version=scanner_version, commit_sha=commit_sha,
+                    evidence_hash=evidence_hash, file_path=path,
+                    fingerprint=fingerprint,
+                ),
+                cwe_ids=cwe_ids,
+            ))
+    if malformed:
+        return EngineResult(
+            "owasp_zap", scanner_version, "partial_failure", tuple(findings.values()),
+            f"ZAP report may be incomplete: {malformed} malformed record(s)",
+        )
+    return EngineResult("owasp_zap", scanner_version, "success", tuple(findings.values()))
+
+
+def run_zap_baseline(
+    url: str,
+    *,
+    commit_sha: str,
+    timeout_seconds: int = 240,
+    scanner_version: str = "2.17.1",
+) -> EngineResult:
+    """Run OWASP ZAP's passive baseline spider; active scanning and payload attacks are disabled."""
+    if os.environ.get("GREPURPL_DOMAIN_SCAN_EGRESS_GUARD") != "1":
+        return EngineResult(
+            "owasp_zap", scanner_version, "unavailable", (),
+            "ZAP domain assessment is disabled until worker outbound network policy is configured.",
+        )
+    try:
+        origin, host = normalize_domain_url(url)
+        _assert_public_dns(host)
+    except ValueError as exc:
+        return EngineResult("owasp_zap", scanner_version, "error", (), str(exc))
+    try:
+        import shutil
+
+        binary = shutil.which("zap-baseline.py")
+        if binary is None:
+            return EngineResult("owasp_zap", scanner_version, "unavailable", (), "OWASP ZAP baseline script not installed")
+        with tempfile.TemporaryDirectory(prefix="grepurpl-zap-") as temporary:
+            temp = Path(temporary)
+            report_path = temp / "zap-report.json"
+            command = [
+                "zap-baseline.py", "-t", origin, "-J", str(report_path),
+                "-m", "1", "-I", "-silent",
+            ]
+            code, _, detail = _run_raw(
+                command,
+                cwd=temp,
+                timeout_seconds=timeout_seconds,
+                max_output_bytes=1_000_000,
+                extra_env={"HOME": str(temp), "ZAP_HOME": str(temp / "zap-home")},
+            )
+            if code not in (0, 1, 2):
+                return EngineResult(
+                    "owasp_zap", scanner_version, "error", (),
+                    "ZAP baseline scan failed" + (f": {detail}" if detail else ""),
+                )
+            try:
+                raw = report_path.read_bytes()
+                if len(raw) > 20_000_000:
+                    raise ValueError("ZAP report exceeded configured size limit")
+                payload = _decode_json(raw, code, detail)
+            except (OSError, ValueError) as exc:
+                return EngineResult("owasp_zap", scanner_version, "error", (), str(exc))
+            if not isinstance(payload, dict):
+                return EngineResult("owasp_zap", scanner_version, "error", (), "ZAP report root must be an object")
+            return parse_zap_payload(
+                payload, host=host, commit_sha=commit_sha, scanner_version=scanner_version,
+            )
+    except FileNotFoundError:
+        return EngineResult("owasp_zap", scanner_version, "unavailable", (), "OWASP ZAP baseline script not installed")
+    except subprocess.TimeoutExpired:
+        return EngineResult("owasp_zap", scanner_version, "timeout", (), "OWASP ZAP baseline scan timed out")
+    except (OSError, ValueError) as exc:
+        return EngineResult("owasp_zap", scanner_version, "error", (), str(exc))
