@@ -188,7 +188,7 @@ def test_inbox_is_per_user_newest_first_and_validated(dsn) -> None:  # type: ign
         store.add_message(actor_id="alice", sender="user", body="x" * 4001)
 
 
-def test_ownership_claims_badges_and_latest_report_are_persisted(dsn) -> None:  # type: ignore[no-untyped-def]
+def test_ownership_claims_badges_and_latest_report_are_persisted(dsn) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
     import time
     from dataclasses import replace
 
