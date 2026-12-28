@@ -71,11 +71,13 @@ class SubmitRepository(BaseModel):
 
 class SubmitDomain(BaseModel):
     domain_url: str = Field(min_length=1, max_length=2048)
+    authorization_confirmed: bool = False
 
 
 class SubmitComprehensive(BaseModel):
     repository_url: str = Field(min_length=1, max_length=2048)
     domain_url: str = Field(min_length=1, max_length=2048)
+    authorization_confirmed: bool = False
     engines: list[str] | None = None
 
 
@@ -189,6 +191,8 @@ def create_app(
         response: Response,
         actor_id: str = Depends(authenticated_actor),
     ) -> dict[str, str]:
+        if not body.authorization_confirmed:
+            raise HTTPException(status_code=403, detail="Confirm that you own or are authorized to assess this domain")
         try:
             origin, host = normalize_domain_url(body.domain_url)
         except ValueError as exc:
@@ -213,6 +217,8 @@ def create_app(
         response: Response,
         actor_id: str = Depends(authenticated_actor),
     ) -> dict[str, str]:
+        if not body.authorization_confirmed:
+            raise HTTPException(status_code=403, detail="Confirm that you own or are authorized to assess this domain")
         try:
             repository = parse_public_github_url(body.repository_url)
             origin, _host = normalize_domain_url(body.domain_url)
