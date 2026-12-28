@@ -35,7 +35,7 @@ RUN set -eux; cd /tmp; \
     echo "422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58  zap.tgz" | sha256sum --check -; \
     mkdir -p /opt/zap; tar xzf zap.tgz -C /opt/zap --strip-components=1; \
     ZAP_SCRIPT="$(find /opt/zap -type f -name zap-baseline.py -print -quit)"; \
-    test -n "$ZAP_SCRIPT"; ln -s "$ZAP_SCRIPT" /usr/local/bin/zap-baseline.py; \
+    test -n "$ZAP_SCRIPT"; printf '#!/bin/sh\nexec python3 "%s" "$@"\n' "$ZAP_SCRIPT" > /usr/local/bin/zap-baseline.py; chmod 0755 /usr/local/bin/zap-baseline.py; \
     rm -f /tmp/*
 
 RUN pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" "checkov==${CHECKOV_VERSION}"
