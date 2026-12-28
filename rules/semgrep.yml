@@ -140,3 +140,112 @@ rules:
       - pattern: fetch($URL, ...)
       - pattern: axios.get($URL, ...)
       - pattern: axios.post($URL, ...)
+
+  - id: grepurpl.go.sql-string-concatenation
+    languages: [go]
+    severity: WARNING
+    message: SQL query is assembled with string concatenation; use parameterized query arguments.
+    metadata:
+      category: security
+      cwe: ["CWE-89"]
+    pattern-either:
+      - pattern: $DB.Query($QUERY + $VALUE)
+      - pattern: $DB.QueryRow($QUERY + $VALUE)
+      - pattern: $DB.Exec($QUERY + $VALUE)
+  - id: grepurpl.go.shell-command-injection
+    languages: [go]
+    severity: ERROR
+    message: Shell command is passed to sh -c; avoid interpolating untrusted input.
+    metadata:
+      category: security
+      cwe: ["CWE-78"]
+    pattern-either:
+      - pattern: exec.Command("sh", "-c", $COMMAND, ...)
+      - pattern: exec.Command("bash", "-c", $COMMAND, ...)
+  - id: grepurpl.java.sql-string-concatenation
+    languages: [java]
+    severity: WARNING
+    message: SQL statement is assembled using string concatenation; use PreparedStatement parameters.
+    metadata:
+      category: security
+      cwe: ["CWE-89"]
+    pattern-either:
+      - pattern: $STMT.executeQuery($QUERY + $VALUE)
+      - pattern: $STMT.executeUpdate($QUERY + $VALUE)
+      - pattern: $STMT.execute($QUERY + $VALUE)
+  - id: grepurpl.java.runtime-command-injection
+    languages: [java]
+    severity: ERROR
+    message: Runtime.exec receives a dynamically composed command string.
+    metadata:
+      category: security
+      cwe: ["CWE-78"]
+    pattern: Runtime.getRuntime().exec($COMMAND + $VALUE)
+  - id: grepurpl.php.sql-string-concatenation
+    languages: [php]
+    severity: WARNING
+    message: SQL query is assembled using concatenation; use parameterized statements.
+    metadata:
+      category: security
+      cwe: ["CWE-89"]
+    pattern-either:
+      - pattern: $DB->query($QUERY . $VALUE)
+      - pattern: mysqli_query($CONN, $QUERY . $VALUE)
+      - pattern: $DB->exec($QUERY . $VALUE)
+  - id: grepurpl.php.dynamic-eval
+    languages: [php]
+    severity: ERROR
+    message: eval() executes dynamically supplied PHP code.
+    metadata:
+      category: security
+      cwe: ["CWE-95"]
+    pattern: eval($VALUE)
+  - id: grepurpl.ruby.dynamic-eval
+    languages: [ruby]
+    severity: ERROR
+    message: eval() executes dynamically supplied Ruby code.
+    metadata:
+      category: security
+      cwe: ["CWE-95"]
+    pattern-either:
+      - pattern: eval($VALUE)
+      - pattern: instance_eval($VALUE)
+      - pattern: class_eval($VALUE)
+  - id: grepurpl.ruby.sql-string-concatenation
+    languages: [ruby]
+    severity: WARNING
+    message: SQL statement is dynamically assembled; use parameterized query APIs.
+    metadata:
+      category: security
+      cwe: ["CWE-89"]
+    pattern-either:
+      - pattern: $DB.execute($QUERY + $VALUE)
+      - pattern: $DB.exec_query($QUERY + $VALUE)
+  - id: grepurpl.rust.shell-command-injection
+    languages: [rust]
+    severity: ERROR
+    message: Shell command is constructed through sh -c; avoid passing untrusted command strings.
+    metadata:
+      category: security
+      cwe: ["CWE-78"]
+    pattern-either:
+      - pattern: std::process::Command::new("sh").arg("-c").arg($COMMAND)
+      - pattern: Command::new("sh").arg("-c").arg($COMMAND)
+  - id: grepurpl.csharp.sql-string-concatenation
+    languages: [csharp]
+    severity: WARNING
+    message: SQL command text is assembled using string concatenation; use parameters.
+    metadata:
+      category: security
+      cwe: ["CWE-89"]
+    pattern-either:
+      - pattern: new SqlCommand($QUERY + $VALUE, ...)
+      - pattern: new SqlCommand($QUERY + $VALUE)
+  - id: grepurpl.csharp.process-start-command-injection
+    languages: [csharp]
+    severity: ERROR
+    message: Process.Start receives a dynamically composed command string.
+    metadata:
+      category: security
+      cwe: ["CWE-78"]
+    pattern: Process.Start($FILE, $ARGUMENTS + $VALUE)
