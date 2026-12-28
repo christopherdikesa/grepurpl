@@ -47,6 +47,8 @@ A clean scan is not proof that software is secure. A static finding is not autom
 | Static analysis using local Semgrep rules | Available for selected Python, JavaScript and TypeScript patterns |
 | Dependency vulnerability analysis | Trivy, using a freshness-checked offline database |
 | Secret detection | Gitleaks; secret values are redacted and discarded |
+| Configuration hardening | Built-in checks for GitHub Actions, Docker/Compose, Kubernetes, Terraform and web configuration |
+| External domain assessment | Initial-response TLS, HTTP headers and cookie checks; requires operator-enforced worker egress policy |
 | Normalised evidence and stable finding fingerprints | Available |
 | Before/after comparison | Available; refuses incomplete or incompatible comparisons |
 | Audit API, PostgreSQL queue and worker | Available |
