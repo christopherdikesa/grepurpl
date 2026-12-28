@@ -18,6 +18,7 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./dashboard.css";
 import "./pro.css";
+import { buildReportHtml } from "./report";
 
 const icon = (I: typeof Home) => <I size={16} />;
 const MENU = [
@@ -75,99 +76,11 @@ function safeSupabase() {
 }
 
 
-const pdfEscape = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-}[char] ?? char));
-
 function openAuditPdf(detail: Detail, existingPopup?: Window): boolean {
-  const report = detail.report;
-  const findings = detail.findings ?? [];
-  const excluded = report.non_scored_findings ?? [];
-  const scored = findings.filter((finding) => !excluded.some((item) => item.finding_id && item.finding_id === finding.finding_id));
-  const levels = ["critical", "high", "medium", "low", "info", "unknown"];
-  const counts = Object.fromEntries(levels.map((level) => [level, scored.filter((f) => f.severity.toLowerCase() === level).length]));
-  const maxCount = Math.max(1, ...Object.values(counts));
-  const colors: Record<string, string> = { critical: "#991b1b", high: "#dc2626", medium: "#d97706", low: "#2563eb", info: "#64748b", unknown: "#94a3b8" };
-  const chart = levels.filter((level) => counts[level] > 0).map((level) =>
-    '<div class="bar-row"><span>' + pdfEscape(level.toUpperCase()) + '</span><div class="bar-track"><i style="width:' +
-    Math.max(2, Math.round((counts[level] / maxCount) * 100)) + '%;background:' + colors[level] +
-    '"></i></div><b>' + counts[level] + '</b></div>'
-  ).join("") || '<p class="muted">No findings were recorded in this audit.</p>';
-  const coverage = report.coverage;
-  const coveragePercent = coverage?.applicable_checks ? Math.round(coverage.executed_checks / coverage.applicable_checks * 100) : null;
-  const engines = report.engines ?? [];
-  const skippedEngineChecks = Math.max(0, 7 - engines.length) +
-    engines.filter((engine) => engine.status === "unavailable" || engine.status === "timeout").length;
-  const skippedNonEngineChecks = Math.max(0, (coverage?.skipped_checks ?? 0) - skippedEngineChecks);
-  const engineRows = engines.map((engine) =>
-    '<tr><td>' + pdfEscape(engine.engine) + '</td><td>' + pdfEscape(engine.status.replace(/_/g, " ")) +
-    '</td><td>' + pdfEscape(engine.version ?? "—") + '</td><td>' + pdfEscape(engine.error ?? "—") + '</td></tr>'
-  ).join("");
-  const inventory = report.inventory;
-  const technologies = inventory?.technologies ?? [];
-  const technologyNames = [...new Set(technologies.map((item) => item.name))];
-  const taintFlows = inventory?.taint_flows ?? [];
-  const renderFinding = (finding: Finding, index: number, excluded = false) => {
-    const evidence = finding.evidence;
-    const location = evidence.file_path
-      ? evidence.file_path + (evidence.start_line ? ':' + evidence.start_line + (evidence.end_line && evidence.end_line !== evidence.start_line ? '-' + evidence.end_line : '') : '')
-      : "File location not provided";
-    const fix = finding.fixed_versions?.length
-      ? '<p><b>Available upgrade:</b> ' + pdfEscape(finding.package ?? "Dependency") + ' → ' + pdfEscape(finding.fixed_versions.join(", ")) + '</p>'
-      : '<p><b>Next step:</b> Inspect the evidence, understand the code path or configuration involved, apply a targeted fix, then run the audit again.</p>';
-    return '<article class="finding"><div class="finding-head"><span class="pill ' + pdfEscape(finding.severity.toLowerCase()) + '">' +
-      pdfEscape(finding.severity.toUpperCase()) + '</span><span class="muted">' + (excluded ? "Not included in score" : "Finding " + (index + 1)) +
-      '</span></div><h3>' + pdfEscape(finding.title) + '</h3><p>' +
-      pdfEscape(finding.description || "The scanner reported this signal but did not provide a longer explanation.") +
-      '</p><dl><div><dt>Where</dt><dd><code>' + pdfEscape(location) + '</code></dd></div><div><dt>Detected by</dt><dd>' +
-      pdfEscape(evidence.source) + '</dd></div>' + (evidence.rule_id ? '<div><dt>Check</dt><dd><code>' + pdfEscape(evidence.rule_id) + '</code></dd></div>' : '') +
-      (finding.status ? '<div><dt>Evidence status</dt><dd>' + pdfEscape(finding.status.replace(/_/g, " ")) + '</dd></div>' : '') +
-      (finding.cwe_ids?.length ? '<div><dt>Weakness</dt><dd>' + pdfEscape(finding.cwe_ids.join(", ")) + '</dd></div>' : '') +
-      (finding.cvss_vector ? '<div><dt>CVSS vector</dt><dd><code>' + pdfEscape(finding.cvss_vector) + '</code></dd></div>' : '') +
-      '</dl>' + fix + '</article>';
-  };
-  const scoreText = report.score.score_status === "ready" && typeof report.score.score === "number" ? report.score.score + "/100" : "Not scored";
-  const diff = detail.diff;
-  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>GrePurpl security audit</title><style>' +
-  '@page{size:A4;margin:16mm 15mm 18mm}*{box-sizing:border-box}body{font:10pt/1.5 Arial,sans-serif;color:#172033}h1{font-size:25pt;margin:8px 0}h2{font-size:16pt;margin:0 0 10px}h3{font-size:12pt;margin:8px 0 5px}p{margin:5px 0 9px}.cover{padding:22px 0 18px;border-bottom:3px solid #7c3aed;margin-bottom:22px}.brand{font-weight:bold;color:#6d28d9;letter-spacing:2px}.sub,.muted{color:#64748b;font-size:8.5pt}.meta{display:flex;gap:18px;flex-wrap:wrap;margin-top:16px}.meta b{display:block;font-size:8pt;color:#64748b;text-transform:uppercase}.meta span{font-size:9pt;overflow-wrap:anywhere}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}.card{border:1px solid #e2e8f0;border-radius:8px;padding:11px}.card b{font-size:19pt;display:block}.card span{font-size:8pt;color:#64748b}.section{margin:22px 0;break-inside:avoid}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.bar-row{display:grid;grid-template-columns:78px 1fr 24px;gap:8px;align-items:center;margin:7px 0;font-size:8pt}.bar-track{height:9px;background:#f1f5f9;border-radius:9px;overflow:hidden}.bar-track i{display:block;height:100%}table{width:100%;border-collapse:collapse;font-size:8.5pt}th,td{text-align:left;padding:7px;border-bottom:1px solid #e2e8f0;vertical-align:top}th{background:#f8fafc}.finding{border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin:10px 0;break-inside:avoid}.finding-head{display:flex;justify-content:space-between}.pill{font-size:8pt;font-weight:bold;padding:3px 8px;border-radius:12px;background:#e2e8f0}.pill.critical,.pill.high{background:#fee2e2;color:#991b1b}.pill.medium{background:#fef3c7;color:#92400e}.pill.low{background:#dbeafe;color:#1d4ed8}.finding dl{margin:10px 0;display:grid;grid-template-columns:1fr 1fr;gap:7px}.finding dt{font-size:7.5pt;text-transform:uppercase;color:#64748b}.finding dd{margin:1px 0;overflow-wrap:anywhere}code{font-family:Consolas,monospace;font-size:8.5pt;overflow-wrap:anywhere}.notice{padding:10px 12px;background:#f8fafc;border-left:3px solid #7c3aed}.limitations li{margin:5px 0}.footer{border-top:1px solid #e2e8f0;padding-top:8px;margin-top:25px;color:#64748b;font-size:8pt}.break{break-before:page}@media print{.section,.finding{break-inside:avoid}.break{break-before:page}}</style></head><body>' +
-  '<header class="cover"><div class="brand">GREPURPL · SECURITY REPORT</div><h1>Security audit</h1><div class="sub">A developer-readable explanation of what was checked, what was found, and what to do next.</div><div class="meta"><div><b>Repository</b><span>' +
-  pdfEscape(report.repository) + '</span></div><div><b>Audit ID</b><span>' + pdfEscape(detail.id) + '</span></div><div><b>Generated</b><span>' + pdfEscape(new Date().toLocaleString("en-US")) +
-  '</span></div><div><b>Source</b><span>' + pdfEscape(report.source_kind ?? "repository") + '</span></div><div><b>Commit</b><span><code>' +
-  pdfEscape(report.commit_sha ?? "Not provided") + '</code></span></div></div></header>' +
-  '<section class="section"><h2>Executive summary</h2><p class="notice">' +
-  (findings.length ? 'The audit reported ' + findings.length + ' finding(s). Start with critical and high severity items, then review medium and low severity signals.' : 'No findings were reported by the configured checks. This does not prove that the repository is secure.') +
-  ' ' + (report.score.score_status === "ready" ? 'The observed-risk score is available.' : 'A numeric score is withheld because complete-coverage requirements were not met.') +
-  '</p><div class="cards"><div class="card"><b>' + scoreText + '</b><span>Observed-risk score</span></div><div class="card"><b>' + scored.length +
-  '</b><span>Scored findings</span></div><div class="card"><b>' + (counts.critical + counts.high) + '</b><span>Critical + high</span></div><div class="card"><b>' +
-  (coveragePercent === null ? '—' : coveragePercent + '%') + '</b><span>Check execution coverage</span></div></div></section>' +
-  '<section class="section grid"><div><h2>Finding breakdown</h2>' + chart + '</div><div><h2>How to read this report</h2><p><b>Severity</b> helps prioritize investigation; it is not proof an issue can be exploited.</p><p><b>Detected</b> means a scanner produced a signal supported by evidence. Confirm exploitability in the real application before treating it as a confirmed vulnerability.</p><p><b>Score withheld</b> means coverage or execution was incomplete. Do not interpret it as a clean bill of health.</p></div></section>' +
-  '<section class="section"><h2>What was checked</h2><p>GrePurpl uses static analysis. It reads source files and configuration; it does not execute the application.</p><table><thead><tr><th>Engine</th><th>Status</th><th>Version</th><th>Details</th></tr></thead><tbody>' +
-  (engineRows || '<tr><td colspan="4">No engine metadata was stored.</td></tr>') + '</tbody></table><p>' +
-  (coverage ? 'Checks executed: ' + coverage.executed_checks + ' of ' + coverage.applicable_checks + '. Failed: ' + coverage.failed_checks +
-    '. Skipped engine checks: ' + skippedEngineChecks + '. Skipped source-scope checks: ' + skippedNonEngineChecks + '.' :
-    'Detailed check coverage was not included in the stored report.') +
-  '</p>' + (inventory ? '<p><b>Repository inventory:</b> ' + (inventory.files_analyzed ?? '—') + ' analyzed of ' +
-    (inventory.files_seen ?? '—') + ' seen files · Languages: ' + pdfEscape(inventory.languages?.join(", ") || "not identified") +
-    ' · Manifests: ' + pdfEscape(inventory.manifests?.join(", ") || "none listed") + ' · Technologies: ' +
-    pdfEscape(technologyNames.join(", ") || "not identified") + '.</p>' : '') +
-  (report.language_check_coverage ? '<p class="muted">Language rows show execution of GrePurpl’s configured Semgrep rules only. They do not represent complete language coverage or measured detection quality.</p><table><thead><tr><th>Language</th><th>Configured rules</th><th>Executed</th><th>Execution status</th></tr></thead><tbody>' +
-  Object.entries(report.language_check_coverage).map(([language, item]) => '<tr><td>' + pdfEscape(language) + '</td><td>' + item.applicable_checks + '</td><td>' + item.executed_checks + '</td><td>' + pdfEscape(item.status.replace(/_/g, " ")) + '</td></tr>').join("") + '</tbody></table>' : '') + '</section>' +
-  (taintFlows.length ? '<section class="section"><h2>Static taint investigation signals</h2><p class="muted">These source-to-sink paths are heuristic investigation leads, not confirmed vulnerabilities and are not included in the observed-risk score.</p><table><thead><tr><th>Category</th><th>Source</th><th>Sink</th><th>Location</th><th>Function</th></tr></thead><tbody>' +
-    taintFlows.map((flow) => '<tr><td>' + pdfEscape(flow.category) + '</td><td>' + pdfEscape(flow.source) + ' · line ' + flow.source_line + '</td><td>' + pdfEscape(flow.sink) + ' · line ' + flow.sink_line + '</td><td><code>' + pdfEscape(flow.file_path) + '</code></td><td>' + pdfEscape(flow.symbol) + '</td></tr>').join("") +
-    '</tbody></table></section>' : '') +
-  (diff?.previous_audit_id ? '<section class="section"><h2>Since the previous scan</h2><div class="cards"><div class="card"><b>' + (diff.resolved?.length ?? 0) +
-  '</b><span>Resolved</span></div><div class="card"><b>' + (diff.new?.length ?? 0) + '</b><span>New</span></div><div class="card"><b>' + (diff.unchanged ?? 0) +
-  '</b><span>Unchanged</span></div></div><p class="muted">Comparison is based on stored before/after audit records.</p></section>' : '') +
-  '<section class="section"><h2>Findings and recommended next steps</h2>' + (scored.length ? scored.map((f, i) => renderFinding(f, i)).join("") : '<p>No scored findings were stored for this audit.</p>') + '</section>' +
-  (excluded.length ? '<section class="section break"><h2>Test and demo findings (not scored)</h2><p class="muted">These are retained for visibility but excluded from the production observed-risk score.</p>' + excluded.map((f, i) => renderFinding(f, i, true)).join("") + '</section>' : '') +
-  '<section class="section break"><h2>Coverage limits and important caveats</h2><ul class="limitations">' + (report.limitations ?? []).map((item) => '<li>' + pdfEscape(item) + '</li>').join("") +
-  '</ul><p class="notice"><b>Important:</b> This is an evidence-backed static assessment, not a penetration test or a guarantee of security. Validate findings in context before changing production code.</p></section>' +
-  '<footer class="footer">GrePurpl · Audit ' + pdfEscape(detail.id) + ' · Generated ' + new Date().toISOString() + ' · Keep this report with the commit and remediation record.</footer>' +
-  '<script>window.addEventListener("load",()=>setTimeout(()=>window.print(),350));</script></body></html>';
   const popup = existingPopup ?? window.open("", "_blank");
   if (!popup) return false;
   popup.document.open();
-  popup.document.write(html);
+  popup.document.write(buildReportHtml(detail));
   popup.document.close();
   return true;
 }
