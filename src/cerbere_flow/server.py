@@ -16,16 +16,16 @@ import os
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
-from uuid import UUID
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from cerbere_flow.api import create_app
 from cerbere_flow.auth import create_oidc_actor_dependency
-from cerbere_flow.platform_store import PostgresPlatformStore
 from cerbere_flow.github import fetch_public_repository
+from cerbere_flow.platform_store import PostgresPlatformStore
 from cerbere_flow.github_app import (
     GitHubAppConfig,
     check_installation_repository,
@@ -123,7 +123,10 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
         try:
             repository = parse_public_github_url(body.repository_url)
             if repository.full_name.lower() not in github_app_config.allowed_repositories:
-                raise HTTPException(status_code=403, detail="Repository is not enabled for this installation check")
+                raise HTTPException(
+                    status_code=403,
+                    detail="Repository is not enabled for this installation check",
+                )
             result = check_installation_repository(github_app_config, repository.full_name)
         except HTTPException:
             raise
@@ -132,7 +135,6 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
         except RuntimeError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         return public_check_result(result)
-
 
     @app.post("/v1/audits/{audit_id}/remediation/pr", status_code=201)
     def propose_remediation_pr(
@@ -173,7 +175,10 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
                 if retrieved.commit_sha != source.get("commit_sha"):
                     raise HTTPException(
                         status_code=409,
-                        detail="Repository changed after this audit. Run a new audit before remediation.",
+                        detail=(
+                            "Repository changed after this audit. "
+                            "Run a new audit before remediation."
+                        ),
                     )
                 outcome = remediate_directory(
                     checkout,
