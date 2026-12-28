@@ -79,7 +79,9 @@ def summarize(report: dict[str, Any]) -> dict[str, Any]:
 
 
 @mcp.tool()
-def audit_path(path: str = ".", engines: str = "semgrep,trivy,gitleaks,hardening") -> dict[str, Any]:
+def audit_path(
+    path: str = ".", engines: str = "semgrep,trivy,gitleaks,hardening"
+) -> dict[str, Any]:
     """Audit a local folder (static analysis, secrets, dependencies). Nothing is executed."""
     report = audit_directory(_inside_root(path), rules_path=_rules(), engines=_engines(engines))
     return summarize(json.loads(json.dumps(report_to_dict(report), default=str)))
