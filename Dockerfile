@@ -1,5 +1,5 @@
 # One image, three roles. Pick the command: API (default), worker, or scheduler.
-# Contains Semgrep, Gitleaks and Trivy (with its vulnerability database) so every engine can run.
+# Contains Semgrep, Gitleaks, Trivy/OSV offline databases, Checkov and OWASP ZAP so engines can run.
 FROM python:3.12-slim
 
 ARG SEMGREP_VERSION=1.190.0
