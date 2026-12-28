@@ -10,6 +10,7 @@ request. A separate worker (``worker.py``) does that work.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Callable, Sequence
@@ -26,6 +27,7 @@ from pydantic import BaseModel, Field
 from cerbere_flow import __version__
 from cerbere_flow.api_extra import register_platform_routes
 from cerbere_flow.audit import ALL_ENGINES
+from cerbere_flow.domain import normalize_domain_url
 from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, PUBLIC_ACTOR, QuotaExceeded
 from cerbere_flow.repository import parse_public_github_url
 
@@ -64,6 +66,18 @@ class AuditStore(Protocol):
 
 class SubmitRepository(BaseModel):
     repository_url: str = Field(max_length=2048)
+    engines: list[str] | None = None
+
+
+class SubmitDomain(BaseModel):
+    domain_url: str = Field(min_length=1, max_length=2048)
+    authorization_confirmed: bool = False
+
+
+class SubmitComprehensive(BaseModel):
+    repository_url: str = Field(min_length=1, max_length=2048)
+    domain_url: str = Field(min_length=1, max_length=2048)
+    authorization_confirmed: bool = False
     engines: list[str] | None = None
 
 
@@ -170,6 +184,69 @@ def create_app(
             raise _too_many_audits() from exc
         response.headers["Location"] = f"/v1/audits/{audit_id}"
         return {"audit_id": str(audit_id), "status": "queued"}
+
+    @app.post("/v1/domain-audits", status_code=status.HTTP_202_ACCEPTED)
+    def submit_domain(
+        body: SubmitDomain,
+        response: Response,
+        actor_id: str = Depends(authenticated_actor),
+    ) -> dict[str, str]:
+        if not body.authorization_confirmed:
+            raise HTTPException(
+                status_code=403,
+                detail="Confirm that you own or are authorized to assess this domain",
+            )
+        try:
+            origin, host = normalize_domain_url(body.domain_url)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            audit_id = store.create_job(
+                actor_id=actor_id,
+                source_kind="domain",
+                repository=host,
+                source_ref=origin,
+                max_active=max_active_jobs,
+            )
+        except QuotaExceeded as exc:
+            raise _too_many_audits() from exc
+        response.headers["Location"] = f"/v1/audits/{audit_id}"
+        return {"audit_id": str(audit_id), "status": "queued"}
+
+
+    @app.post("/v1/comprehensive-audits", status_code=status.HTTP_202_ACCEPTED)
+    def submit_comprehensive(
+        body: SubmitComprehensive,
+        response: Response,
+        actor_id: str = Depends(authenticated_actor),
+    ) -> dict[str, str]:
+        if not body.authorization_confirmed:
+            raise HTTPException(
+                status_code=403,
+                detail="Confirm that you own or are authorized to assess this domain",
+            )
+        try:
+            repository = parse_public_github_url(body.repository_url)
+            origin, _ = normalize_domain_url(body.domain_url)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            audit_id = store.create_job(
+                actor_id=actor_id,
+                source_kind="github_domain",
+                repository=repository.full_name,
+                source_ref=json.dumps({
+                    "repository_url": f"https://github.com/{repository.full_name}",
+                    "domain_url": origin,
+                }),
+                engines=_engines(body.engines),
+                max_active=max_active_jobs,
+            )
+        except QuotaExceeded as exc:
+            raise _too_many_audits() from exc
+        response.headers["Location"] = f"/v1/audits/{audit_id}"
+        return {"audit_id": str(audit_id), "status": "queued"}
+
 
     @app.post("/v1/audits/zip", status_code=status.HTTP_202_ACCEPTED)
     async def submit_zip(

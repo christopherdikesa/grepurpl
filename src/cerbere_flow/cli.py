@@ -46,9 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--engines",
-        default="semgrep,trivy,gitleaks",
-        help="Comma-separated engines to run (semgrep,trivy,gitleaks). A deselected engine keeps "
-        "the numeric score withheld.",
+        default="semgrep,trivy,osv,gitleaks,hardening,checkov,zizmor",
+        help=(
+            "Comma-separated engines to run (semgrep,trivy,osv,gitleaks,hardening,checkov,zizmor). "
+            "A deselected engine keeps the numeric score withheld."
+        ),
     )
     parser.add_argument("--output", type=Path, help="Write JSON report to this path")
     return parser

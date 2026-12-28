@@ -16,8 +16,9 @@ from cerbere_flow.models import Severity
 from cerbere_flow.scoring import DEFAULT_SEVERITY_WEIGHTS
 
 # Keep supported versions in sync with audit.REPORT_SCHEMA_VERSION. Schema 4 records
-# Trivy database provenance; schema 5 renames rule coverage fields to check coverage.
-SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3, 4, 5}
+# Trivy database provenance; schema 5 renames rule coverage fields; schema 6 expands
+# the default scanner set and domain assessment evidence.
+SUPPORTED_SCHEMA_VERSIONS = {1, 2, 3, 4, 5, 6}
 
 
 @dataclass(frozen=True, slots=True)

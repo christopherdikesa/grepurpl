@@ -79,21 +79,28 @@ def summarize(report: dict[str, Any]) -> dict[str, Any]:
 
 
 @mcp.tool()
-def audit_path(path: str = ".", engines: str = "semgrep,trivy,gitleaks") -> dict[str, Any]:
+def audit_path(
+    path: str = ".", engines: str = "semgrep,trivy,osv,gitleaks,hardening,checkov,zizmor"
+) -> dict[str, Any]:
     """Audit a local folder (static analysis, secrets, dependencies). Nothing is executed."""
     report = audit_directory(_inside_root(path), rules_path=_rules(), engines=_engines(engines))
     return summarize(json.loads(json.dumps(report_to_dict(report), default=str)))
 
 
 @mcp.tool()
-def audit_github(url: str, engines: str = "semgrep,trivy,gitleaks") -> dict[str, Any]:
+def audit_github(
+    url: str, engines: str = "semgrep,trivy,osv,gitleaks,hardening,checkov,zizmor"
+) -> dict[str, Any]:
     """Audit a public GitHub repository (https://github.com/owner/repo)."""
     report = audit_public_repository(url, rules_path=_rules(), engines=_engines(engines))
     return summarize(json.loads(json.dumps(report_to_dict(report), default=str)))
 
 
 @mcp.tool()
-def plan_fixes(path: str = ".", engines: str = "semgrep,trivy,gitleaks") -> dict[str, Any]:
+def plan_fixes(
+    path: str = ".",
+    engines: str = "semgrep,trivy,osv,gitleaks,hardening,checkov,zizmor",
+) -> dict[str, Any]:
     """Dry run: propose dependency fixes, re-audit a copy and prove them. Files are not changed.
 
     Returns a unified diff you can apply yourself when ``ready_for_pr`` is true.

@@ -57,7 +57,7 @@ const MENU = [
   ] },
 ];
 const PAGES = MENU.flatMap((m) => m.children);
-const ENGINES = [["semgrep", "Semgrep", "code patterns"], ["trivy", "Trivy", "vulnerable dependencies"], ["gitleaks", "Gitleaks", "exposed secrets"]];
+const ENGINES = [["semgrep", "Semgrep", "code patterns"], ["trivy", "Trivy", "vulnerable dependencies"], ["osv", "OSV-Scanner", "offline dependency advisories"], ["gitleaks", "Gitleaks", "exposed secrets"], ["hardening", "Hardening", "CI/CD and infrastructure configuration"], ["checkov", "Checkov", "IaC policy checks"], ["zizmor", "Zizmor", "GitHub Actions workflow security"]];
 const repoUrl = (r: string) => r.startsWith("http") ? r : `https://github.com/${r}`;
 const GITHUB = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/;
 const PENDING = (a: Audit) => !["completed", "failed"].includes(a.status);
@@ -358,10 +358,27 @@ function Dashboard() {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const url = String(form.get("url")).trim();
+    const targetType = String(form.get("target_type") || "repository");
+    const alsoDomain = form.get("also_domain") === "on";
+    const domainUrl = String(form.get("domain_url") || "").trim();
+    const domainAuthorized = form.get("domain_authorized") === "on";
     const every = Number(form.get("every"));
+    if (targetType === "domain") {
+      if (!domainAuthorized) return setFlash("Confirm that you own or are authorized to assess this domain.");
+      const ok = await act("/v1/domain-audits", { method: "POST", body: JSON.stringify({ domain_url: url, authorization_confirmed: true }) }, "Domain assessment queued. It appears below as it runs.");
+      if (ok) router.push("/dashboard?v=audits");
+      return;
+    }
     const engines = form.getAll("engine").map(String);
     if (!engines.length) return setFlash("Choose at least one check.");
     if (!GITHUB.test(url)) return setFlash("Paste a repository URL like https://github.com/owner/repo");
+    if (alsoDomain) {
+      if (!domainUrl) return setFlash("Enter the website domain to include in the combined assessment.");
+      if (!domainAuthorized) return setFlash("Confirm that you own or are authorized to assess this domain.");
+      const ok = await act("/v1/comprehensive-audits", { method: "POST", body: JSON.stringify({ repository_url: url, domain_url: domainUrl, authorization_confirmed: true, engines }) }, "Combined code and domain assessment queued.");
+      if (ok) router.push("/dashboard?v=audits");
+      return;
+    }
     const ok = await act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: url, engines }) }, "Scan queued. It appears below as it runs.");
     if (ok && every) await act("/v1/schedules", { method: "POST", body: JSON.stringify({ repository_url: url, interval_hours: every, engines }) }, "Scan started and monitoring is on.");
     if (ok) router.push("/dashboard?v=audits");
@@ -392,10 +409,14 @@ function Dashboard() {
 
   const scanForm = (
     <section className="panel">
-      <h2>Scan a repository</h2>
-      <p>Paste a GitHub link or drop a .zip. Your code is read, never executed.</p>
+      <h2>Start a security assessment</h2>
+      <p>Inspect a codebase or assess the public web surface of a domain.</p>
       <form className="line" onSubmit={startScan}>
-        <input name="url" aria-label="Repository URL" placeholder="https://github.com/owner/repo" required />
+        <select name="target_type" aria-label="Assessment target"><option value="repository">Code repository</option><option value="domain">Website domain</option></select>
+        <input name="url" aria-label="Repository or domain URL" placeholder="https://github.com/owner/repo or acme.com" required />
+        <label className="check"><input type="checkbox" name="also_domain" /><span><b>Also assess a website domain</b><small>Run the external surface checks in the same audit.</small></span></label>
+        <input name="domain_url" aria-label="Additional website domain" placeholder="acme.com (optional)" />
+        <label className="check"><input type="checkbox" name="domain_authorized" /><span><b>I own this domain or have permission to assess it</b></span></label>
         <select name="every" aria-label="Monitoring"><option value="0">Scan once</option><option value="24">Then every day</option><option value="168">Then every week</option></select>
         <button className="b">Start scan</button>
         <fieldset className="line">{ENGINES.map(([v, n, d]) => <label key={v} className="check"><input type="checkbox" name="engine" value={v} defaultChecked /><span><b>{n}</b><small>{d}</small></span></label>)}</fieldset>
@@ -414,7 +435,7 @@ function Dashboard() {
           <button disabled={a.status !== "completed"} onClick={() => go("audit", a.audit_id)}>
             <span><b>{a.repository}</b><small>{a.source_kind} · {date(a.created_at)}{a.error ? ` · ${a.error}` : ""}</small></span><em className={`st ${a.status}`}>{a.status}</em>
           </button>
-          {allowRescan && a.source_kind === "github" && <button className="b ghost" disabled={rescanPending || demo} title={demo ? "Connect the API to rescan projects." : rescanPending ? "A scan is already running for this project." : "Run the same security checks again"} onClick={() => void act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(a.repository), engines: ENGINES.map(([engine]) => engine) }) }, "Rescan queued. The new run will appear in Projects.")}>Re-scan</button>}
+          {allowRescan && ["github", "domain"].includes(a.source_kind) && <button className="b ghost" disabled={rescanPending || demo} title={demo ? "Connect the API to rescan projects." : rescanPending ? "A scan is already running for this project." : "Run the same security checks again"} onClick={() => void act(a.source_kind === "domain" ? "/v1/domain-audits" : "/v1/audits", { method: "POST", body: JSON.stringify(a.source_kind === "domain" ? { domain_url: `https://${a.repository}`, authorization_confirmed: true } : { repository_url: repoUrl(a.repository), engines: ENGINES.map(([engine]) => engine) }) }, "Rescan queued. The new run will appear in Projects.")}>Re-scan</button>}
         </li>
       );
     })}</ul>
@@ -429,7 +450,7 @@ function Dashboard() {
     const repo = p.report.repository;
     const source = audits.find((a) => a.audit_id === p.id)?.source_kind ?? "github";
     const fixes = p.findings.filter((f) => f.package && f.fixed_versions?.length);
-    const command = `grepurpl-fix ${source.includes("zip") ? "--zip app.zip" : repoUrl(repo)} --patch-out fix.diff`;
+    const command = source === "domain" ? "" : `grepurpl-fix ${source.includes("zip") ? "--zip app.zip" : repoUrl(repo)} --patch-out fix.diff`;
     const done = p.diff?.previous_audit_id ? p.diff.resolved?.length ?? 0 : 0;
     return (
       <section key={p.id} className="panel">
@@ -438,9 +459,12 @@ function Dashboard() {
           <li className="on"><b>Detected</b><p>{p.findings.length} open finding(s).</p><button className="b ghost" onClick={() => go("audit", p.id)}>See the evidence</button></li>
           <li className={fixes.length ? "on" : ""}><b>Proposed fix</b>
             {fixes.length ? <><pre>{fixes.map((f) => `+ ${f.package} ${f.fixed_versions?.[0]}   # ${f.evidence.file_path}`).join("\n")}</pre><p>To get a reviewable diff, run:</p><pre>{command}</pre><button className="b ghost" onClick={() => copy(command)}>Copy command</button></>
+              : source === "domain" ? <p>Domain-only findings require changes in the website or hosting configuration. Connect the corresponding source repository to enable code-level remediation.</p>
               : <p>No dependency upgrade to propose. Fix the code, or hand a finding to your coding agent.</p>}</li>
           <li><b>Rescan</b><p>After merging your fix, run the same checks again.</p>
-            {source.includes("zip") ? <button className="b ghost" onClick={() => go("scan")}>Upload the fixed .zip</button> : <button className="b" onClick={() => act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(repo) }) }, "Rescan queued.")}>Rescan now</button>}</li>
+            {source.includes("zip") ? <button className="b ghost" onClick={() => go("scan")}>Upload the fixed .zip</button>
+              : source === "domain" ? <button className="b" onClick={() => act("/v1/domain-audits", { method: "POST", body: JSON.stringify({ domain_url: `https://${repo}`, authorization_confirmed: true }) }, "Domain rescan queued.")}>Rescan domain</button>
+              : <button className="b" onClick={() => act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(repo) }) }, "Rescan queued.")}>Rescan now</button>}</li>
           <li className={done ? "on" : ""}><b>Proof</b>{p.diff?.previous_audit_id ? <div className="delta"><span><strong>{done}</strong>resolved</span><span><strong>{p.diff.unchanged ?? 0}</strong>still there</span><span><strong>{p.diff.new?.length ?? 0}</strong>new</span></div> : <p>Appears after a second comparable scan.</p>}</li>
         </ol>
       </section>

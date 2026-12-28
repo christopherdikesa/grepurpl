@@ -107,7 +107,7 @@ def test_compare_cli_round_trip(tmp_path: Path) -> None:
 
 
 def test_compare_accepts_the_schema_the_audit_actually_emits() -> None:
-    """Regression: audit bumped to schema 2 while compare only accepted schema 1."""
+    """Remediation comparison must accept the current audit report schema."""
     from cerbere_flow.audit import REPORT_SCHEMA_VERSION
     from cerbere_flow.verify import SUPPORTED_SCHEMA_VERSIONS
 
@@ -129,7 +129,9 @@ def test_compare_works_on_a_real_report_end_to_end(tmp_path: Path, monkeypatch) 
     rules.write_text("rules: []\n", encoding="utf-8")
     report = report_to_dict(audit_directory(project, rules_path=rules, engines=("semgrep",)))
     result = compare_reports(json.loads(json.dumps(report, default=str)), report)
+    # This fixture deliberately selects only Semgrep, so incomplete coverage blocks verification.
     assert result.status == "not_comparable"
+    assert any("incomplete coverage" in caveat for caveat in result.caveats)
 
 
 def test_missing_engine_version_is_not_comparable() -> None:

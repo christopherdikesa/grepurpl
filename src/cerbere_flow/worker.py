@@ -10,6 +10,7 @@ other than the database DSN (and optionally a read-only GITHUB_TOKEN).
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import signal
@@ -20,7 +21,13 @@ from pathlib import Path
 from typing import Protocol
 from uuid import UUID
 
-from cerbere_flow.audit import AuditReport, audit_public_repository, audit_zip_archive
+from cerbere_flow.audit import (
+    AuditReport,
+    audit_domain,
+    audit_public_repository,
+    audit_repository_and_domain,
+    audit_zip_archive,
+)
 from cerbere_flow.jobs import AuditJob
 from cerbere_flow.storage import PostgresAuditStore
 
@@ -54,6 +61,30 @@ def _run_audit(job: AuditJob, rules_path: Path, workspace_parent: Path | None) -
             workspace_parent=workspace_parent,
             engines=job.engines,
         )
+    if job.source_kind == "github_domain":
+        if not job.source_ref:
+            raise ValueError("Queued combined audit has no source targets")
+        try:
+            targets = json.loads(job.source_ref)
+        except json.JSONDecodeError as exc:
+            raise ValueError("Queued combined audit targets are invalid") from exc
+        if not isinstance(targets, dict):
+            raise ValueError("Queued combined audit targets are invalid")
+        repository_url = targets.get("repository_url")
+        domain_url = targets.get("domain_url")
+        if not isinstance(repository_url, str) or not isinstance(domain_url, str):
+            raise ValueError("Queued combined audit is missing a repository or domain URL")
+        return audit_repository_and_domain(
+            repository_url,
+            domain_url,
+            rules_path=rules_path,
+            workspace_parent=workspace_parent,
+            engines=job.engines,
+        )
+    if job.source_kind == "domain":
+        if not job.source_ref:
+            raise ValueError("Queued domain audit has no URL")
+        return audit_domain(job.source_ref)
     if job.source_kind == "zip":
         if not job.upload_path:
             raise ValueError("Queued archive audit has no uploaded file")

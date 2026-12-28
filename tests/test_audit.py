@@ -20,6 +20,18 @@ def _stub_engines(monkeypatch) -> None:
     monkeypatch.setattr(
         audit, "run_gitleaks", lambda *a, **k: EngineResult("gitleaks", "1", ok, ())
     )
+    monkeypatch.setattr(
+        audit, "run_hardening_checks", lambda *a, **k: EngineResult("hardening", "1", ok, ())
+    )
+    monkeypatch.setattr(
+        audit, "run_checkov", lambda *a, **k: EngineResult("checkov", "1", ok, ())
+    )
+    monkeypatch.setattr(
+        audit, "run_osv_scanner", lambda *a, **k: EngineResult("osv", "1", ok, ())
+    )
+    monkeypatch.setattr(
+        audit, "run_zizmor", lambda *a, **k: EngineResult("zizmor", "1", ok, ())
+    )
 
 
 def _rules(tmp_path: Path) -> Path:
@@ -44,7 +56,7 @@ def test_zip_audit_report_is_json_serialisable_and_versioned(tmp_path: Path, mon
     report = audit_zip_archive(archive, rules_path=_rules(tmp_path))
     data = report_to_dict(report)
     json.dumps(data, default=str)
-    assert data["schema_version"] == 5
+    assert data["schema_version"] == 6
     assert report.source_kind == "zip"
     assert report.rules_digest.startswith("sha256:")
     assert report.score.score_status == "ready"
@@ -174,7 +186,7 @@ def test_report_exposes_check_coverage_per_detected_language(tmp_path: Path, mon
     report = audit_directory(project, rules_path=rules)
     payload = report_to_dict(report)
     coverage = payload["language_check_coverage"]
-    assert payload["coverage"]["applicable_checks"] == 4
+    assert payload["coverage"]["applicable_checks"] == 8
     assert "applicable_rules" not in payload["coverage"]
     assert coverage["python"]["applicable_checks"] == 1
     assert coverage["javascript"]["applicable_checks"] == 1
@@ -259,3 +271,19 @@ def test_test_findings_are_kept_out_of_score_but_remain_in_report(
     assert payload["non_scored_findings"][0]["finding_id"] == "test-secret"
     assert payload["non_scored_findings_count"] == 1
     assert report.score.score == 100
+
+
+def test_domain_audit_reports_both_http_and_passive_zap_engines(monkeypatch) -> None:
+    monkeypatch.setattr(
+        audit, "scan_domain",
+        lambda *a, **k: EngineResult("domain_surface", "builtin-1", "success", ()),
+    )
+    monkeypatch.setattr(
+        audit, "run_zap_baseline",
+        lambda *a, **k: EngineResult("owasp_zap", "2.17.1", "success", ()),
+    )
+    report = audit.audit_domain("https://acme.com")
+    assert report.coverage.applicable_checks == 2
+    assert report.coverage.executed_checks == 2
+    assert [engine.engine for engine in report.engines] == ["domain_surface", "owasp_zap"]
+    assert report.score.score_status == "ready"

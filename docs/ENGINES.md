@@ -6,8 +6,9 @@ The first local ruleset is in `rules/semgrep.yml`. Cerbere invokes Semgrep
 with a local configuration only; it does not download remote rule packs at
 audit time. Findings remain `detected`, never automatically `confirmed`.
 
-The rules are deliberately narrow, Python-only patterns. They are not comprehensive
-coverage of any vulnerability class.
+The local pack contains selected high-signal rules for Python, JavaScript/TypeScript, Go,
+Java, PHP, Ruby, Rust and C#. It focuses on common injection and unsafe-execution patterns;
+it is not comprehensive coverage of any vulnerability class.
 
 ## Trivy
 
@@ -20,6 +21,51 @@ Production deployments must provision a versioned vulnerability database
 out-of-band, record its build timestamp and digest, and define a maximum
 acceptable database age. The CLI adapter must not silently fetch a database
 from an untrusted repository context.
+
+## Zizmor
+
+Zizmor audits local GitHub Actions workflow and action definitions using its
+versioned JSON v1 output. GrePurpl disables configuration loading and passes only
+workflow/action files from the supplied repository snapshot. By default it runs
+offline; this deliberately skips GitHub API-dependent audits such as known-vulnerable
+action references and commit provenance, so the engine reports partial coverage
+rather than a clean result. To enable those checks, set
+`GREPURPL_ZIZMOR_ONLINE=1` and provide a read-only `GITHUB_TOKEN` to the worker.
+Findings remain detected signals and are not proof that a workflow has been exploited.
+
+## OSV-Scanner
+
+OSV-Scanner checks supported dependency lockfiles against a locally provisioned OSV
+vulnerability database. Audits run with `--offline`; repository manifests and package
+metadata are not sent to OSV.dev. The worker rejects a missing database and a database
+older than `GREPURPL_OSV_MAX_DB_AGE_HOURS` (default 72 hours). Set
+`GREPURPL_OSV_CACHE_DIR` and `OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY` to the same
+provisioned cache path. Refresh the cache out of band and rebuild/redeploy workers.
+
+OSV and Trivy overlap in dependency coverage but use different advisory data and
+parsers. Their findings are kept as separate evidence sources rather than silently
+deduplicated. A clean OSV result applies only to supported lockfiles and ecosystems.
+OSV findings with fixed versions can feed the existing safe remediation planner for
+pinned Python `requirements*.txt` files; other ecosystems remain report-only.
+
+## OWASP ZAP baseline
+
+Domain assessments combine the built-in TLS/header/cookie checks with the OWASP ZAP
+baseline scan. GrePurpl uses a one-minute spider window and passive rules only. ZAP
+does not run active scanning, authentication attempts, payload injection or exploit
+attempts. The spider issues ordinary HTTP requests to discovered in-scope paths, so
+the domain owner must authorize the scan and understand application GET behavior.
+
+The ZAP engine is unavailable until the worker egress guard is enabled after
+host/container network filtering blocks private, loopback, link-local and metadata
+destinations. The worker must not expose a general-purpose unrestricted scanner.
+
+## Checkov
+
+Checkov runs its built-in IaC policies against Terraform, Kubernetes, Docker and
+supported cloud configuration files. It uses JSON output, soft-fail semantics so
+policy findings remain data rather than process failures, and disables remote policy
+downloads. Findings are policy failures, not proof of exploitability.
 
 ## Gitleaks
 
@@ -51,14 +97,23 @@ is not the user's real home.
 
 ## Rule pack
 
-`rules/semgrep.yml` currently covers: SQL string formatting (inline, variable and f-string),
-`shell=True`, `eval`/`exec`, `pickle`, `yaml.load`, and `verify=False`. Each rule has positive and
-negative fixtures checked by `tests/test_rules.py`. The pack's SHA-256 is stored as `rules_digest`
+`rules/semgrep.yml` currently covers selected SQL concatenation, shell/command injection,
+dynamic evaluation, unsafe deserialization, unsafe YAML loading, disabled TLS verification,
+React raw HTML and request-controlled fetch patterns across its supported languages. Each rule
+has positive or negative regression fixtures where practical, checked by `tests/test_rules.py`.
+The pack's SHA-256 is stored as `rules_digest`
 in every report; only audits with the same digest can be compared.
+
+## GrePurpl hardening checks
+
+The built-in `hardening` engine inspects common GitHub Actions, Dockerfile, Docker Compose,
+Kubernetes, Terraform and web-configuration patterns as data. It never executes repository code.
+Its results are heuristic signals, not proof of exploitability, and do not replace a full IaC policy
+engine or deployment-specific review.
 
 ## Engine selection
 
-`--engines semgrep,trivy,gitleaks` (default all three). An engine that is not selected is still counted as
+`--engines semgrep,trivy,osv,gitleaks,hardening,checkov,zizmor` (default all seven). An engine that is not selected is still counted as
 applicable-but-not-run, so the numeric score stays withheld.
 
 ## Status semantics

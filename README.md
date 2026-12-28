@@ -44,9 +44,12 @@ A clean scan is not proof that software is secure. A static finding is not autom
 | --- | --- |
 | Public GitHub repository ingestion pinned to a commit | Available |
 | ZIP and local-folder ingestion with archive/path protections | Available |
-| Static analysis using local Semgrep rules | Available for selected Python, JavaScript and TypeScript patterns |
-| Dependency vulnerability analysis | Trivy, using a freshness-checked offline database |
+| Static analysis using local Semgrep rules | Available for selected Python, JavaScript, TypeScript, Go, Java, PHP, Ruby, Rust and C# patterns |
+| Dependency vulnerability analysis | Trivy and OSV-Scanner, each using a freshness-checked offline database |
 | Secret detection | Gitleaks; secret values are redacted and discarded |
+| GitHub Actions security | Zizmor audits local workflow/action definitions; online metadata checks require a read-only GitHub token |
+| Configuration hardening | Built-in checks plus Checkov IaC policies for supported Terraform, Kubernetes, Docker and cloud configuration |
+| External domain assessment | Initial-response TLS, HTTP headers/cookies and bounded OWASP ZAP passive baseline spider; requires operator-enforced worker egress policy |
 | Normalised evidence and stable finding fingerprints | Available |
 | Before/after comparison | Available; refuses incomplete or incompatible comparisons |
 | Audit API, PostgreSQL queue and worker | Available |
@@ -119,12 +122,19 @@ Install the scanner binaries separately:
 - [Semgrep](https://semgrep.dev)
 - [Trivy](https://trivy.dev)
 - [Gitleaks](https://github.com/gitleaks/gitleaks) (8.19+)
+- [Checkov](https://www.checkov.io/) (3.4.18 in the worker image)
+- [OSV-Scanner](https://github.com/google/osv-scanner) (2.8.1 in the worker image)
+- [Zizmor](https://github.com/zizmorcore/zizmor) (1.33.1 in the worker image)
+- [OWASP ZAP](https://www.zaproxy.org/) (2.17.1, passive domain assessment)
 
 Trivy must use a provisioned offline vulnerability database. Configure its cache:
 
 ```bash
 export CERBERE_TRIVY_CACHE_DIR=/opt/trivy-cache
-export GITHUB_TOKEN=ghp_... # optional, read-only; increases GitHub API rate limits
+export GREPURPL_OSV_CACHE_DIR=/opt/osv-db
+export OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/opt/osv-db
+export GITHUB_TOKEN=ghp_... # optional, read-only token for online Zizmor checks
+export GREPURPL_ZIZMOR_ONLINE=1
 ```
 
 ### Audit a repository

@@ -146,3 +146,13 @@ def test_apply_changes_writes_and_refuses_path_escape(tmp_path: Path) -> None:
     assert (root / "requirements.txt").read_text(encoding="utf-8") == "a==2\n"
     with pytest.raises(ValueError, match="escapes"):
         apply_changes(root, [FileChange("../evil.txt", "", "x")])
+
+
+def test_osv_findings_can_drive_safe_requirements_pin_updates(tmp_path: Path) -> None:
+    root = project(tmp_path, "urllib3==1.25.0\n")
+    osv_finding = finding(
+        "urllib3", "1.25.0", ["1.26.18"], source="osv", fid="osv-urllib3",
+    )
+    proposal = plan_dependency_fixes([osv_finding], root)
+    assert proposal.changes[0].new_text == "urllib3==1.26.18\n"
+    assert proposal.applied[0].finding_ids == ("osv-urllib3",)

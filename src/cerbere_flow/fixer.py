@@ -117,7 +117,7 @@ def plan_dependency_fixes(findings: Iterable[Mapping[str, Any]], root: Path) -> 
     """Plan upgrades for dependency findings (report-dict shape) found under ``root``."""
     groups: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
     for item in findings:
-        if _field(item, "evidence", "source") != "trivy" or not item.get("package"):
+        if _field(item, "evidence", "source") not in {"trivy", "osv"} or not item.get("package"):
             continue
         file = str(_field(item, "evidence", "file_path") or "")
         groups.setdefault((file, normalize_name(str(item["package"]))), []).append(item)

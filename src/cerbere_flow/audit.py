@@ -10,26 +10,31 @@ from typing import Any
 
 import yaml
 
+from cerbere_flow.domain import normalize_domain_url, run_zap_baseline, scan_domain
 from cerbere_flow.engines import (
     EngineResult,
+    run_checkov,
     run_gitleaks,
+    run_osv_scanner,
     run_semgrep,
     run_trivy_filesystem,
+    run_zizmor,
 )
 from cerbere_flow.github import RetrievedRepository, fetch_public_repository
+from cerbere_flow.hardening import run_hardening_checks
 from cerbere_flow.inventory import Inventory, build_inventory
 from cerbere_flow.models import CheckCoverage, Finding
 from cerbere_flow.repository import parse_public_github_url
 from cerbere_flow.scoring import ScoreResult, calculate_observed_score
 from cerbere_flow.sources import extract_zip_archive, snapshot_directory
 
-REPORT_SCHEMA_VERSION = 5
-ALL_ENGINES = ("semgrep", "trivy", "gitleaks")
+REPORT_SCHEMA_VERSION = 6
+ALL_ENGINES = ("semgrep", "trivy", "osv", "gitleaks", "hardening", "checkov", "zizmor")
 
 
 @dataclass(frozen=True, slots=True)
 class AuditReport:
-    source_kind: str  # "github" | "zip" | "directory"
+    source_kind: str  # "github" | "zip" | "directory" | "domain" | "github_domain"
     repository: str
     commit_sha: str  # commit SHA for GitHub, "sha256:<digest>" for zip/directory
     rules_digest: str
@@ -171,6 +176,14 @@ def _assess(
         results.append(run_trivy_filesystem(workspace, commit_sha=retrieved.commit_sha))
     if "gitleaks" in selected_engines:
         results.append(run_gitleaks(workspace, commit_sha=retrieved.commit_sha))
+    if "hardening" in selected_engines:
+        results.append(run_hardening_checks(workspace, commit_sha=retrieved.commit_sha))
+    if "checkov" in selected_engines:
+        results.append(run_checkov(workspace, commit_sha=retrieved.commit_sha))
+    if "osv" in selected_engines:
+        results.append(run_osv_scanner(workspace, commit_sha=retrieved.commit_sha))
+    if "zizmor" in selected_engines:
+        results.append(run_zizmor(workspace, commit_sha=retrieved.commit_sha))
     engines = tuple(results)
     deselected = [name for name in ALL_ENGINES if name not in selected_engines]
     findings = tuple(item for engine in engines for item in engine.findings)
@@ -250,8 +263,10 @@ def _assess(
         "vulnerabilities and are not included in the observed-risk score.",
         "Secret scanning covers the current files only (no git history) and the built-in "
         "Gitleaks rules; secret values are redacted and never stored.",
-        "The result covers only the configured local Semgrep rules, Trivy filesystem "
-        "checks and Gitleaks secret rules.",
+        "The result covers configured local Semgrep rules, Trivy and offline OSV dependency "
+        "checks, Gitleaks secret rules, Checkov IaC policies and GrePurpl configuration "
+        "hardening heuristics and Zizmor workflow checks. Hardening/Zizmor findings are "
+        "signals, not proof of exploitability.",
         "Semgrep language coverage is rule-count based; it does not measure "
         "rule quality, precision or recall.",
         "A clean result is not proof that the code is secure.",
@@ -312,6 +327,101 @@ def _assess(
         limitations=tuple(limitations),
         language_check_coverage=language_check_coverage,
         non_scored_findings=non_scored_findings,
+    )
+
+
+def audit_domain(url: str) -> AuditReport:
+    """Assess one explicitly supplied public web origin using passive checks only."""
+    origin, host = normalize_domain_url(url)
+    commit_sha = "sha256:" + hashlib.sha256(origin.encode()).hexdigest()
+    results = (
+        scan_domain(origin, commit_sha=commit_sha),
+        run_zap_baseline(origin, commit_sha=commit_sha),
+    )
+    coverage = CheckCoverage(
+        applicable_checks=len(results),
+        executed_checks=sum(result.status == "success" for result in results),
+        failed_checks=sum(result.status in ("error", "partial_failure") for result in results),
+        skipped_checks=sum(result.status in ("unavailable", "timeout") for result in results),
+    )
+    score = calculate_observed_score(
+        tuple(finding for result in results for finding in result.findings), coverage
+    )
+    limitations = (
+        "External surface inspection uses the supplied origin's initial HTTP response "
+        "and a bounded OWASP ZAP passive baseline spider when enabled.",
+        "OWASP ZAP baseline mode performs bounded crawling and passive checks only; "
+        "no active scan, port scan, authentication test, payload injection or exploit attempt "
+        "is performed.",
+        "DNS was checked before the request; production workers must enforce "
+        "outbound network policy to prevent SSRF and DNS rebinding.",
+        "A clean result is not proof that the website is secure.",
+    )
+    return AuditReport(
+        source_kind="domain",
+        repository=host,
+        commit_sha=commit_sha,
+        rules_digest="sha256:" + hashlib.sha256(b"grepurpl-domain-surface-builtin-1").hexdigest(),
+        inventory=Inventory(0, 0, 0, (), (), (), False),
+        retrieval=RetrievedRepository(host, commit_sha, "external-domain", 0, 0, ()),
+        engines=results,
+        coverage=coverage,
+        score=score,
+        limitations=limitations,
+    )
+
+
+def audit_repository_and_domain(
+    repository_url: str,
+    domain_url: str,
+    *,
+    rules_path: Path,
+    workspace_parent: Path | None = None,
+    engines: tuple[str, ...] = ALL_ENGINES,
+) -> AuditReport:
+    """Run source and external-surface assessments as one correlated report."""
+    code_report = audit_public_repository(
+        repository_url, rules_path=rules_path, workspace_parent=workspace_parent, engines=engines
+    )
+    domain_report = audit_domain(domain_url)
+    combined_engines = code_report.engines + domain_report.engines
+    coverage = CheckCoverage(
+        applicable_checks=(
+            code_report.coverage.applicable_checks + domain_report.coverage.applicable_checks
+        ),
+        executed_checks=(
+            code_report.coverage.executed_checks + domain_report.coverage.executed_checks
+        ),
+        failed_checks=(
+            code_report.coverage.failed_checks + domain_report.coverage.failed_checks
+        ),
+        skipped_checks=(
+            code_report.coverage.skipped_checks + domain_report.coverage.skipped_checks
+        ),
+    )
+    excluded = code_report.non_scored_findings
+    findings = tuple(item for engine in combined_engines for item in engine.findings)
+    score = calculate_observed_score(
+        tuple(item for item in findings if item not in excluded), coverage
+    )
+    digest = hashlib.sha256(
+        f"{code_report.rules_digest}|{domain_report.rules_digest}".encode()
+    ).hexdigest()
+    return AuditReport(
+        source_kind="github_domain",
+        repository=code_report.repository,
+        commit_sha=code_report.commit_sha,
+        rules_digest="sha256:" + digest,
+        inventory=code_report.inventory,
+        retrieval=code_report.retrieval,
+        engines=combined_engines,
+        coverage=coverage,
+        score=score,
+        limitations=code_report.limitations + domain_report.limitations + (
+            f"External surface assessment target: {domain_report.repository}.",
+        ),
+        language_check_coverage=code_report.language_check_coverage,
+        non_scored_findings=excluded,
     )
 
 

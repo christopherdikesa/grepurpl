@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import stat
 from datetime import datetime
@@ -122,6 +123,62 @@ def test_submission_requires_authentication_by_default() -> None:
     client = TestClient(create_app(store))  # type: ignore[arg-type]
     response = client.post("/v1/audits", json={"repository_url": "https://github.com/a/b"})
     assert response.status_code == 401
+    assert store.jobs == []
+
+
+def test_comprehensive_audit_queues_repository_and_domain_together() -> None:
+    store = JobStoreFake()
+    response = make_client(store).post(
+        "/v1/comprehensive-audits",
+        json={
+            "repository_url": "https://github.com/octo/demo",
+            "domain_url": "https://www.acme.com",
+            "authorization_confirmed": True,
+            "engines": ["semgrep", "hardening"],
+        },
+    )
+    assert response.status_code == 202
+    job = store.jobs[0]
+    assert job["source_kind"] == "github_domain"
+    assert job["repository"] == "octo/demo"
+    targets = json.loads(job["source_ref"])
+    assert targets == {
+        "repository_url": "https://github.com/octo/demo",
+        "domain_url": "https://www.acme.com/",
+    }
+    assert job["engines"] == ("semgrep", "hardening")
+
+
+# ------------------------------------------------------------------- domain audit
+
+
+def test_domain_audit_requires_authorization_attestation() -> None:
+    store = JobStoreFake()
+    response = make_client(store).post("/v1/domain-audits", json={"domain_url": "acme.com"})
+    assert response.status_code == 403
+    assert store.jobs == []
+
+
+def test_domain_audit_queues_a_public_domain() -> None:
+    store = JobStoreFake()
+    response = make_client(store).post(
+        "/v1/domain-audits",
+        json={"domain_url": "acme.com", "authorization_confirmed": True},
+    )
+    assert response.status_code == 202
+    assert store.jobs[0]["source_kind"] == "domain"
+    assert store.jobs[0]["repository"] == "acme.com"
+    assert store.jobs[0]["source_ref"] == "https://acme.com/"
+
+
+def test_domain_audit_rejects_private_and_custom_port_targets() -> None:
+    store = JobStoreFake()
+    for target in ("http://127.0.0.1", "https://localhost", "https://acme.com:8443"):
+        response = make_client(store).post(
+            "/v1/domain-audits",
+            json={"domain_url": target, "authorization_confirmed": True},
+        )
+        assert response.status_code == 422
     assert store.jobs == []
 
 

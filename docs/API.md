@@ -40,6 +40,8 @@ actor is never read from the request body or query string.
 | GET | `/health` | Public process health |
 | POST | `/v1/audits` | Queue an audit of a public GitHub repository |
 | POST | `/v1/audits/zip` | Queue an audit of an uploaded ZIP (raw body) |
+| POST | `/v1/domain-audits` | Queue a conservative assessment of one public web origin |
+| POST | `/v1/comprehensive-audits` | Queue one combined repository and domain assessment |
 | GET | `/v1/audits` | List the actor's audits, newest first (keyset pagination) |
 | GET | `/v1/audits/{id}` | Report when completed; `202` + state while queued/running; state + error when failed |
 | GET | `/v1/audits/{id}/findings` | Normalized findings, ordered critical to info |
@@ -54,7 +56,32 @@ curl -X POST https://api.example.com/v1/audits \
 ```
 
 Only canonical `https://github.com/OWNER/REPO` URLs are accepted (anything else is a 422, which
-is the SSRF boundary). `engines` is optional (default: all of `semgrep`, `trivy`, `gitleaks`).
+is the SSRF boundary). `engines` is optional (default: all of `semgrep`, `trivy`, `osv`, `gitleaks`, `hardening`, `checkov`, `zizmor`).
+
+
+### Submitting a combined repository and domain assessment
+
+```bash
+curl -X POST https://api.example.com/v1/comprehensive-audits \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"repository_url":"https://github.com/OWNER/REPO","domain_url":"https://www.example.com","authorization_confirmed":true}'
+```
+
+This produces one report with source-code and external-surface engines, while keeping the
+coverage and limitations of each scope explicit.
+
+### Submitting a domain
+
+```bash
+curl -X POST https://api.example.com/v1/domain-audits \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"domain_url": "https://www.example.com", "authorization_confirmed": true}'
+```
+
+The API requires an explicit `authorization_confirmed` attestation that you own or have permission to assess the domain. The worker checks the initial HTTP response and runs a bounded OWASP ZAP baseline spider (one-minute spider window) with passive rules only. It does not run active scans, port scans, authentication attempts, payload injection or exploit attempts. Domain scanning stays unavailable
+until the operator sets `GREPURPL_DOMAIN_SCAN_EGRESS_GUARD=1` **after** enforcing outbound
+network restrictions for the worker. DNS preflight alone cannot prevent DNS rebinding; use a
+network-level egress policy that blocks private, loopback, link-local and metadata destinations. The passive spider can issue GET requests to discovered in-scope paths; do not scan production systems unless you are authorized and understand their behavior.
 
 ### Uploading a ZIP
 
