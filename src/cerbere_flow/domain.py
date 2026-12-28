@@ -436,7 +436,7 @@ def run_zap_baseline(
                     for offset in range(0, 2000, page_size):
                         page = api(
                             "core", "view", "alerts",
-                            baseurl=origin, start=str(offset), count=str(page_size),
+                            start=str(offset), count=str(page_size),
                         ).get("alerts", [])
                         if not isinstance(page, list):
                             raise ValueError("ZAP returned an invalid alerts collection")
