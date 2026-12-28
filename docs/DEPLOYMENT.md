@@ -19,7 +19,7 @@ The Compose file is for local development: database and API ports bind to loopba
 | Variable | Used by | Meaning |
 | --- | --- | --- |
 | `CERBERE_ENV` | API | Set to `production` to enforce production secret and proxy configuration checks |
-| `CERBERE_DATABASE_URL` | API, worker | PostgreSQL DSN |
+| `CERBERE_DATABASE_URL` | API, worker | PostgreSQL DSN |\n| `GREPURPL_SIGNING_KEY_FILE` | API | Ed25519 private PEM key used to sign badge proof envelopes |\n| `GREPURPL_SIGNING_PUBLIC_KEY_FILE` | API | Matching Ed25519 public PEM key served for independent verification |
 | `CERBERE_OIDC_ISSUER`, `CERBERE_OIDC_AUDIENCE`, `CERBERE_OIDC_JWKS_URL` | API | Token verification (required) |
 | `CERBERE_OIDC_TENANT_CLAIM` | API | Claim holding the tenant id (default `tenant_id`) |
 | `CERBERE_UPLOAD_DIR` | API | Enables ZIP upload; must be shared with the worker (mode `0700`) |
@@ -35,7 +35,7 @@ The Compose file is for local development: database and API ports bind to loopba
 
 ```bash
 pip install ".[server]"
-psql "$CERBERE_DATABASE_URL" -f migrations/001_audit_storage.sql -f migrations/002_audit_jobs.sql
+psql "$CERBERE_DATABASE_URL" \\\n  -f migrations/001_audit_storage.sql \\\n  -f migrations/002_audit_jobs.sql \\\n  -f migrations/003_public_scans_schedules_inbox.sql \\\n  -f migrations/004_domain_audits.sql \\\n  -f migrations/005_ownership_badges.sql
 cerbere-worker --rules rules/semgrep.yml &
 uvicorn --factory cerbere_flow.server:create_app_from_env --host 127.0.0.1 --port 8000
 ```
@@ -53,3 +53,4 @@ rootless mode. This check is fail-closed, but it does not provision the daemon,
 prove host egress policy, or replace runtime/host review. Keep dynamic validation
 disabled until the complete Phase 1 deployment gates in
 [Production readiness](PRODUCTION-READINESS.md) have been tested.
+\n\n## Domain ownership and badge deployment gates\n\nThe API and worker must be able to reach `cloudflare-dns.com` over HTTPS, verified public domains over HTTPS, `api.github.com`, and `raw.githubusercontent.com`. The worker must retain its existing host-level egress restrictions; never treat DNS preflight as an SSRF boundary. Validate both TXT and `/.well-known/` challenges against a real PostgreSQL instance, including ownership loss between queueing and worker execution. The dashboard does not yet provide the ownership flow. Put shared rate limits on `/v1/ownership/verify`, `/v1/badges`, `/v1/badges/{id}` and `/v1/badges/{id}.svg` before public launch. Configure both signing-key paths and publish the matching public key out of band as well as through the API endpoint.\n
