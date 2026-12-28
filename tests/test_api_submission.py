@@ -125,6 +125,26 @@ def test_submission_requires_authentication_by_default() -> None:
     assert store.jobs == []
 
 
+# ------------------------------------------------------------------- domain audit
+
+
+def test_domain_audit_queues_a_public_domain() -> None:
+    store = JobStoreFake()
+    response = make_client(store).post("/v1/domain-audits", json={"domain_url": "acme.com"})
+    assert response.status_code == 202
+    assert store.jobs[0]["source_kind"] == "domain"
+    assert store.jobs[0]["repository"] == "acme.com"
+    assert store.jobs[0]["source_ref"] == "https://acme.com/"
+
+
+def test_domain_audit_rejects_private_and_custom_port_targets() -> None:
+    store = JobStoreFake()
+    for target in ("http://127.0.0.1", "https://localhost", "https://acme.com:8443"):
+        response = make_client(store).post("/v1/domain-audits", json={"domain_url": target})
+        assert response.status_code == 422
+    assert store.jobs == []
+
+
 # ------------------------------------------------------------------- zip upload
 
 
