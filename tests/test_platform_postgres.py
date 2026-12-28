@@ -28,7 +28,10 @@ def test_every_table_has_row_level_security(dsn) -> None:  # type: ignore[no-unt
         rows = c.execute(
             "SELECT relname, relrowsecurity FROM pg_class WHERE relkind = 'r' "
             "AND relnamespace = current_schema()::regnamespace AND relname = ANY(%s)",
-            ([\n                "audits", "findings", "public_scans", "schedules", "inbox_messages",\n                "ownership_claims", "badges",\n            ],),
+            ([
+                "audits", "findings", "public_scans", "schedules", "inbox_messages",
+                "ownership_claims", "badges",
+            ],),
         ).fetchall()
     assert len(rows) == 7 and all(secured for _, secured in rows)
 
