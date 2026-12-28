@@ -273,6 +273,48 @@ def test_test_findings_are_kept_out_of_score_but_remain_in_report(
     assert report.score.score == 100
 
 
+def test_benchmark_and_harness_findings_are_not_scored(tmp_path: Path, monkeypatch) -> None:
+    from tests.test_audit import _stub_engines  # keep test setup consistent
+
+    benchmark_finding = Finding(
+        finding_id="benchmark-fixture",
+        title="Intentionally vulnerable benchmark fixture",
+        severity=Severity.HIGH,
+        status=FindingStatus.DETECTED,
+        description="Fixture-only signal.",
+        evidence=Evidence(
+            source="semgrep", rule_id="fixture.rule", scanner_version="1",
+            commit_sha="a" * 40, evidence_hash="sha256:" + "d" * 64,
+            file_path="benchmarks/fixtures/vulnerable.js",
+        ),
+    )
+    harness_finding = Finding(
+        finding_id="harness-demo",
+        title="Harness demonstration signal",
+        severity=Severity.HIGH,
+        status=FindingStatus.DETECTED,
+        description="In-memory demonstration.",
+        evidence=Evidence(
+            source="semgrep", rule_id="harness.rule", scanner_version="1",
+            commit_sha="a" * 40, evidence_hash="sha256:" + "f" * 64,
+            file_path="harness/cerbere_harness.py",
+        ),
+    )
+    _stub_engines(monkeypatch)
+    monkeypatch.setattr(
+        audit, "run_semgrep",
+        lambda *a, **k: EngineResult("semgrep", "1", "success", (benchmark_finding, harness_finding)),
+    )
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.py").write_text("print('ok')\\n", encoding="utf-8")
+    report = audit.audit_directory(project, rules_path=_rules(tmp_path))
+    assert {item.finding_id for item in report.non_scored_findings} == {
+        "benchmark-fixture", "harness-demo"
+    }
+    assert report.score.score == 100
+
+
 def test_domain_audit_reports_both_http_and_passive_zap_engines(monkeypatch) -> None:
     monkeypatch.setattr(
         audit, "scan_domain",
