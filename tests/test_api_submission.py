@@ -125,6 +125,29 @@ def test_submission_requires_authentication_by_default() -> None:
     assert store.jobs == []
 
 
+def test_comprehensive_audit_queues_repository_and_domain_together() -> None:
+    store = JobStoreFake()
+    response = make_client(store).post(
+        "/v1/comprehensive-audits",
+        json={
+            "repository_url": "https://github.com/octo/demo",
+            "domain_url": "https://www.acme.com",
+            "engines": ["semgrep", "hardening"],
+        },
+    )
+    assert response.status_code == 202
+    job = store.jobs[0]
+    assert job["source_kind"] == "github_domain"
+    assert job["repository"] == "octo/demo"
+    import json
+    targets = json.loads(job["source_ref"])
+    assert targets == {
+        "repository_url": "https://github.com/octo/demo",
+        "domain_url": "https://www.acme.com/",
+    }
+    assert job["engines"] == ("semgrep", "hardening")
+
+
 # ------------------------------------------------------------------- domain audit
 
 
