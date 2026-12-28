@@ -40,7 +40,7 @@ actor is never read from the request body or query string.
 | GET | `/health` | Public process health |
 | POST | `/v1/audits` | Queue an audit of a public GitHub repository |
 | POST | `/v1/audits/zip` | Queue an audit of an uploaded ZIP (raw body) |
-| POST | `/v1/domain-audits` | Queue a conservative assessment of one public web origin |
+| POST | `/v1/domain-audits` | Queue a conservative assessment of one verified public web origin |\n| POST | `/v1/ownership` | Create a domain or GitHub ownership challenge |\n| POST | `/v1/ownership/verify` | Verify the DNS/file challenge |\n| POST | `/v1/badges` | Publish a dynamic badge for a verified target |\n| GET | `/v1/badges/{id}.svg` | Dynamic badge image |\n| GET | `/v1/badges/{id}` | Public verification page (`?format=json` for signed JSON) |\n| GET | `/v1/badges/public-key.pem` | Public Ed25519 verification key |
 | POST | `/v1/comprehensive-audits` | Queue one combined repository and domain assessment |
 | GET | `/v1/audits` | List the actor's audits, newest first (keyset pagination) |
 | GET | `/v1/audits/{id}` | Report when completed; `202` + state while queued/running; state + error when failed |
@@ -78,7 +78,7 @@ curl -X POST https://api.example.com/v1/domain-audits \
   -d '{"domain_url": "https://www.example.com", "authorization_confirmed": true}'
 ```
 
-The API requires an explicit `authorization_confirmed` attestation that you own or have permission to assess the domain. The worker checks the initial HTTP response and runs a bounded OWASP ZAP baseline spider (one-minute spider window) with passive rules only. It does not run active scans, port scans, authentication attempts, payload injection or exploit attempts. Domain scanning stays unavailable
+The API requires both a verified ownership claim and the explicit `authorization_confirmed` consent attestation. Start with `POST /v1/ownership` using `{"kind":"domain","target":"https://www.example.com"}`. Publish the returned TXT value at `_grepurpl-challenge.example.com`, or serve the value at `/.well-known/grepurpl-verify.txt` on that exact HTTPS host (redirects are not followed). Then call `POST /v1/ownership/verify`. The worker checks ownership again immediately before each domain scan. The worker checks the initial HTTP response and runs a bounded OWASP ZAP baseline spider (one-minute spider window) with passive rules only. It does not run active scans, port scans, authentication attempts, payload injection or exploit attempts. Domain scanning stays unavailable
 until the operator sets `GREPURPL_DOMAIN_SCAN_EGRESS_GUARD=1` **after** enforcing outbound
 network restrictions for the worker. DNS preflight alone cannot prevent DNS rebinding; use a
 network-level egress policy that blocks private, loopback, link-local and metadata destinations. The passive spider can issue GET requests to discovered in-scope paths; do not scan production systems unless you are authorized and understand their behavior.
@@ -102,7 +102,7 @@ unless the server is configured with an upload directory.
 (never server paths or stack traces). More than 5 queued/running audits per actor returns
 `429` with `Retry-After`. An absent audit and an audit owned by another actor both return `404`.
 
-## Deliberate limits
+## Ownership challenges and badges\n\nGitHub ownership uses a `.grepurpl-verify` file at the root of the repository default branch. Domain file verification proves control of that exact hostname only; it does not prove control of sibling subdomains. The public badge is an audit snapshot, not a certification. It becomes stale after 30 days or when a newer GitHub commit is detected. Combined repository+domain reports are not badge sources yet.\n\nBadge and ownership-verification endpoints still need gateway-level rate limits before public exposure. The dashboard currently has no ownership-verification UI; use the API directly until that screen is implemented.\n\n## Deliberate limits
 
 Not yet implemented: GitHub App installation flow, user/session management, webhooks and
 scheduled re-scans, and per-IP rate limiting (put the API behind a gateway that provides it).
