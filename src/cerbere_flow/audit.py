@@ -352,6 +352,52 @@ def audit_domain(url: str) -> AuditReport:
     )
 
 
+def audit_repository_and_domain(
+    repository_url: str,
+    domain_url: str,
+    *,
+    rules_path: Path,
+    workspace_parent: Path | None = None,
+    engines: tuple[str, ...] = ALL_ENGINES,
+) -> AuditReport:
+    """Run source and external-surface assessments as one correlated report."""
+    code_report = audit_public_repository(
+        repository_url, rules_path=rules_path, workspace_parent=workspace_parent, engines=engines
+    )
+    domain_report = audit_domain(domain_url)
+    combined_engines = code_report.engines + domain_report.engines
+    coverage = CheckCoverage(
+        applicable_checks=code_report.coverage.applicable_checks + domain_report.coverage.applicable_checks,
+        executed_checks=code_report.coverage.executed_checks + domain_report.coverage.executed_checks,
+        failed_checks=code_report.coverage.failed_checks + domain_report.coverage.failed_checks,
+        skipped_checks=code_report.coverage.skipped_checks + domain_report.coverage.skipped_checks,
+    )
+    excluded = code_report.non_scored_findings
+    findings = tuple(item for engine in combined_engines for item in engine.findings)
+    score = calculate_observed_score(
+        tuple(item for item in findings if item not in excluded), coverage
+    )
+    digest = hashlib.sha256(
+        f"{code_report.rules_digest}|{domain_report.rules_digest}".encode()
+    ).hexdigest()
+    return AuditReport(
+        source_kind="github_domain",
+        repository=code_report.repository,
+        commit_sha=code_report.commit_sha,
+        rules_digest="sha256:" + digest,
+        inventory=code_report.inventory,
+        retrieval=code_report.retrieval,
+        engines=combined_engines,
+        coverage=coverage,
+        score=score,
+        limitations=code_report.limitations + domain_report.limitations + (
+            f"External surface assessment target: {domain_report.repository}.",
+        ),
+        language_check_coverage=code_report.language_check_coverage,
+        non_scored_findings=excluded,
+    )
+
+
 def audit_public_repository(
     url: str,
     *,
