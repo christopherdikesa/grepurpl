@@ -61,7 +61,7 @@ def test_app_jwt_is_short_lived_and_uses_app_id() -> None:
         token,
         public_key,
         algorithms=["RS256"],
-        options={"verify_exp": False},
+        options={"verify_exp": False, "verify_iat": False},
     )
     assert claims["iss"] == "12345"
     assert claims["iat"] == 1_799_999_940
