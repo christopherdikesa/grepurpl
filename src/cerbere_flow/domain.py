@@ -306,7 +306,7 @@ def run_zap_baseline(
             report_path = temp / "zap-report.json"
             command = [
                 "zap-baseline.py", "-t", origin, "-J", str(report_path),
-                "-m", "1", "-I", "-silent",
+                "-m", "1", "-I",
             ]
             code, _, detail = _run_raw(
                 command,
