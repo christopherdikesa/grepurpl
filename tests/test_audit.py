@@ -268,3 +268,19 @@ def test_test_findings_are_kept_out_of_score_but_remain_in_report(
     assert payload["non_scored_findings"][0]["finding_id"] == "test-secret"
     assert payload["non_scored_findings_count"] == 1
     assert report.score.score == 100
+
+
+def test_domain_audit_reports_both_http_and_passive_zap_engines(monkeypatch) -> None:
+    monkeypatch.setattr(
+        audit, "scan_domain",
+        lambda *a, **k: EngineResult("domain_surface", "builtin-1", "success", ()),
+    )
+    monkeypatch.setattr(
+        audit, "run_zap_baseline",
+        lambda *a, **k: EngineResult("owasp_zap", "2.17.1", "success", ()),
+    )
+    report = audit.audit_domain("https://acme.com")
+    assert report.coverage.applicable_checks == 2
+    assert report.coverage.executed_checks == 2
+    assert [engine.engine for engine in report.engines] == ["domain_surface", "owasp_zap"]
+    assert report.score.score_status == "ready"
