@@ -249,7 +249,7 @@ def _relative_path(raw: str, root: Path) -> str:
         resolved = (candidate if candidate.is_absolute() else root / candidate).resolve()
         return resolved.relative_to(root.resolve()).as_posix()
     except (ValueError, OSError):
-        return candidate.as_posix() if not candidate.is_absolute() else candidate.name
+        return candidate.name if candidate.is_absolute() or ".." in candidate.parts else candidate.as_posix()
 
 
 def _snippet(root: Path, relative: str, start: int | None, end: int | None) -> str:
