@@ -56,7 +56,7 @@ curl -X POST https://api.example.com/v1/audits \
 ```
 
 Only canonical `https://github.com/OWNER/REPO` URLs are accepted (anything else is a 422, which
-is the SSRF boundary). `engines` is optional (default: all of `semgrep`, `trivy`, `gitleaks`, `hardening`).
+is the SSRF boundary). `engines` is optional (default: all of `semgrep`, `trivy`, `osv`, `gitleaks`, `hardening`, `checkov`).
 
 
 ### Submitting a combined repository and domain assessment
