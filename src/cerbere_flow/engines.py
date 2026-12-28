@@ -249,7 +249,9 @@ def _relative_path(raw: str, root: Path) -> str:
         resolved = (candidate if candidate.is_absolute() else root / candidate).resolve()
         return resolved.relative_to(root.resolve()).as_posix()
     except (ValueError, OSError):
-        return candidate.name if candidate.is_absolute() or ".." in candidate.parts else candidate.as_posix()
+        if candidate.is_absolute() or ".." in candidate.parts:
+            return candidate.name
+        return candidate.as_posix()
 
 
 def _snippet(root: Path, relative: str, start: int | None, end: int | None) -> str:
@@ -1100,7 +1102,11 @@ def parse_zizmor_payload(
             continue
         determinations = _as_dict(item.get("determinations"))
         locations = item.get("locations", [])
-        valid_locations = [value for value in locations if isinstance(value, dict)] if isinstance(locations, list) else []
+        valid_locations = (
+            [value for value in locations if isinstance(value, dict)]
+            if isinstance(locations, list)
+            else []
+        )
         location = next(
             (
                 value for value in valid_locations
