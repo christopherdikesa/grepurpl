@@ -45,7 +45,6 @@ def normalize_domain_url(value: str) -> tuple[str, str]:
         pass
     else:
         raise ValueError("Use a public DNS hostname, not an IP address")
-    path = parsed.path or "/"
     origin = urlunsplit((parsed.scheme.lower(), host, "/", "", ""))
     return origin, host
 
