@@ -188,8 +188,7 @@ def run_worker(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="cerbere-worker", description=__doc__.split("
-")[0])
+    parser = argparse.ArgumentParser(prog="cerbere-worker", description=__doc__.split("\n", 1)[0])
     parser.add_argument("--rules", type=Path, default=Path("rules/semgrep.yml"))
     parser.add_argument(
         "--workspace-dir", type=Path, help="Parent directory for temporary workspaces"
