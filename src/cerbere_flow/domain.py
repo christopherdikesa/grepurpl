@@ -125,7 +125,8 @@ def scan_domain(url: str, *, commit_sha: str, client: httpx.Client | None = None
                  headers.get("x-content-type-options", "").lower() != "nosniff"),
                 ("http.frame-protection-missing", Severity.LOW,
                  "Response has neither X-Frame-Options nor a CSP frame-ancestors directive.",
-                 "x-frame-options" not in headers and "frame-ancestors" not in headers.get("content-security-policy", "").lower()),
+                 "x-frame-options" not in headers
+                 and "frame-ancestors" not in headers.get("content-security-policy", "").lower()),
                 ("http.referrer-policy-missing", Severity.LOW,
                  "Response does not define a Referrer-Policy.",
                  "referrer-policy" not in headers),
@@ -133,7 +134,8 @@ def scan_domain(url: str, *, commit_sha: str, client: httpx.Client | None = None
                  "Response does not define a Permissions-Policy.",
                  "permissions-policy" not in headers),
                 ("http.server-version-disclosure", Severity.LOW,
-                 "Server response discloses a server banner that may reveal implementation details.",
+                 "Server response discloses a server banner that may reveal "
+                 "implementation details.",
                  bool(headers.get("server", "").strip())),
                 ("http.powered-by-disclosure", Severity.LOW,
                  "X-Powered-By discloses application technology.",
@@ -141,7 +143,9 @@ def scan_domain(url: str, *, commit_sha: str, client: httpx.Client | None = None
             )
             for rule, severity, description, matched in checks:
                 if matched:
-                    findings.append(_finding(host, commit_sha, rule, severity, description, "header-check"))
+                    findings.append(
+                        _finding(host, commit_sha, rule, severity, description, "header-check")
+                    )
             cookies = headers.get_list("set-cookie")
             for index, cookie in enumerate(cookies):
                 lower = cookie.lower()
@@ -173,7 +177,8 @@ def scan_domain(url: str, *, commit_sha: str, client: httpx.Client | None = None
                 location = response.headers.get("location", "")
                 findings.append(_finding(
                     host, commit_sha, "http.redirect-not-followed", Severity.INFO,
-                    "The origin redirects. GrePurpl did not follow the redirect; assess the destination separately.",
+                    "The origin redirects. GrePurpl did not follow the redirect; "
+                    "assess the destination separately.",
                     location[:200],
                 ))
         return EngineResult("domain_surface", "builtin-1", "success", tuple(findings))
