@@ -59,6 +59,21 @@ def test_express_routes_and_package_dependencies(tmp_path: Path) -> None:
     assert any(x.category == "user_input" for x in inventory.sensitive_zones)
 
 
+def test_frontend_frameworks_are_detected_from_all_package_groups(tmp_path: Path) -> None:
+    (tmp_path / "package.json").write_text(
+        json.dumps({
+            "dependencies": {"next": "15.2.0", "react": "19.0.0"},
+            "devDependencies": {"vite": "6.1.0"},
+        }),
+        encoding="utf-8",
+    )
+    inventory = build_inventory(tmp_path)
+    technologies = {item.name: item.version for item in inventory.technologies}
+    assert technologies["Next.js"] == "15.2.0"
+    assert technologies["React"] == "19.0.0"
+    assert technologies["Vite"] == "6.1.0"
+
+
 def test_python_syntax_error_is_reported_not_executed(tmp_path: Path) -> None:
     (tmp_path / "broken.py").write_text("def broken(:\n    pass\n", encoding="utf-8")
     inventory = build_inventory(tmp_path)
