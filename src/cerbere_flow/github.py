@@ -82,7 +82,10 @@ def fetch_public_repository(
         metadata_response = session.get(f"{API}/repos/{repository.full_name}")
         metadata_response.raise_for_status()
         metadata = metadata_response.json()
-        if (metadata.get("private") is True and not allow_private) or metadata.get("disabled") is True:
+        if (
+            (metadata.get("private") is True and not allow_private)
+            or metadata.get("disabled") is True
+        ):
             raise ValueError("Repository is private or disabled")
         branch = metadata.get("default_branch")
         if not isinstance(branch, str) or not branch:
