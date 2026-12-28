@@ -13,11 +13,11 @@ import yaml
 from cerbere_flow.domain import normalize_domain_url, scan_domain
 from cerbere_flow.engines import (
     EngineResult,
+    run_checkov,
     run_gitleaks,
+    run_osv_scanner,
     run_semgrep,
     run_trivy_filesystem,
-    run_checkov,
-    run_osv_scanner,
 )
 from cerbere_flow.github import RetrievedRepository, fetch_public_repository
 from cerbere_flow.hardening import run_hardening_checks
