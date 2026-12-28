@@ -27,7 +27,6 @@ from pydantic import BaseModel, Field
 from cerbere_flow.api import create_app
 from cerbere_flow.auth import create_oidc_actor_dependency
 from cerbere_flow.github import fetch_public_repository
-from cerbere_flow.platform_store import PostgresPlatformStore
 from cerbere_flow.github_app import (
     GitHubAppConfig,
     check_installation_repository,
