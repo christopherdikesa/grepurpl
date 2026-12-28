@@ -64,6 +64,24 @@ def test_github_job_completes_with_the_requested_engines(monkeypatch) -> None:
     assert seen["engines"] == ("semgrep",)
 
 
+def test_combined_job_uses_repository_and_domain_pipeline(monkeypatch) -> None:
+    seen: dict[str, Any] = {}
+    def fake_combined(repository_url: str, domain_url: str, **kwargs: Any) -> str:
+        seen.update(repository_url=repository_url, domain_url=domain_url, **kwargs)
+        return "COMBINED"
+    monkeypatch.setattr(worker, "audit_repository_and_domain", fake_combined)
+    queued = job(
+        "github_domain",
+        source_ref='{"repository_url":"https://github.com/octo/demo","domain_url":"https://acme.com/"}',
+    )
+    store = QueueFake([queued])
+    assert worker.process_next_job(store, rules_path=RULES) is True
+    assert store.completed[queued.audit_id] == "COMBINED"
+    assert seen["repository_url"] == "https://github.com/octo/demo"
+    assert seen["domain_url"] == "https://acme.com/"
+    assert seen["engines"] == ("semgrep",)
+
+
 def test_domain_job_uses_domain_audit(monkeypatch) -> None:
     seen: dict[str, Any] = {}
     def fake_domain(url: str) -> str:
