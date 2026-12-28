@@ -20,6 +20,15 @@ def _stub_engines(monkeypatch) -> None:
     monkeypatch.setattr(
         audit, "run_gitleaks", lambda *a, **k: EngineResult("gitleaks", "1", ok, ())
     )
+    monkeypatch.setattr(
+        audit, "run_hardening_checks", lambda *a, **k: EngineResult("hardening", "1", ok, ())
+    )
+    monkeypatch.setattr(
+        audit, "run_checkov", lambda *a, **k: EngineResult("checkov", "1", ok, ())
+    )
+    monkeypatch.setattr(
+        audit, "run_osv_scanner", lambda *a, **k: EngineResult("osv", "1", ok, ())
+    )
 
 
 def _rules(tmp_path: Path) -> Path:
@@ -174,7 +183,7 @@ def test_report_exposes_check_coverage_per_detected_language(tmp_path: Path, mon
     report = audit_directory(project, rules_path=rules)
     payload = report_to_dict(report)
     coverage = payload["language_check_coverage"]
-    assert payload["coverage"]["applicable_checks"] == 5
+    assert payload["coverage"]["applicable_checks"] == 7
     assert "applicable_rules" not in payload["coverage"]
     assert coverage["python"]["applicable_checks"] == 1
     assert coverage["javascript"]["applicable_checks"] == 1
