@@ -339,9 +339,9 @@ def _manifest(path: Path, relative_path: str) -> tuple[list[Dependency], list[Te
                         Dependency(str(name).lower(), str(version), rel, group == "packages")
                     )
     for dep in deps:
-        framework = PYTHON_FRAMEWORKS.get(dep.name)
-        if framework:
-            techs.append(Technology(framework, dep.version_spec, rel))
+        python_framework = PYTHON_FRAMEWORKS.get(dep.name)
+        if python_framework:
+            techs.append(Technology(python_framework, dep.version_spec, rel))
     return deps, techs
 
 
