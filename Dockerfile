@@ -41,8 +41,8 @@ RUN set -eux; cd /tmp; \
     curl -sSfL -o zap.tgz "https://github.com/zaproxy/zaproxy/releases/download/v${ZAP_VERSION}/$Z"; \
     echo "422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58  zap.tgz" | sha256sum --check -; \
     mkdir -p /opt/zap; tar xzf zap.tgz -C /opt/zap --strip-components=1; \
-    ZAP_SCRIPT="$(find /opt/zap -type f -name zap-baseline.py -print -quit)"; \
-    test -n "$ZAP_SCRIPT"; printf '#!/bin/sh\nexec python3 "%s" "$@"\n' "$ZAP_SCRIPT" > /usr/local/bin/zap-baseline.py; chmod 0755 /usr/local/bin/zap-baseline.py; \
+    ZAP_LAUNCHER="$(find /opt/zap -type f -name zap.sh -print -quit)"; \
+    test -n "$ZAP_LAUNCHER"; printf '#!/bin/sh\nexec "%s" "$@"\n' "$ZAP_LAUNCHER" > /usr/local/bin/zap.sh; chmod 0755 /usr/local/bin/zap.sh; \
     rm -f /tmp/*
 
 RUN pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" "checkov==${CHECKOV_VERSION}"
