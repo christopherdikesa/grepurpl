@@ -78,11 +78,10 @@ curl -X POST https://api.example.com/v1/domain-audits \
   -d '{"domain_url": "https://www.example.com", "authorization_confirmed": true}'
 ```
 
-The API requires an explicit `authorization_confirmed` attestation that you own or have permission to assess the domain. The worker inspects only the supplied origin's initial HTTP response. It does not crawl, scan
-ports, authenticate, inject payloads or attempt exploitation. Domain scanning stays unavailable
+The API requires an explicit `authorization_confirmed` attestation that you own or have permission to assess the domain. The worker checks the initial HTTP response and runs a bounded OWASP ZAP baseline spider (one-minute spider window) with passive rules only. It does not run active scans, port scans, authentication attempts, payload injection or exploit attempts. Domain scanning stays unavailable
 until the operator sets `GREPURPL_DOMAIN_SCAN_EGRESS_GUARD=1` **after** enforcing outbound
 network restrictions for the worker. DNS preflight alone cannot prevent DNS rebinding; use a
-network-level egress policy that blocks private, loopback, link-local and metadata destinations.
+network-level egress policy that blocks private, loopback, link-local and metadata destinations. The passive spider can issue GET requests to discovered in-scope paths; do not scan production systems unless you are authorized and understand their behavior.
 
 ### Uploading a ZIP
 
