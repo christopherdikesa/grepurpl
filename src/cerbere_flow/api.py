@@ -27,8 +27,8 @@ from pydantic import BaseModel, Field
 from cerbere_flow import __version__
 from cerbere_flow.api_extra import register_platform_routes
 from cerbere_flow.audit import ALL_ENGINES
-from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, PUBLIC_ACTOR, QuotaExceeded
 from cerbere_flow.domain import normalize_domain_url
+from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, PUBLIC_ACTOR, QuotaExceeded
 from cerbere_flow.repository import parse_public_github_url
 
 MAX_UPLOAD_BYTES = 50_000_000
@@ -221,7 +221,10 @@ def create_app(
         actor_id: str = Depends(authenticated_actor),
     ) -> dict[str, str]:
         if not body.authorization_confirmed:
-            raise HTTPException(status_code=403, detail="Confirm that you own or are authorized to assess this domain")
+            raise HTTPException(
+                status_code=403,
+                detail="Confirm that you own or are authorized to assess this domain",
+            )
         try:
             repository = parse_public_github_url(body.repository_url)
             origin, _ = normalize_domain_url(body.domain_url)
