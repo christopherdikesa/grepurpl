@@ -26,7 +26,8 @@ RULES: tuple[tuple[str, Severity, str, re.Pattern[str]], ...] = (
      "GitHub Actions grants write-all permissions. Prefer least-privilege job-level permissions.",
      re.compile(r"(?im)^\s*permissions\s*:\s*write-all\s*(?:#.*)?$")),
     ("workflow.pull-request-target-checkout", Severity.CRITICAL,
-     "pull_request_target combined with checkout of an untrusted pull-request ref can expose repository secrets.",
+     "pull_request_target combined with checkout of an untrusted pull-request "
+     "ref can expose repository secrets.",
      re.compile(r"(?is)pull_request_target\s*:.*?actions/checkout@[^\n]*\n(?:[^\n]*\n){0,8}[^\n]*(?:ref\s*:\s*\$\{\{\s*github\.event\.pull_request\.(?:head\.)?sha)")),
     ("workflow.unpinned-action", Severity.MEDIUM,
      "GitHub Action is referenced by a mutable tag or branch rather than an immutable commit SHA.",
@@ -35,13 +36,15 @@ RULES: tuple[tuple[str, Severity, str, re.Pattern[str]], ...] = (
      "Container image uses the mutable latest tag. Pin a reviewed version or digest.",
      re.compile(r"(?im)^\s*FROM\s+[^\s]+:latest\b")),
     ("docker.remote-add", Severity.MEDIUM,
-     "Docker ADD references a remote URL. Prefer a verified download step with checksum validation.",
+     "Docker ADD references a remote URL. Prefer a verified download step "
+     "with checksum validation.",
      re.compile(r"(?im)^\s*ADD\s+https?://")),
     ("docker.curl-pipe-shell", Severity.HIGH,
      "Docker build pipes a remote download directly into a shell.",
      re.compile(r"(?im)^.*\bcurl\b[^\n|]*\|\s*(?:ba)?sh\b")),
     ("iac.public-ingress", Severity.HIGH,
-     "Infrastructure configuration appears to allow ingress from all IPv4 addresses. Confirm intended exposure.",
+     "Infrastructure configuration appears to allow ingress from all IPv4 "
+     "addresses. Confirm intended exposure.",
      re.compile(r'(?im)(?:0\.0\.0\.0/0|cidr_blocks\s*=\s*\[[^\]]*0\.0\.0\.0/0)')),
     ("k8s.privileged-container", Severity.CRITICAL,
      "Kubernetes workload enables privileged container execution.",
@@ -59,15 +62,20 @@ RULES: tuple[tuple[str, Severity, str, re.Pattern[str]], ...] = (
      "Docker Compose mounts the Docker socket, which can grant host-level control.",
      re.compile(r"(?im)^\s*-\s*['\"]?/var/run/docker\.sock:/var/run/docker\.sock")),
     ("web.cors-wildcard", Severity.HIGH,
-     "CORS configuration appears to allow every origin. Confirm credentials and sensitive endpoints are not exposed.",
+     "CORS configuration appears to allow every origin. Confirm credentials "
+     "and sensitive endpoints are not exposed.",
      re.compile(r'''(?i)(?:allow_origins|Access-Control-Allow-Origin|cors)\s*[:=]\s*['"]\*['"]''')),
     ("web.debug-enabled", Severity.MEDIUM,
      "Debug mode appears enabled in a configuration file. Do not enable debug in production.",
      re.compile(r"(?im)^\s*(?:debug|debug_mode)\s*[:=]\s*(?:true|1)\s*(?:#.*)?$")),
 )
 
-SUFFIXES = {".yml", ".yaml", ".tf", ".hcl", ".toml", ".ini", ".conf", ".json", ".env", ".properties"}
-SPECIAL_NAMES = {"Dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
+SUFFIXES = {
+    ".yml", ".yaml", ".tf", ".hcl", ".toml", ".ini", ".conf", ".json", ".env", ".properties"
+}
+SPECIAL_NAMES = {
+    "Dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"
+}
 
 
 def run_hardening_checks(root: Path, *, commit_sha: str) -> EngineResult:
@@ -109,10 +117,16 @@ def run_hardening_checks(root: Path, *, commit_sha: str) -> EngineResult:
                 continue
             if rule_id.startswith("k8s.") and not (
                 path.suffix.lower() in {".yml", ".yaml"} and
-                ("k8s" in relative.parts or "kubernetes" in relative.parts or "manifests" in relative.parts)
+                (
+                    "k8s" in relative.parts
+                    or "kubernetes" in relative.parts
+                    or "manifests" in relative.parts
+                )
             ):
                 continue
-            if rule_id.startswith("iac.") and path.suffix.lower() not in {".tf", ".hcl", ".yml", ".yaml"}:
+            if rule_id.startswith("iac.") and path.suffix.lower() not in {
+                ".tf", ".hcl", ".yml", ".yaml"
+            }:
                 continue
             for match in pattern.finditer(content):
                 line = content.count("\n", 0, match.start()) + 1
