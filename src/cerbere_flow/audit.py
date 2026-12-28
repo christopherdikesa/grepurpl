@@ -31,7 +31,7 @@ ALL_ENGINES = ("semgrep", "trivy", "gitleaks", "hardening")
 
 @dataclass(frozen=True, slots=True)
 class AuditReport:
-    source_kind: str  # "github" | "zip" | "directory" | "domain"
+    source_kind: str  # "github" | "zip" | "directory" | "domain" | "github_domain"
     repository: str
     commit_sha: str  # commit SHA for GitHub, "sha256:<digest>" for zip/directory
     rules_digest: str
