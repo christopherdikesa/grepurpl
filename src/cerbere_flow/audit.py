@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from cerbere_flow.domain import normalize_domain_url, scan_domain
 from cerbere_flow.engines import (
     EngineResult,
     run_gitleaks,
@@ -18,7 +19,6 @@ from cerbere_flow.engines import (
 )
 from cerbere_flow.github import RetrievedRepository, fetch_public_repository
 from cerbere_flow.hardening import run_hardening_checks
-from cerbere_flow.domain import normalize_domain_url, scan_domain
 from cerbere_flow.inventory import Inventory, build_inventory
 from cerbere_flow.models import CheckCoverage, Finding
 from cerbere_flow.repository import parse_public_github_url
