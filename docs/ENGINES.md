@@ -25,10 +25,13 @@ from an untrusted repository context.
 ## Zizmor
 
 Zizmor audits local GitHub Actions workflow and action definitions using its
-versioned JSON v1 output. GrePurpl forces offline mode, disables configuration
-loading and online audits, and passes only workflow/action files from the supplied
-repository snapshot. Findings remain detected signals and are not proof that a
-workflow has been exploited.
+versioned JSON v1 output. GrePurpl disables configuration loading and passes only
+workflow/action files from the supplied repository snapshot. By default it runs
+offline; this deliberately skips GitHub API-dependent audits such as known-vulnerable
+action references and commit provenance, so the engine reports partial coverage
+rather than a clean result. To enable those checks, set
+`GREPURPL_ZIZMOR_ONLINE=1` and provide a read-only `GITHUB_TOKEN` to the worker.
+Findings remain detected signals and are not proof that a workflow has been exploited.
 
 ## OSV-Scanner
 
