@@ -24,7 +24,7 @@ def make_config() -> tuple[GitHubAppConfig, Any]:
         serialization.PrivateFormat.PKCS8,
         serialization.NoEncryption(),
     ).decode()
-    return GitHubAppConfig("12345", pem, 198567243), key.public_key()
+    return GitHubAppConfig("12345", pem, 198567243, ("christopherdikesa/grepurpl",)), key.public_key()
 
 
 class GitHubAppTransport:
@@ -93,6 +93,15 @@ def test_invalid_repository_format_is_rejected(repository: str) -> None:
 
 def test_missing_app_environment_is_disabled() -> None:
     assert GitHubAppConfig.from_env({}) is None
+
+
+def test_environment_requires_repository_allowlist() -> None:
+    with pytest.raises(RuntimeError, match="GITHUB_APP_ALLOWED_REPOSITORIES"):
+        GitHubAppConfig.from_env({
+            "GITHUB_APP_ID": "12345",
+            "GITHUB_APP_PRIVATE_KEY": "not-a-key",
+            "GITHUB_APP_INSTALLATION_ID": "198567243",
+        })
 
 
 def test_partial_app_environment_fails_closed() -> None:
