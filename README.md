@@ -46,7 +46,7 @@ A clean scan is not proof that software is secure. A static finding is not autom
 | ZIP and local-folder ingestion with archive/path protections | Available |
 | Static analysis using local Semgrep rules | Available for selected Python, JavaScript, TypeScript, Go, Java, PHP, Ruby, Rust and C# patterns |
 | Dependency vulnerability analysis | Trivy and OSV-Scanner, each using a freshness-checked offline database |
-| Secret detection | Gitleaks; secret values are redacted and discarded |
+| Secret detection | Gitleaks; secret values are redacted and discarded |\n| GitHub Actions security | Zizmor audits local workflow and action definitions in offline mode |
 | Configuration hardening | Built-in checks plus Checkov IaC policies for supported Terraform, Kubernetes, Docker and cloud configuration |
 | External domain assessment | Initial-response TLS, HTTP headers/cookies and bounded OWASP ZAP passive baseline spider; requires operator-enforced worker egress policy |
 | Normalised evidence and stable finding fingerprints | Available |
@@ -122,7 +122,7 @@ Install the scanner binaries separately:
 - [Trivy](https://trivy.dev)
 - [Gitleaks](https://github.com/gitleaks/gitleaks) (8.19+)
 - [Checkov](https://www.checkov.io/) (3.4.18 in the worker image)
-- [OSV-Scanner](https://github.com/google/osv-scanner) (2.8.1 in the worker image)
+- [OSV-Scanner](https://github.com/google/osv-scanner) (2.8.1 in the worker image)\n- [Zizmor](https://github.com/zizmorcore/zizmor) (1.33.1 in the worker image)
 
 Trivy must use a provisioned offline vulnerability database. Configure its cache:
 
