@@ -24,7 +24,8 @@ def make_config() -> tuple[GitHubAppConfig, Any]:
         serialization.PrivateFormat.PKCS8,
         serialization.NoEncryption(),
     ).decode()
-    return GitHubAppConfig("12345", pem, 198567243, ("christopherdikesa/grepurpl",)), key.public_key()
+    config = GitHubAppConfig("12345", pem, 198567243, ("christopherdikesa/grepurpl",))
+    return config, key.public_key()
 
 
 class GitHubAppTransport:
@@ -38,7 +39,10 @@ class GitHubAppTransport:
         ):
             return httpx.Response(
                 201,
-                json={"token": "ghs-secret-installation-token", "expires_at": "2026-12-28T10:00:00Z"},
+                json={
+                    "token": "ghs-secret-installation-token",
+                    "expires_at": "2026-12-28T10:00:00Z",
+                },
             )
         if request.method == "GET" and request.url.path == "/repos/christopherdikesa/grepurpl":
             assert request.headers["authorization"] == "Bearer ghs-secret-installation-token"
