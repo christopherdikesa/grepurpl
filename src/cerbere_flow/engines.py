@@ -780,11 +780,11 @@ def parse_checkov_payload(
                 ),
                 cwe_ids=cwe_ids,
             ))
-    if malformed or exit_code not in (0, 1):
+    if malformed or exit_code != 0:
         reasons = []
         if malformed:
             reasons.append(f"{malformed} malformed record(s)")
-        if exit_code not in (0, 1):
+        if exit_code != 0:
             reasons.append(f"exit code {exit_code}")
         return EngineResult(
             "checkov", scanner_version, "partial_failure", tuple(findings.values()),
