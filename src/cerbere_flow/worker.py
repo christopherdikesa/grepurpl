@@ -112,7 +112,7 @@ def _require_ownership(store: JobStore, job: AuditJob) -> None:
         source = targets.get("domain_url", "") if isinstance(targets, dict) else ""
     host = ownership.normalize_target("domain", source)
     claim = store.get_claim(job.actor_id, "domain", host)
-    if claim is None or not ownership.check("domain", host, claim["token"]):
+    if claim is None or claim.get("verified_at") is None or not ownership.check(\n        "domain", host, claim["token"]\n    ):
         raise ValueError("Domain ownership could not be verified")
 
 
