@@ -37,7 +37,6 @@ RUN set -eux; cd /tmp; \
     mkdir -p /tmp/zizmor; tar xzf "$ZM" -C /tmp/zizmor; \
     ZIZMOR_BIN="$(find /tmp/zizmor -type f -name zizmor -print -quit)"; \
     test -n "$ZIZMOR_BIN"; install -m 0755 "$ZIZMOR_BIN" /usr/local/bin/zizmor; \
-
     Z="ZAP_${ZAP_VERSION}_Linux.tar.gz"; \
     curl -sSfL -o zap.tgz "https://github.com/zaproxy/zaproxy/releases/download/v${ZAP_VERSION}/$Z"; \
     echo "422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58  zap.tgz" | sha256sum --check -; \
