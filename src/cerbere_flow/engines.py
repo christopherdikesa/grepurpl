@@ -1092,13 +1092,23 @@ def parse_zizmor_payload(
         if not isinstance(item, dict):
             malformed += 1
             continue
+        if item.get("ignored") is True:
+            continue
         rule_id = item.get("ident")
         if not isinstance(rule_id, str) or not rule_id:
             malformed += 1
             continue
         determinations = _as_dict(item.get("determinations"))
         locations = item.get("locations", [])
-        location = locations[0] if isinstance(locations, list) and locations else {}
+        valid_locations = [value for value in locations if isinstance(value, dict)] if isinstance(locations, list) else []
+        location = next(
+            (
+                value for value in valid_locations
+                if _as_dict(_as_dict(value.get("symbolic")).get("kind")).get("Primary")
+                or _as_dict(value.get("symbolic")).get("kind") == "Primary"
+            ),
+            valid_locations[0] if valid_locations else {},
+        )
         symbolic = _as_dict(location.get("symbolic")) if isinstance(location, dict) else {}
         key = _as_dict(symbolic.get("key"))
         local = _as_dict(key.get("Local"))
@@ -1186,7 +1196,7 @@ def run_zizmor(
             "Online Zizmor audits were requested but no read-only GITHUB_TOKEN is configured.",
         )
     command = [
-        "zizmor", *( [] if online_requested else ["--offline"] ),
+        "zizmor", *([] if online_requested else ["--offline"]),
         "--no-config", "--no-exit-codes", "--strict-collection", "--format=json-v1",
         "--collect=workflows,actions", *[str(path) for path in inputs],
     ]
