@@ -7,9 +7,10 @@ ARG GITLEAKS_VERSION=8.24.2
 ARG TRIVY_VERSION=0.77.0
 ARG OSV_SCANNER_VERSION=2.8.1
 ARG CHECKOV_VERSION=3.4.18
+ARG ZAP_VERSION=2.17.1
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl ca-certificates \
+ && apt-get install -y --no-install-recommends curl ca-certificates openjdk-17-jre-headless \
  && rm -rf /var/lib/apt/lists/*
 
 # Pinned release binaries, verified against the publisher's checksums.
@@ -29,6 +30,12 @@ RUN set -eux; cd /tmp; \
     curl -sSfL -o o.sums "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_SHA256SUMS"; \
     grep " $O\$" o.sums | sha256sum --check -; \
     install -m 0755 "$O" /usr/local/bin/osv-scanner; \
+    Z="ZAP_${ZAP_VERSION}_Linux.tar.gz"; \
+    curl -sSfL -o zap.tgz "https://github.com/zaproxy/zaproxy/releases/download/v${ZAP_VERSION}/$Z"; \
+    echo "422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58  zap.tgz" | sha256sum --check -; \
+    mkdir -p /opt/zap; tar xzf zap.tgz -C /opt/zap --strip-components=1; \
+    ZAP_SCRIPT="$(find /opt/zap -type f -name zap-baseline.py -print -quit)"; \
+    test -n "$ZAP_SCRIPT"; ln -s "$ZAP_SCRIPT" /usr/local/bin/zap-baseline.py; \
     rm -f /tmp/*
 
 RUN pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" "checkov==${CHECKOV_VERSION}"
@@ -54,7 +61,7 @@ RUN echo "Trivy DB window: $TRIVY_DB_WINDOW" \
 
 RUN useradd --create-home app \
  && mkdir -p /data/uploads \
- && chown -R app /opt/trivy-cache /opt/osv-db /data/uploads
+ && chown -R app /opt/trivy-cache /opt/osv-db /opt/zap /data/uploads
 USER app
 
 EXPOSE 8000
