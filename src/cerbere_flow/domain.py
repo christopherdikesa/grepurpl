@@ -89,7 +89,8 @@ def scan_domain(url: str, *, commit_sha: str, client: httpx.Client | None = None
         return EngineResult(
             "domain_surface", "builtin-1", "unavailable", (),
             "Domain scanning is disabled until the worker outbound network policy is configured.",
-        )\n    try:
+        )
+    try:
         origin, host = normalize_domain_url(url)
         _assert_public_dns(host)
     except ValueError as exc:
