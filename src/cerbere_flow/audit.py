@@ -113,9 +113,13 @@ def _is_test_or_demo_path(file_path: str | None) -> bool:
 
     parts = {part.lower() for part in PurePosixPath(file_path).parts}
     name = PurePosixPath(file_path).name.lower()
+    non_production_dirs = {
+        "test", "tests", "__tests__", "demo", "demos", "examples",
+        "benchmarks", "benchmark", "harness",
+    }
     return bool(
-        parts & {"test", "tests", "__tests__", "demo", "demos", "examples"}
-        or name.startswith(("test_", "test.", "demo_", "demo."))
+        parts & non_production_dirs
+        or name.startswith(("test_", "test.", "demo_", "benchmark_"))
         or name.endswith(("_test.py", ".spec.js", ".spec.ts", ".test.js", ".test.ts"))
     )
 
@@ -208,10 +212,12 @@ def _assess(
             "executed_checks": executed,
             "status": (
                 "unsupported" if applicable == 0 else
-                "complete" if executed == applicable and source_complete else
-                "partial" if executed else
+                "configured_rules_executed" if executed == applicable and source_complete else
+                "configured_rules_partial" if executed else
                 "not_executed"
             ),
+            "coverage_scope": "configured_semgrep_rule_pack_only",
+            "rule_count": applicable,
             "source_complete": source_complete,
             "checks": [
                 {
