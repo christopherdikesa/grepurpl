@@ -66,7 +66,7 @@ RUN set -eu; \
     echo "Trivy DB window: $TRIVY_DB_WINDOW"; \
     trivy image --download-db-only --cache-dir "$CERBERE_TRIVY_CACHE_DIR"; \
     mkdir -p "$GREPURPL_OSV_CACHE_DIR" /tmp/osv-seed; \
-    printf 'pip==25.0.1\\n' > /tmp/osv-seed/requirements.txt; \
+    printf 'pip==25.0.1\n' > /tmp/osv-seed/requirements.txt; \
     osv_status=0; \
     osv-scanner --offline-vulnerabilities --download-offline-databases /tmp/osv-seed || osv_status=$?; \
     if [ "$osv_status" -gt 1 ]; then exit "$osv_status"; fi; \
