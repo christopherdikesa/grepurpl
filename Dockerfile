@@ -5,6 +5,8 @@ FROM python:3.12-slim
 ARG SEMGREP_VERSION=1.190.0
 ARG GITLEAKS_VERSION=8.24.2
 ARG TRIVY_VERSION=0.77.0
+ARG OSV_SCANNER_VERSION=2.8.1
+ARG CHECKOV_VERSION=3.4.18
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates \
@@ -22,9 +24,14 @@ RUN set -eux; cd /tmp; \
     curl -sSfL -o t.sums "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt"; \
     grep " $T\$" t.sums | sha256sum --check -; \
     tar xzf "$T" -C /usr/local/bin trivy; \
+    O="osv-scanner_linux_amd64"; \
+    curl -sSfL -o "$O" "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/$O"; \
+    curl -sSfL -o o.sums "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_SHA256SUMS"; \
+    grep " $O\$" o.sums | sha256sum --check -; \
+    install -m 0755 "$O" /usr/local/bin/osv-scanner; \
     rm -f /tmp/*
 
-RUN pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}"
+RUN pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" "checkov==${CHECKOV_VERSION}"
 
 WORKDIR /app
 COPY pyproject.toml README.md ./
@@ -37,12 +44,17 @@ RUN pip install --no-cache-dir ".[server]"
 # 72 hours or past NextUpdate. Rebuild/refresh the cache at least every 72 hours:
 # trivy image --download-db-only --cache-dir /opt/trivy-cache
 ENV CERBERE_TRIVY_CACHE_DIR=/opt/trivy-cache
+ENV GREPURPL_OSV_CACHE_DIR=/opt/osv-db
+ENV OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/opt/osv-db
 ARG TRIVY_DB_WINDOW=manual
-RUN echo "Trivy DB window: $TRIVY_DB_WINDOW" && trivy image --download-db-only --cache-dir "$CERBERE_TRIVY_CACHE_DIR"
+RUN echo "Trivy DB window: $TRIVY_DB_WINDOW" \
+ && trivy image --download-db-only --cache-dir "$CERBERE_TRIVY_CACHE_DIR" \
+ && mkdir -p "$GREPURPL_OSV_CACHE_DIR" \
+ && osv-scanner --offline --download-offline-databases /tmp
 
 RUN useradd --create-home app \
  && mkdir -p /data/uploads \
- && chown -R app /opt/trivy-cache /data/uploads
+ && chown -R app /opt/trivy-cache /opt/osv-db /data/uploads
 USER app
 
 EXPOSE 8000
