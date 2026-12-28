@@ -30,7 +30,7 @@ RULES: tuple[tuple[str, Severity, str, re.Pattern[str]], ...] = (
      re.compile(r"(?is)pull_request_target\s*:.*?actions/checkout@[^\n]*\n(?:[^\n]*\n){0,8}[^\n]*(?:ref\s*:\s*\$\{\{\s*github\.event\.pull_request\.(?:head\.)?sha)")),
     ("workflow.unpinned-action", Severity.MEDIUM,
      "GitHub Action is referenced by a mutable tag or branch rather than an immutable commit SHA.",
-     re.compile(r"(?im)^\s*uses\s*:\s*[\w.-]+/[\w.-]+@(?:v?\d+(?:\.\d+){0,2}|main|master)\s*(?:#.*)?$")),
+     re.compile(r"(?im)^\s*(?:-\s*)?uses\s*:\s*[\w.-]+/[\w.-]+@(?:v?\d+(?:\.\d+){0,2}|main|master)\s*(?:#.*)?$")),
     ("docker.latest-tag", Severity.MEDIUM,
      "Container image uses the mutable latest tag. Pin a reviewed version or digest.",
      re.compile(r"(?im)^\s*FROM\s+[^\s]+:latest\b")),
