@@ -361,9 +361,11 @@ function Dashboard() {
     const targetType = String(form.get("target_type") || "repository");
     const alsoDomain = form.get("also_domain") === "on";
     const domainUrl = String(form.get("domain_url") || "").trim();
+    const domainAuthorized = form.get("domain_authorized") === "on";
     const every = Number(form.get("every"));
     if (targetType === "domain") {
-      const ok = await act("/v1/domain-audits", { method: "POST", body: JSON.stringify({ domain_url: url }) }, "Domain assessment queued. It appears below as it runs.");
+      if (!domainAuthorized) return setFlash("Confirm that you own or are authorized to assess this domain.");
+      const ok = await act("/v1/domain-audits", { method: "POST", body: JSON.stringify({ domain_url: url, authorization_confirmed: true }) }, "Domain assessment queued. It appears below as it runs.");
       if (ok) router.push("/dashboard?v=audits");
       return;
     }
@@ -372,7 +374,8 @@ function Dashboard() {
     if (!GITHUB.test(url)) return setFlash("Paste a repository URL like https://github.com/owner/repo");
     if (alsoDomain) {
       if (!domainUrl) return setFlash("Enter the website domain to include in the combined assessment.");
-      const ok = await act("/v1/comprehensive-audits", { method: "POST", body: JSON.stringify({ repository_url: url, domain_url: domainUrl, engines }) }, "Combined code and domain assessment queued.");
+      if (!domainAuthorized) return setFlash("Confirm that you own or are authorized to assess this domain.");
+      const ok = await act("/v1/comprehensive-audits", { method: "POST", body: JSON.stringify({ repository_url: url, domain_url: domainUrl, authorization_confirmed: true, engines }) }, "Combined code and domain assessment queued.");
       if (ok) router.push("/dashboard?v=audits");
       return;
     }
@@ -413,6 +416,7 @@ function Dashboard() {
         <input name="url" aria-label="Repository or domain URL" placeholder="https://github.com/owner/repo or acme.com" required />
         <label className="check"><input type="checkbox" name="also_domain" /><span><b>Also assess a website domain</b><small>Run the external surface checks in the same audit.</small></span></label>
         <input name="domain_url" aria-label="Additional website domain" placeholder="acme.com (optional)" />
+        <label className="check"><input type="checkbox" name="domain_authorized" /><span><b>I own this domain or have permission to assess it</b></span></label>
         <select name="every" aria-label="Monitoring"><option value="0">Scan once</option><option value="24">Then every day</option><option value="168">Then every week</option></select>
         <button className="b">Start scan</button>
         <fieldset className="line">{ENGINES.map(([v, n, d]) => <label key={v} className="check"><input type="checkbox" name="engine" value={v} defaultChecked /><span><b>{n}</b><small>{d}</small></span></label>)}</fieldset>
