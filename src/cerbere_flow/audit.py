@@ -16,6 +16,8 @@ from cerbere_flow.engines import (
     run_gitleaks,
     run_semgrep,
     run_trivy_filesystem,
+    run_checkov,
+    run_osv_scanner,
 )
 from cerbere_flow.github import RetrievedRepository, fetch_public_repository
 from cerbere_flow.hardening import run_hardening_checks
@@ -26,7 +28,7 @@ from cerbere_flow.scoring import ScoreResult, calculate_observed_score
 from cerbere_flow.sources import extract_zip_archive, snapshot_directory
 
 REPORT_SCHEMA_VERSION = 5
-ALL_ENGINES = ("semgrep", "trivy", "gitleaks", "hardening")
+ALL_ENGINES = ("semgrep", "trivy", "osv", "gitleaks", "hardening", "checkov")
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,6 +177,10 @@ def _assess(
         results.append(run_gitleaks(workspace, commit_sha=retrieved.commit_sha))
     if "hardening" in selected_engines:
         results.append(run_hardening_checks(workspace, commit_sha=retrieved.commit_sha))
+    if "checkov" in selected_engines:
+        results.append(run_checkov(workspace, commit_sha=retrieved.commit_sha))
+    if "osv" in selected_engines:
+        results.append(run_osv_scanner(workspace, commit_sha=retrieved.commit_sha))
     engines = tuple(results)
     deselected = [name for name in ALL_ENGINES if name not in selected_engines]
     findings = tuple(item for engine in engines for item in engine.findings)
@@ -254,9 +260,9 @@ def _assess(
         "vulnerabilities and are not included in the observed-risk score.",
         "Secret scanning covers the current files only (no git history) and the built-in "
         "Gitleaks rules; secret values are redacted and never stored.",
-        "The result covers configured local Semgrep rules, Trivy filesystem checks, "
-        "Gitleaks secret rules and GrePurpl configuration-hardening heuristics. "
-        "Hardening heuristics are signals, not proof of exploitability.",
+        "The result covers configured local Semgrep rules, Trivy and offline OSV dependency "
+        "checks, Gitleaks secret rules, Checkov IaC policies and GrePurpl configuration "
+        "hardening heuristics. Hardening heuristics are signals, not proof of exploitability.",
         "Semgrep language coverage is rule-count based; it does not measure "
         "rule quality, precision or recall.",
         "A clean result is not proof that the code is secure.",
