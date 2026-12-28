@@ -64,6 +64,19 @@ def test_github_job_completes_with_the_requested_engines(monkeypatch) -> None:
     assert seen["engines"] == ("semgrep",)
 
 
+def test_domain_job_uses_domain_audit(monkeypatch) -> None:
+    seen: dict[str, Any] = {}
+    def fake_domain(url: str) -> str:
+        seen["url"] = url
+        return "REPORT"
+    monkeypatch.setattr(worker, "audit_domain", fake_domain)
+    queued = job("domain", source_ref="https://acme.com/")
+    store = QueueFake([queued])
+    assert worker.process_next_job(store, rules_path=RULES) is True
+    assert seen["url"] == "https://acme.com/"
+    assert queued.audit_id in store.completed
+
+
 def test_zip_job_deletes_the_upload_on_success_and_on_failure(
     monkeypatch, tmp_path: Path
 ) -> None:
