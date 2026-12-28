@@ -133,6 +133,7 @@ def test_comprehensive_audit_queues_repository_and_domain_together() -> None:
         json={
             "repository_url": "https://github.com/octo/demo",
             "domain_url": "https://www.acme.com",
+            "authorization_confirmed": True,
             "engines": ["semgrep", "hardening"],
         },
     )
@@ -153,7 +154,7 @@ def test_comprehensive_audit_queues_repository_and_domain_together() -> None:
 
 def test_domain_audit_queues_a_public_domain() -> None:
     store = JobStoreFake()
-    response = make_client(store).post("/v1/domain-audits", json={"domain_url": "acme.com"})
+    response = make_client(store).post("/v1/domain-audits", json={"domain_url": "acme.com", "authorization_confirmed": True})
     assert response.status_code == 202
     assert store.jobs[0]["source_kind"] == "domain"
     assert store.jobs[0]["repository"] == "acme.com"
@@ -163,7 +164,7 @@ def test_domain_audit_queues_a_public_domain() -> None:
 def test_domain_audit_rejects_private_and_custom_port_targets() -> None:
     store = JobStoreFake()
     for target in ("http://127.0.0.1", "https://localhost", "https://acme.com:8443"):
-        response = make_client(store).post("/v1/domain-audits", json={"domain_url": target})
+        response = make_client(store).post("/v1/domain-audits", json={"domain_url": target, "authorization_confirmed": True})
         assert response.status_code == 422
     assert store.jobs == []
 
