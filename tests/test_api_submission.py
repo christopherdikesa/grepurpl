@@ -152,6 +152,13 @@ def test_comprehensive_audit_queues_repository_and_domain_together() -> None:
 # ------------------------------------------------------------------- domain audit
 
 
+def test_domain_audit_requires_authorization_attestation() -> None:
+    store = JobStoreFake()
+    response = make_client(store).post("/v1/domain-audits", json={"domain_url": "acme.com"})
+    assert response.status_code == 403
+    assert store.jobs == []
+
+
 def test_domain_audit_queues_a_public_domain() -> None:
     store = JobStoreFake()
     response = make_client(store).post("/v1/domain-audits", json={"domain_url": "acme.com", "authorization_confirmed": True})
