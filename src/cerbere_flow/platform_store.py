@@ -348,3 +348,74 @@ class PostgresPlatformStore(PostgresAuditStore):
                 (owner, limit),
             ).fetchall()
         return [_iso(r, "created_at") for r in rows]
+
+
+    # ------------------------------------------------------ ownership + badges
+
+    def _one(self, sql: str, params: tuple[Any, ...]) -> dict[str, Any] | None:
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            return connection.execute(sql, params).fetchone()
+
+    def save_claim(self, actor_id: str, kind: str, target: str, token: str) -> dict[str, Any]:
+        """Create a claim, retaining its token on repeated challenge requests."""
+        row = self._one(
+            "INSERT INTO ownership_claims (actor_id, kind, target, token) VALUES (%s,%s,%s,%s) "
+            "ON CONFLICT (actor_id, kind, target) DO UPDATE SET target = EXCLUDED.target "
+            "RETURNING token, verified_at",
+            (actor_id, kind, target, token),
+        )
+        assert row is not None
+        return row
+
+    def get_claim(self, actor_id: str, kind: str, target: str) -> dict[str, Any] | None:
+        return self._one(
+            "SELECT token, verified_at FROM ownership_claims "
+            "WHERE actor_id=%s AND kind=%s AND target=%s",
+            (actor_id, kind, target),
+        )
+
+    def mark_verified(self, actor_id: str, kind: str, target: str) -> None:
+        self._one(
+            "UPDATE ownership_claims SET verified_at=now() "
+            "WHERE actor_id=%s AND kind=%s AND target=%s RETURNING token",
+            (actor_id, kind, target),
+        )
+
+    def create_badge(self, actor_id: str, kind: str, target: str) -> UUID:
+        row = self._one(
+            "INSERT INTO badges (actor_id, kind, target) VALUES (%s,%s,%s) "
+            "ON CONFLICT (actor_id, kind, target) DO UPDATE SET target = EXCLUDED.target "
+            "RETURNING id",
+            (actor_id, kind, target),
+        )
+        assert row is not None
+        return row["id"]  # type: ignore[no-any-return]
+
+    def get_badge(self, badge_id: UUID) -> dict[str, Any] | None:
+        return self._one(
+            "SELECT actor_id, kind, target FROM badges WHERE id=%s", (badge_id,)
+        )
+
+    def delete_badge(self, badge_id: UUID, actor_id: str) -> bool:
+        return self._one(
+            "DELETE FROM badges WHERE id=%s AND actor_id=%s RETURNING id",
+            (badge_id, actor_id),
+        ) is not None
+
+    def latest_report(self, actor_id: str, kind: str, target: str) -> dict[str, Any] | None:
+        return self._one(
+            "SELECT a.report, a.engines, a.finished_at, "
+            "a.source_kind AS kind, "
+            "(SELECT previous.report FROM audits previous "
+            " WHERE previous.actor_id=a.actor_id "
+            " AND previous.source_kind=a.source_kind "
+            " AND lower(previous.repository)=lower(a.repository) "
+            " AND previous.status='completed' "
+            " AND previous.finished_at < a.finished_at "
+            " ORDER BY previous.finished_at DESC LIMIT 1) AS previous_report "
+            "FROM audits a "
+            "WHERE a.actor_id=%s AND a.source_kind=%s "
+            "AND lower(a.repository)=%s AND a.status='completed' "
+            "ORDER BY a.finished_at DESC LIMIT 1",
+            (actor_id, kind, target),
+        )

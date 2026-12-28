@@ -18,9 +18,10 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
+from cerbere_flow import ownership
 from cerbere_flow.audit import (
     AuditReport,
     audit_domain,
@@ -29,12 +30,13 @@ from cerbere_flow.audit import (
     audit_zip_archive,
 )
 from cerbere_flow.jobs import AuditJob
-from cerbere_flow.storage import PostgresAuditStore
+from cerbere_flow.platform_store import PostgresPlatformStore
 
 LOGGER = logging.getLogger("cerbere.worker")
 
 
 class JobStore(Protocol):
+    def get_claim(self, actor_id: str, kind: str, target: str) -> dict[str, Any] | None: ...
     def claim_next_job(self) -> AuditJob | None: ...
     def complete_job(self, audit_id: UUID, report: AuditReport) -> None: ...
     def fail_job(self, audit_id: UUID, error: str) -> None: ...
@@ -97,6 +99,25 @@ def _run_audit(job: AuditJob, rules_path: Path, workspace_parent: Path | None) -
     raise ValueError(f"Unsupported source kind: {job.source_kind}")
 
 
+def _require_ownership(store: JobStore, job: AuditJob) -> None:
+    """Re-check domain control immediately before scanning; ownership can change."""
+    if job.source_kind not in {"domain", "github_domain"}:
+        return
+    source = job.source_ref or ""
+    if job.source_kind == "github_domain":
+        try:
+            targets = json.loads(source)
+        except json.JSONDecodeError as exc:
+            raise ValueError("Queued combined audit targets are invalid") from exc
+        source = targets.get("domain_url", "") if isinstance(targets, dict) else ""
+    host = ownership.normalize_target("domain", source)
+    claim = store.get_claim(job.actor_id, "domain", host)
+    if claim is None or claim.get("verified_at") is None or not ownership.check(
+        "domain", host, claim["token"]
+    ):
+        raise ValueError("Domain ownership could not be verified")
+
+
 def process_next_job(
     store: JobStore, *, rules_path: Path, workspace_parent: Path | None = None
 ) -> bool:
@@ -105,6 +126,7 @@ def process_next_job(
     if job is None:
         return False
     try:
+        _require_ownership(store, job)
         report = _run_audit(job, rules_path, workspace_parent)
         store.complete_job(job.audit_id, report)
         LOGGER.info("audit %s completed", job.audit_id)
@@ -137,7 +159,7 @@ def run_worker(
     """
     stopper = stop or threading.Event()
     processed = 0
-    last_recovery = 0.0
+    last_recovery = float("-inf")
     while not stopper.is_set():
         if time.monotonic() - last_recovery > 60:
             try:
@@ -166,7 +188,7 @@ def run_worker(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="cerbere-worker", description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(prog="cerbere-worker", description=__doc__.split("\n", 1)[0])
     parser.add_argument("--rules", type=Path, default=Path("rules/semgrep.yml"))
     parser.add_argument(
         "--workspace-dir", type=Path, help="Parent directory for temporary workspaces"
@@ -188,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     processed = run_worker(
-        PostgresAuditStore(dsn),
+        PostgresPlatformStore(dsn),
         rules_path=args.rules,
         workspace_parent=args.workspace_dir,
         poll_seconds=args.poll,

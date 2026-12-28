@@ -26,6 +26,9 @@ class JobStoreFake:
         self.active = 0
         self.quota_on_create = False
 
+    def get_claim(self, actor_id: str, kind: str, target: str) -> dict[str, Any]:
+        return {"token": "test-token", "verified_at": "2026-12-28T00:00:00Z"}
+
     def get_report(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None:
         return self.reports.get(audit_id)
 
@@ -332,3 +335,29 @@ def test_upload_dir_permissions_do_not_leak_via_umask(tmp_path: Path) -> None:
         assert stat.S_IMODE(Path(store.jobs[0]["upload_path"]).stat().st_mode) == 0o600
     finally:
         os.umask(old)
+
+
+def test_domain_audit_requires_verified_ownership_even_with_consent() -> None:
+    store = JobStoreFake()
+    store.get_claim = lambda *args: None  # type: ignore[method-assign]
+    response = make_client(store).post(
+        "/v1/domain-audits",
+        json={"domain_url": "https://acme.com", "authorization_confirmed": True},
+    )
+    assert response.status_code == 403
+    assert store.jobs == []
+
+
+def test_comprehensive_audit_requires_verified_domain_ownership() -> None:
+    store = JobStoreFake()
+    store.get_claim = lambda *args: None  # type: ignore[method-assign]
+    response = make_client(store).post(
+        "/v1/comprehensive-audits",
+        json={
+            "repository_url": "https://github.com/octo/demo",
+            "domain_url": "https://acme.com",
+            "authorization_confirmed": True,
+        },
+    )
+    assert response.status_code == 403
+    assert store.jobs == []

@@ -34,3 +34,6 @@ Thumbs.db
 
 # generated from frontend/site-original by scripts/prepare-site.mjs
 frontend/public/grepurpl/
+
+# Local patch files
+*.patch

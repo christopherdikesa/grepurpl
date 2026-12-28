@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from cerbere_flow import __version__
 from cerbere_flow.api_extra import register_platform_routes
+from cerbere_flow.api_trust import register_trust_routes
 from cerbere_flow.audit import ALL_ENGINES
 from cerbere_flow.domain import normalize_domain_url
 from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, PUBLIC_ACTOR, QuotaExceeded
@@ -38,6 +39,8 @@ _ZIP_CONTENT_TYPES = {"application/zip", "application/x-zip-compressed", "applic
 
 class AuditStore(Protocol):
     """Storage operations required by the API."""
+
+    def get_claim(self, actor_id: str, kind: str, target: str) -> dict[str, Any] | None: ...
 
     def get_report(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None: ...
 
@@ -139,7 +142,7 @@ def create_app(
         app.add_middleware(
             CORSMiddleware,
             allow_origins=list(cors_origins),
-            allow_methods=["GET", "POST"],
+            allow_methods=["GET", "POST", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
             allow_credentials=False,
         )
@@ -156,6 +159,11 @@ def create_app(
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    def require_domain(actor_id: str, host: str) -> None:
+        claim = store.get_claim(actor_id, "domain", host)
+        if claim is None or claim.get("verified_at") is None:
+            raise HTTPException(status_code=403, detail="Verify ownership of this domain first")
 
     # ------------------------------------------------------------ submissions
 
@@ -200,6 +208,7 @@ def create_app(
             origin, host = normalize_domain_url(body.domain_url)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        require_domain(actor_id, host)
         try:
             audit_id = store.create_job(
                 actor_id=actor_id,
@@ -227,9 +236,10 @@ def create_app(
             )
         try:
             repository = parse_public_github_url(body.repository_url)
-            origin, _ = normalize_domain_url(body.domain_url)
+            origin, host = normalize_domain_url(body.domain_url)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        require_domain(actor_id, host)
         try:
             audit_id = store.create_job(
                 actor_id=actor_id,
@@ -358,6 +368,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="Audit not found")
         return {"audit_id": str(audit_id), "findings": findings}
 
+    register_trust_routes(app, store, authenticated_actor)
     register_platform_routes(
         app, store, authenticated_actor, ip_salt=public_ip_salt,
         trust_proxy=trust_proxy, trusted_proxy_cidrs=trusted_proxy_cidrs,

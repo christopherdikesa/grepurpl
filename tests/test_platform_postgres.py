@@ -28,9 +28,12 @@ def test_every_table_has_row_level_security(dsn) -> None:  # type: ignore[no-unt
         rows = c.execute(
             "SELECT relname, relrowsecurity FROM pg_class WHERE relkind = 'r' "
             "AND relnamespace = current_schema()::regnamespace AND relname = ANY(%s)",
-            (["audits", "findings", "public_scans", "schedules", "inbox_messages"],),
+            ([
+                "audits", "findings", "public_scans", "schedules", "inbox_messages",
+                "ownership_claims", "badges",
+            ],),
         ).fetchall()
-    assert len(rows) == 5 and all(secured for _, secured in rows)
+    assert len(rows) == 7 and all(secured for _, secured in rows)
 
 
 def test_public_scan_rate_limit_is_per_visitor(dsn) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
@@ -183,3 +186,30 @@ def test_inbox_is_per_user_newest_first_and_validated(dsn) -> None:  # type: ign
         store.add_message(actor_id="alice", sender="user", body="  ")
     with pytest.raises(ValueError):
         store.add_message(actor_id="alice", sender="user", body="x" * 4001)
+
+
+def test_ownership_claims_badges_and_latest_report_are_persisted(dsn) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
+    import time
+    from dataclasses import replace
+
+    store = PostgresPlatformStore(dsn)
+    claim = store.save_claim("alice", "domain", "acme.com", "token-a")
+    assert claim["token"] == "token-a" and claim["verified_at"] is None
+    assert store.get_claim("alice", "domain", "acme.com")["token"] == "token-a"  # type: ignore[index]
+    assert store.get_claim("bob", "domain", "acme.com") is None
+    store.mark_verified("alice", "domain", "acme.com")
+    assert store.get_claim("alice", "domain", "acme.com")["verified_at"] is not None  # type: ignore[index]
+
+    badge_id = store.create_badge("alice", "domain", "acme.com")
+    assert store.get_badge(badge_id)["actor_id"] == "alice"  # type: ignore[index]
+    assert store.delete_badge(badge_id, "bob") is False
+
+    before = replace(_report(Severity.HIGH), source_kind="domain", repository="acme.com")
+    after = replace(_report(), source_kind="domain", repository="acme.com")
+    store.persist_report(before, actor_id="alice")
+    time.sleep(0.01)
+    store.persist_report(after, actor_id="alice")
+    latest = store.latest_report("alice", "domain", "acme.com")
+    assert latest is not None
+    assert latest["previous_report"]["findings"][0]["severity"] == "high"
+    assert store.delete_badge(badge_id, "alice") is True
