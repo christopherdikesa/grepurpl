@@ -710,3 +710,322 @@ def run_gitleaks(
     return parse_gitleaks_payload(
         payload, root=root, commit_sha=commit_sha, scanner_version=version, exit_code=code
     )
+
+
+# --- Checkov (IaC policy) --------------------------------------------------
+
+def _checkov_severity(raw: object) -> Severity:
+    value = str(raw or "").upper()
+    if value in {"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"}:
+        return Severity(value.lower())
+    return Severity.UNKNOWN
+
+
+def parse_checkov_payload(
+    payload: Any,
+    *,
+    root: Path,
+    commit_sha: str,
+    scanner_version: str,
+    exit_code: int = 0,
+) -> EngineResult:
+    """Normalise Checkov's per-framework JSON output without trusting its paths."""
+    groups = payload if isinstance(payload, list) else [payload]
+    findings: dict[str, Finding] = {}
+    malformed = 0
+    for group in groups:
+        if not isinstance(group, dict):
+            malformed += 1
+            continue
+        results = _as_dict(group.get("results"))
+        failed = results.get("failed_checks", [])
+        if not isinstance(failed, list):
+            malformed += 1
+            continue
+        framework = str(group.get("check_type") or "iac")
+        for item in failed:
+            if not isinstance(item, dict):
+                malformed += 1
+                continue
+            check_id = item.get("check_id")
+            raw_path = item.get("file_path") or item.get("repo_file_path")
+            if not isinstance(check_id, str) or not check_id or not isinstance(raw_path, str):
+                malformed += 1
+                continue
+            path = _relative_path(raw_path, root)
+            line_range = item.get("file_line_range")
+            line = line_range[0] if isinstance(line_range, list) and line_range and type(line_range[0]) is int and line_range[0] > 0 else None
+            end_line = line_range[1] if isinstance(line_range, list) and len(line_range) > 1 and type(line_range[1]) is int and line_range[1] >= (line or 1) else line
+            resource = str(item.get("resource") or "")
+            title = str(item.get("check_name") or check_id)
+            description = str(item.get("description") or item.get("guideline") or title)
+            evidence_hash = _digest(json.dumps({
+                "framework": framework, "check_id": check_id, "path": path,
+                "resource": resource, "line": line, "description": description,
+            }, sort_keys=True))
+            fingerprint = _digest(f"checkov|{framework}|{check_id}|{path}|{resource}")
+            raw_cwe = item.get("cwe")
+            cwe_ids = (raw_cwe,) if isinstance(raw_cwe, str) and raw_cwe.startswith("CWE-") else ()
+            findings.setdefault(evidence_hash, Finding(
+                finding_id=evidence_hash,
+                title=title[:300],
+                severity=_checkov_severity(item.get("severity")),
+                status=FindingStatus.DETECTED,
+                description=description[:2000],
+                evidence=Evidence(
+                    source="checkov", rule_id=check_id, scanner_version=scanner_version,
+                    commit_sha=commit_sha, evidence_hash=evidence_hash,
+                    file_path=path, start_line=line, end_line=end_line,
+                    fingerprint=fingerprint,
+                ),
+                cwe_ids=cwe_ids,
+            ))
+    if malformed or exit_code not in (0, 1):
+        reasons = []
+        if malformed:
+            reasons.append(f"{malformed} malformed record(s)")
+        if exit_code not in (0, 1):
+            reasons.append(f"exit code {exit_code}")
+        return EngineResult(
+            "checkov", scanner_version, "partial_failure", tuple(findings.values()),
+            "Checkov report may be incomplete: " + ", ".join(reasons),
+        )
+    return EngineResult("checkov", scanner_version, "success", tuple(findings.values()))
+
+
+def run_checkov(
+    root: Path,
+    *,
+    commit_sha: str,
+    timeout_seconds: int = 180,
+    scanner_version: str | None = None,
+) -> EngineResult:
+    """Run local Checkov policies against IaC files; no remote checks or code execution."""
+    if not root.is_dir():
+        raise ValueError("Workspace must exist")
+    version = scanner_version or _tool_version(["checkov", "--version"])
+    command = [
+        "checkov", "-d", str(root), "-o", "json", "--quiet", "--compact",
+        "--soft-fail", "--skip-download",
+    ]
+    try:
+        code, payload = _run_raw(
+            command, cwd=root, timeout_seconds=timeout_seconds,
+            max_output_bytes=20_000_000, extra_env=None,
+        )
+        decoded = _decode_json(payload, code, "")
+    except FileNotFoundError:
+        return EngineResult("checkov", version, "unavailable", (), "Checkov not installed")
+    except subprocess.TimeoutExpired:
+        return EngineResult("checkov", version, "timeout", (), "Checkov timed out")
+    except ValueError as exc:
+        return EngineResult("checkov", version, "error", (), str(exc))
+    return parse_checkov_payload(
+        decoded, root=root, commit_sha=commit_sha,
+        scanner_version=version, exit_code=code,
+    )
+
+
+# --- OSV-Scanner (offline dependency intelligence) ------------------------
+
+def _osv_database_error(
+    cache_dir: Path | None,
+    *,
+    now: datetime | None = None,
+    max_age_hours: int = 72,
+) -> str | None:
+    """Fail closed when the pre-provisioned OSV offline database is absent or stale."""
+    if cache_dir is None or not cache_dir.is_dir():
+        return "OSV offline database directory is not configured or missing"
+    archives = tuple(cache_dir.rglob("all.zip"))
+    if not archives:
+        return "OSV offline database is missing; provision it out of band"
+    try:
+        newest = max(path.stat().st_mtime for path in archives)
+    except OSError:
+        return "OSV offline database cannot be inspected"
+    current = (now or datetime.now(UTC)).timestamp()
+    if newest > current + 300:
+        return "OSV offline database timestamp is in the future"
+    if current - newest > max_age_hours * 3600:
+        return f"OSV offline database is older than {max_age_hours} hours; refresh the cache"
+    return None
+
+
+def _osv_severity(item: dict[str, Any]) -> Severity:
+    database = _as_dict(item.get("database_specific"))
+    declared = str(database.get("severity") or "").upper()
+    if declared in {"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"}:
+        return Severity(declared.lower())
+    for entry in item.get("severity", []) if isinstance(item.get("severity"), list) else []:
+        if not isinstance(entry, dict):
+            continue
+        score = entry.get("score")
+        if isinstance(score, str):
+            match = re.search(r"CVSS:[0-9.]+/.*", score)
+            if match:
+                # CVSS vectors are not numeric; keep severity unknown unless OSV
+                # provides a numeric score in a future schema.
+                continue
+            try:
+                numeric = float(score)
+            except ValueError:
+                continue
+            if numeric >= 9:
+                return Severity.CRITICAL
+            if numeric >= 7:
+                return Severity.HIGH
+            if numeric >= 4:
+                return Severity.MEDIUM
+            return Severity.LOW
+    return Severity.UNKNOWN
+
+
+def parse_osv_payload(
+    payload: dict[str, Any],
+    *,
+    root: Path,
+    commit_sha: str,
+    scanner_version: str,
+    exit_code: int = 0,
+) -> EngineResult:
+    raw_results = payload.get("results")
+    if not isinstance(raw_results, list):
+        return EngineResult("osv", scanner_version, "error", (), "Invalid OSV report: results must be an array")
+    findings: dict[str, Finding] = {}
+    malformed = 0
+    for result in raw_results:
+        if not isinstance(result, dict):
+            malformed += 1
+            continue
+        source = _as_dict(result.get("source"))
+        raw_path = source.get("path")
+        packages = result.get("packages")
+        if not isinstance(raw_path, str) or not isinstance(packages, list):
+            malformed += 1
+            continue
+        path = _relative_path(raw_path, root)
+        for package_result in packages:
+            if not isinstance(package_result, dict):
+                malformed += 1
+                continue
+            package_data = _as_dict(package_result.get("package"))
+            name = package_data.get("name")
+            version = package_data.get("version")
+            vulnerabilities = package_result.get("vulnerabilities", [])
+            if not isinstance(name, str) or not isinstance(vulnerabilities, list):
+                malformed += 1
+                continue
+            for vulnerability in vulnerabilities:
+                if not isinstance(vulnerability, dict):
+                    malformed += 1
+                    continue
+                vuln_id = vulnerability.get("id")
+                if not isinstance(vuln_id, str) or not vuln_id:
+                    malformed += 1
+                    continue
+                aliases = vulnerability.get("aliases", [])
+                title = vuln_id
+                description = vulnerability.get("summary") or vulnerability.get("details") or ""
+                affected = vulnerability.get("affected", [])
+                fixed: set[str] = set()
+                if isinstance(affected, list):
+                    for entry in affected:
+                        if not isinstance(entry, dict):
+                            continue
+                        ranges = entry.get("ranges", [])
+                        if not isinstance(ranges, list):
+                            continue
+                        for range_item in ranges:
+                            if not isinstance(range_item, dict):
+                                continue
+                            events = range_item.get("events", [])
+                            if isinstance(events, list):
+                                for event in events:
+                                    if isinstance(event, dict) and isinstance(event.get("fixed"), str):
+                                        fixed.add(event["fixed"])
+                evidence_hash = _digest(json.dumps({
+                    "id": vuln_id, "path": path, "package": name,
+                    "version": version, "aliases": aliases,
+                }, sort_keys=True))
+                fingerprint = _digest(f"osv|{vuln_id}|{path}|{name}")
+                raw_cwes = _as_dict(vulnerability.get("database_specific")).get("cwe_ids", [])
+                cwes = tuple(value for value in raw_cwes if isinstance(value, str)) if isinstance(raw_cwes, list) else ()
+                findings.setdefault(evidence_hash, Finding(
+                    finding_id=evidence_hash,
+                    title=title,
+                    severity=_osv_severity(vulnerability),
+                    status=FindingStatus.DETECTED,
+                    description=str(description)[:4000],
+                    evidence=Evidence(
+                        source="osv", rule_id=vuln_id, scanner_version=scanner_version,
+                        commit_sha=commit_sha, evidence_hash=evidence_hash,
+                        file_path=path, fingerprint=fingerprint,
+                    ),
+                    cwe_ids=cwes,
+                    package=name,
+                    installed_version=version if isinstance(version, str) else None,
+                    fixed_versions=tuple(sorted(fixed)),
+                ))
+    if malformed or exit_code not in (0, 1):
+        reasons = []
+        if malformed:
+            reasons.append(f"{malformed} malformed record(s)")
+        if exit_code not in (0, 1):
+            reasons.append(f"exit code {exit_code}")
+        return EngineResult(
+            "osv", scanner_version, "partial_failure", tuple(findings.values()),
+            "OSV report may be incomplete: " + ", ".join(reasons),
+        )
+    return EngineResult("osv", scanner_version, "success", tuple(findings.values()))
+
+
+def run_osv_scanner(
+    root: Path,
+    *,
+    commit_sha: str,
+    timeout_seconds: int = 240,
+    scanner_version: str | None = None,
+    cache_dir: Path | None = None,
+) -> EngineResult:
+    """Run OSV-Scanner against a pre-provisioned offline database; never sends manifests."""
+    if not root.is_dir():
+        raise ValueError("Workspace must exist")
+    version = scanner_version or _tool_version(["osv-scanner", "--version"])
+    cache = cache_dir or (
+        Path(os.environ["GREPURPL_OSV_CACHE_DIR"])
+        if os.environ.get("GREPURPL_OSV_CACHE_DIR") else None
+    )
+    try:
+        max_age = int(os.environ.get("GREPURPL_OSV_MAX_DB_AGE_HOURS", "72"))
+        if max_age < 1:
+            raise ValueError
+    except ValueError:
+        return EngineResult("osv", version, "error", (), "GREPURPL_OSV_MAX_DB_AGE_HOURS must be a positive integer")
+    freshness = _osv_database_error(cache, max_age_hours=max_age)
+    if freshness:
+        return EngineResult("osv", version, "error", (), freshness)
+    assert cache is not None
+    command = [
+        "osv-scanner", "scan", "source", "--recursive", "--offline",
+        "--format", "json", "--verbosity", "error", str(root),
+    ]
+    try:
+        code, payload = _run_raw(
+            command, cwd=root, timeout_seconds=timeout_seconds,
+            max_output_bytes=20_000_000,
+            extra_env={"OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY": str(cache)},
+        )
+        decoded = _decode_json(payload, code, "")
+    except FileNotFoundError:
+        return EngineResult("osv", version, "unavailable", (), "OSV-Scanner not installed")
+    except subprocess.TimeoutExpired:
+        return EngineResult("osv", version, "timeout", (), "OSV-Scanner timed out")
+    except ValueError as exc:
+        return EngineResult("osv", version, "error", (), str(exc))
+    if not isinstance(decoded, dict):
+        return EngineResult("osv", version, "error", (), "OSV report root must be an object")
+    return parse_osv_payload(
+        decoded, root=root, commit_sha=commit_sha,
+        scanner_version=version, exit_code=code,
+    )
