@@ -83,7 +83,14 @@ MANIFEST_NAMES = {
     "composer.lock",
 }
 PYTHON_FRAMEWORKS = {"fastapi": "FastAPI", "flask": "Flask", "django": "Django"}
-JS_FRAMEWORKS = {"express": "Express", "next": "Next.js", "react": "React", "vue": "Vue", "svelte": "Svelte", "vite": "Vite"}
+JS_FRAMEWORKS = {
+    "express": "Express",
+    "next": "Next.js",
+    "react": "React",
+    "vue": "Vue",
+    "svelte": "Svelte",
+    "vite": "Vite",
+}
 SENSITIVE_PATTERNS = (
     (
         "user_input",
