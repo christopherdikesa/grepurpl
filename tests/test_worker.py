@@ -20,6 +20,9 @@ class QueueFake:
         self.failed: dict[UUID, str] = {}
         self.recovered = 0
 
+    def get_claim(self, actor_id: str, kind: str, target: str) -> dict[str, Any]:
+        return {"token": "test-token", "verified_at": "now"}
+
     def claim_next_job(self) -> AuditJob | None:
         return self.queue.pop(0) if self.queue else None
 
@@ -65,6 +68,7 @@ def test_github_job_completes_with_the_requested_engines(monkeypatch) -> None:
 
 
 def test_combined_job_uses_repository_and_domain_pipeline(monkeypatch) -> None:
+    monkeypatch.setattr(worker.ownership, "check", lambda *a: True)
     seen: dict[str, Any] = {}
     def fake_combined(repository_url: str, domain_url: str, **kwargs: Any) -> str:
         seen.update(repository_url=repository_url, domain_url=domain_url, **kwargs)
@@ -83,6 +87,7 @@ def test_combined_job_uses_repository_and_domain_pipeline(monkeypatch) -> None:
 
 
 def test_domain_job_uses_domain_audit(monkeypatch) -> None:
+    monkeypatch.setattr(worker.ownership, "check", lambda *a: True)
     seen: dict[str, Any] = {}
     def fake_domain(url: str) -> str:
         seen["url"] = url
@@ -195,3 +200,12 @@ def test_server_factory_names_the_missing_variable(missing: str) -> None:
     del env[missing]
     with pytest.raises(RuntimeError, match=missing):
         create_app_from_env(env)
+
+
+def test_domain_job_is_refused_when_ownership_is_lost(monkeypatch) -> None:
+    monkeypatch.setattr(worker.ownership, "check", lambda *a: False)
+    queued = job("domain", source_ref="https://acme.com/")
+    store = QueueFake([queued])
+    assert worker.process_next_job(store, rules_path=RULES) is True
+    assert queued.audit_id in store.failed
+    assert queued.audit_id not in store.completed
