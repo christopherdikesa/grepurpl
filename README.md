@@ -125,6 +125,7 @@ Install the scanner binaries separately:
 - [Checkov](https://www.checkov.io/) (3.4.18 in the worker image)
 - [OSV-Scanner](https://github.com/google/osv-scanner) (2.8.1 in the worker image)
 - [Zizmor](https://github.com/zizmorcore/zizmor) (1.33.1 in the worker image)
+- [OWASP ZAP](https://www.zaproxy.org/) (2.17.1, passive domain assessment)
 
 Trivy must use a provisioned offline vulnerability database. Configure its cache:
 
@@ -132,7 +133,8 @@ Trivy must use a provisioned offline vulnerability database. Configure its cache
 export CERBERE_TRIVY_CACHE_DIR=/opt/trivy-cache
 export GREPURPL_OSV_CACHE_DIR=/opt/osv-db
 export OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/opt/osv-db
-export GITHUB_TOKEN=ghp_... # optional, read-only; increases GitHub API rate limits
+export GITHUB_TOKEN=ghp_... # optional, read-only token for online Zizmor checks
+export GREPURPL_ZIZMOR_ONLINE=1
 ```
 
 ### Audit a repository
