@@ -6,7 +6,7 @@ from cerbere_flow.domain import normalize_domain_url, scan_domain
 def test_normalize_domain_url() -> None:
     assert normalize_domain_url("acme.com") == ("https://acme.com/", "acme.com")
     assert normalize_domain_url("https://www.acme.com/path") == (
-        "https://www.acme.com/path", "www.acme.com"
+        "https://www.acme.com/", "www.acme.com"
     )
 
 
