@@ -307,7 +307,7 @@ def test_benchmark_and_harness_findings_are_not_scored(tmp_path: Path, monkeypat
     )
     project = tmp_path / "project"
     project.mkdir()
-    (project / "main.py").write_text("print('ok')\\n", encoding="utf-8")
+    (project / "main.py").write_text("print('ok')\n", encoding="utf-8")
     report = audit.audit_directory(project, rules_path=_rules(tmp_path))
     assert {item.finding_id for item in report.non_scored_findings} == {
         "benchmark-fixture", "harness-demo"
