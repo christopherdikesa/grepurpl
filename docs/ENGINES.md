@@ -56,9 +56,16 @@ is not the user's real home.
 negative fixtures checked by `tests/test_rules.py`. The pack's SHA-256 is stored as `rules_digest`
 in every report; only audits with the same digest can be compared.
 
+## GrePurpl hardening checks
+
+The built-in `hardening` engine inspects common GitHub Actions, Dockerfile, Docker Compose,
+Kubernetes, Terraform and web-configuration patterns as data. It never executes repository code.
+Its results are heuristic signals, not proof of exploitability, and do not replace a full IaC policy
+engine or deployment-specific review.
+
 ## Engine selection
 
-`--engines semgrep,trivy,gitleaks` (default all three). An engine that is not selected is still counted as
+`--engines semgrep,trivy,gitleaks,hardening` (default all four). An engine that is not selected is still counted as
 applicable-but-not-run, so the numeric score stays withheld.
 
 ## Status semantics
