@@ -64,7 +64,7 @@ is the SSRF boundary). `engines` is optional (default: all of `semgrep`, `trivy`
 ```bash
 curl -X POST https://api.example.com/v1/comprehensive-audits \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"repository_url":"https://github.com/OWNER/REPO","domain_url":"https://www.example.com"}'
+  -d '{"repository_url":"https://github.com/OWNER/REPO","domain_url":"https://www.example.com","authorization_confirmed":true}'
 ```
 
 This produces one report with source-code and external-surface engines, while keeping the
@@ -75,10 +75,10 @@ coverage and limitations of each scope explicit.
 ```bash
 curl -X POST https://api.example.com/v1/domain-audits \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"domain_url": "https://www.example.com"}'
+  -d '{"domain_url": "https://www.example.com", "authorization_confirmed": true}'
 ```
 
-The worker inspects only the supplied origin's initial HTTP response. It does not crawl, scan
+The API requires an explicit `authorization_confirmed` attestation that you own or have permission to assess the domain. The worker inspects only the supplied origin's initial HTTP response. It does not crawl, scan
 ports, authenticate, inject payloads or attempt exploitation. Domain scanning stays unavailable
 until the operator sets `GREPURPL_DOMAIN_SCAN_EGRESS_GUARD=1` **after** enforcing outbound
 network restrictions for the worker. DNS preflight alone cannot prevent DNS rebinding; use a
