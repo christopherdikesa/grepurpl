@@ -88,7 +88,7 @@ def audit_path(
 
 
 @mcp.tool()
-def audit_github(url: str, engines: str = "semgrep,trivy,osv,gitleaks,hardening,checkov") -> dict[str, Any]:
+def audit_github(url: str, engines: str = "semgrep,trivy,osv,gitleaks,hardening,checkov,zizmor") -> dict[str, Any]:
     """Audit a public GitHub repository (https://github.com/owner/repo)."""
     report = audit_public_repository(url, rules_path=_rules(), engines=_engines(engines))
     return summarize(json.loads(json.dumps(report_to_dict(report), default=str)))
