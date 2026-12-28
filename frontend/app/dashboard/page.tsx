@@ -359,6 +359,8 @@ function Dashboard() {
     const form = new FormData(e.currentTarget);
     const url = String(form.get("url")).trim();
     const targetType = String(form.get("target_type") || "repository");
+    const alsoDomain = form.get("also_domain") === "on";
+    const domainUrl = String(form.get("domain_url") || "").trim();
     const every = Number(form.get("every"));
     if (targetType === "domain") {
       const ok = await act("/v1/domain-audits", { method: "POST", body: JSON.stringify({ domain_url: url }) }, "Domain assessment queued. It appears below as it runs.");
@@ -368,6 +370,12 @@ function Dashboard() {
     const engines = form.getAll("engine").map(String);
     if (!engines.length) return setFlash("Choose at least one check.");
     if (!GITHUB.test(url)) return setFlash("Paste a repository URL like https://github.com/owner/repo");
+    if (alsoDomain) {
+      if (!domainUrl) return setFlash("Enter the website domain to include in the combined assessment.");
+      const ok = await act("/v1/comprehensive-audits", { method: "POST", body: JSON.stringify({ repository_url: url, domain_url: domainUrl, engines }) }, "Combined code and domain assessment queued.");
+      if (ok) router.push("/dashboard?v=audits");
+      return;
+    }
     const ok = await act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: url, engines }) }, "Scan queued. It appears below as it runs.");
     if (ok && every) await act("/v1/schedules", { method: "POST", body: JSON.stringify({ repository_url: url, interval_hours: every, engines }) }, "Scan started and monitoring is on.");
     if (ok) router.push("/dashboard?v=audits");
@@ -403,6 +411,8 @@ function Dashboard() {
       <form className="line" onSubmit={startScan}>
         <select name="target_type" aria-label="Assessment target"><option value="repository">Code repository</option><option value="domain">Website domain</option></select>
         <input name="url" aria-label="Repository or domain URL" placeholder="https://github.com/owner/repo or acme.com" required />
+        <label className="check"><input type="checkbox" name="also_domain" /><span><b>Also assess a website domain</b><small>Run the external surface checks in the same audit.</small></span></label>
+        <input name="domain_url" aria-label="Additional website domain" placeholder="acme.com (optional)" />
         <select name="every" aria-label="Monitoring"><option value="0">Scan once</option><option value="24">Then every day</option><option value="168">Then every week</option></select>
         <button className="b">Start scan</button>
         <fieldset className="line">{ENGINES.map(([v, n, d]) => <label key={v} className="check"><input type="checkbox" name="engine" value={v} defaultChecked /><span><b>{n}</b><small>{d}</small></span></label>)}</fieldset>
