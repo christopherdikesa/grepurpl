@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Protocol
 from uuid import UUID
 
-from cerbere_flow.audit import AuditReport, audit_public_repository, audit_zip_archive
+from cerbere_flow.audit import AuditReport, audit_domain, audit_public_repository, audit_zip_archive
 from cerbere_flow.jobs import AuditJob
 from cerbere_flow.storage import PostgresAuditStore
 
@@ -54,6 +54,10 @@ def _run_audit(job: AuditJob, rules_path: Path, workspace_parent: Path | None) -
             workspace_parent=workspace_parent,
             engines=job.engines,
         )
+    if job.source_kind == "domain":
+        if not job.source_ref:
+            raise ValueError("Queued domain audit has no URL")
+        return audit_domain(job.source_ref)
     if job.source_kind == "zip":
         if not job.upload_path:
             raise ValueError("Queued archive audit has no uploaded file")
