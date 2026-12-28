@@ -32,8 +32,9 @@ request limits, rate limiting and operational logging.
 
 ## Endpoints
 
-All `/v1` routes require authentication and are scoped to the authenticated actor. The
-actor is never read from the request body or query string.
+All protected `/v1` routes require authentication and are scoped to the authenticated actor. The
+actor is never read from the request body or query string. Public exceptions are the dynamic
+badge SVG, its verification page, and the public-key endpoint; these expose summary evidence only.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
