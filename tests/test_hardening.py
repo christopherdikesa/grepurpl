@@ -8,7 +8,10 @@ def test_hardening_checks_detect_workflow_docker_and_iac(tmp_path: Path) -> None
     workflow = tmp_path / ".github" / "workflows" / "ci.yml"
     workflow.parent.mkdir(parents=True)
     workflow.write_text("permissions: write-all\nsteps:\n  - uses: actions/checkout@v4\n")
-    (tmp_path / "Dockerfile").write_text("FROM python:latest\nRUN curl https://example.invalid/install.sh | sh\n")
+    (tmp_path / "Dockerfile").write_text(
+        "FROM python:latest\n"
+        "RUN curl https://example.invalid/install.sh | sh\n"
+    )
     infra = tmp_path / "terraform"
     infra.mkdir()
     (infra / "main.tf").write_text('cidr_blocks = ["0.0.0.0/0"]\n')
