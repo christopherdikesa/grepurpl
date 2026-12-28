@@ -826,11 +826,11 @@ def run_checkov(
         "--soft-fail", "--skip-download",
     ]
     try:
-        code, payload = _run_raw(
+        code, payload, stderr = _run_raw(
             command, cwd=root, timeout_seconds=timeout_seconds,
             max_output_bytes=20_000_000, extra_env=None,
         )
-        decoded = _decode_json(payload, code, "")
+        decoded = _decode_json(payload, code, stderr)
     except FileNotFoundError:
         return EngineResult("checkov", version, "unavailable", (), "Checkov not installed")
     except subprocess.TimeoutExpired:
@@ -1041,12 +1041,12 @@ def run_osv_scanner(
         "--format", "json", "--verbosity", "error", str(root),
     ]
     try:
-        code, payload = _run_raw(
+        code, payload, stderr = _run_raw(
             command, cwd=root, timeout_seconds=timeout_seconds,
             max_output_bytes=20_000_000,
             extra_env={"OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY": str(cache)},
         )
-        decoded = _decode_json(payload, code, "")
+        decoded = _decode_json(payload, code, stderr)
     except FileNotFoundError:
         return EngineResult("osv", version, "unavailable", (), "OSV-Scanner not installed")
     except subprocess.TimeoutExpired:
