@@ -265,7 +265,7 @@ def _assess(
         "Gitleaks rules; secret values are redacted and never stored.",
         "The result covers configured local Semgrep rules, Trivy and offline OSV dependency "
         "checks, Gitleaks secret rules, Checkov IaC policies and GrePurpl configuration "
-        "hardening heuristics. Hardening heuristics are signals, not proof of exploitability.",
+        "hardening heuristics and Zizmor workflow checks. Hardening/Zizmor findings are signals, not proof of exploitability.",
         "Semgrep language coverage is rule-count based; it does not measure "
         "rule quality, precision or recall.",
         "A clean result is not proof that the code is secure.",
