@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import stat
 from datetime import datetime
@@ -139,7 +140,6 @@ def test_comprehensive_audit_queues_repository_and_domain_together() -> None:
     job = store.jobs[0]
     assert job["source_kind"] == "github_domain"
     assert job["repository"] == "octo/demo"
-    import json
     targets = json.loads(job["source_ref"])
     assert targets == {
         "repository_url": "https://github.com/octo/demo",
