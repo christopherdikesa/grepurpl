@@ -404,8 +404,18 @@ class PostgresPlatformStore(PostgresAuditStore):
 
     def latest_report(self, actor_id: str, kind: str, target: str) -> dict[str, Any] | None:
         return self._one(
-            "SELECT report, engines, finished_at, source_kind AS kind FROM audits "
-            "WHERE actor_id=%s AND source_kind=%s AND lower(repository)=%s "
-            "AND status='completed' ORDER BY finished_at DESC LIMIT 1",
+            "SELECT current.report, current.engines, current.finished_at, "
+            "current.source_kind AS kind, "
+            "(SELECT previous.report FROM audits previous "
+            " WHERE previous.actor_id=current.actor_id "
+            " AND previous.source_kind=current.source_kind "
+            " AND lower(previous.repository)=lower(current.repository) "
+            " AND previous.status='completed' "
+            " AND previous.finished_at < current.finished_at "
+            " ORDER BY previous.finished_at DESC LIMIT 1) AS previous_report "
+            "FROM audits current "
+            "WHERE current.actor_id=%s AND current.source_kind=%s "
+            "AND lower(current.repository)=%s AND current.status='completed' "
+            "ORDER BY current.finished_at DESC LIMIT 1",
             (actor_id, kind, target),
         )
