@@ -20,7 +20,12 @@ from pathlib import Path
 from typing import Protocol
 from uuid import UUID
 
-from cerbere_flow.audit import AuditReport, audit_domain, audit_public_repository, audit_zip_archive
+from cerbere_flow.audit import (
+    AuditReport,
+    audit_domain,
+    audit_public_repository,
+    audit_zip_archive,
+)
 from cerbere_flow.jobs import AuditJob
 from cerbere_flow.storage import PostgresAuditStore
 
