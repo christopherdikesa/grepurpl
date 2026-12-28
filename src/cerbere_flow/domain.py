@@ -19,13 +19,12 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from cerbere_flow.engines import _digest
-
-from cerbere_flow.engines import EngineResult
+from cerbere_flow.engines import EngineResult, _digest
 from cerbere_flow.models import Evidence, Finding, FindingStatus, Severity
 
 TIMEOUT = httpx.Timeout(12.0, connect=5.0)
@@ -359,7 +358,9 @@ def run_zap_baseline(
                     trust_env=False,
                 )
 
-                def api(component: str, kind: str, operation: str, **params: str) -> dict[str, Any]:
+                def api(
+                    component: str, kind: str, operation: str, **params: str
+                ) -> dict[str, Any]:
                     response = client.get(
                         f"{api_base}/JSON/{component}/{kind}/{operation}/",
                         params={"apikey": api_key, **params},
@@ -405,7 +406,9 @@ def run_zap_baseline(
                     while time.monotonic() < spider_deadline:
                         if process.poll() is not None:
                             raise RuntimeError("ZAP process exited during spider scan")
-                        status = int(api("spider", "view", "status", scanId=scan_id).get("status", "0"))
+                        status = int(
+                            api("spider", "view", "status", scanId=scan_id).get("status", "0")
+                        )
                         if status >= 100:
                             break
                         time.sleep(1)
@@ -416,7 +419,9 @@ def run_zap_baseline(
                     while time.monotonic() < passive_deadline:
                         if process.poll() is not None:
                             raise RuntimeError("ZAP process exited during passive analysis")
-                        pending = int(api("pscan", "view", "recordsToScan").get("recordsToScan", "0"))
+                        pending = int(
+                            api("pscan", "view", "recordsToScan").get("recordsToScan", "0")
+                        )
                         if pending == 0:
                             break
                         time.sleep(1)
