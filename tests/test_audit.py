@@ -174,7 +174,7 @@ def test_report_exposes_check_coverage_per_detected_language(tmp_path: Path, mon
     report = audit_directory(project, rules_path=rules)
     payload = report_to_dict(report)
     coverage = payload["language_check_coverage"]
-    assert payload["coverage"]["applicable_checks"] == 4
+    assert payload["coverage"]["applicable_checks"] == 5
     assert "applicable_rules" not in payload["coverage"]
     assert coverage["python"]["applicable_checks"] == 1
     assert coverage["javascript"]["applicable_checks"] == 1
