@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import os
 import socket
 from urllib.parse import urlsplit, urlunsplit
 
@@ -45,7 +46,7 @@ def normalize_domain_url(value: str) -> tuple[str, str]:
     else:
         raise ValueError("Use a public DNS hostname, not an IP address")
     path = parsed.path or "/"
-    origin = urlunsplit((parsed.scheme.lower(), host, path, parsed.query, ""))
+    origin = urlunsplit((parsed.scheme.lower(), host, "/", "", ""))
     return origin, host
 
 
@@ -85,7 +86,8 @@ def _finding(host: str, commit_sha: str, rule: str, severity: Severity,
 
 def scan_domain(url: str, *, commit_sha: str, client: httpx.Client | None = None) -> EngineResult:
     """Inspect basic HTTPS/HTTP response hardening for a single origin."""
-    try:
+    if os.environ.get("GREPURPL_DOMAIN_SCAN_EGRESS_GUARD") != "1":
+        return EngineResult(\n            "domain_surface", "builtin-1", "unavailable", (),\n            "Domain scanning is disabled until the worker outbound network policy is configured.",\n        )\n    try:
         origin, host = normalize_domain_url(url)
         _assert_public_dns(host)
     except ValueError as exc:
