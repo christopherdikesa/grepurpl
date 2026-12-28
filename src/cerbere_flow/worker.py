@@ -24,8 +24,8 @@ from uuid import UUID
 from cerbere_flow.audit import (
     AuditReport,
     audit_domain,
-    audit_repository_and_domain,
     audit_public_repository,
+    audit_repository_and_domain,
     audit_zip_archive,
 )
 from cerbere_flow.jobs import AuditJob
