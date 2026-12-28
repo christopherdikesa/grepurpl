@@ -1,5 +1,6 @@
 import httpx
 
+import cerbere_flow.domain as domain
 from cerbere_flow.domain import (
     normalize_domain_url,
     parse_zap_payload,
@@ -73,3 +74,12 @@ def test_zap_is_disabled_without_worker_egress_guard(monkeypatch) -> None:
     result = run_zap_baseline("https://acme.com", commit_sha="c" * 64)
     assert result.status == "unavailable"
     assert "egress" in (result.error or "")
+
+
+def test_zap_reports_unavailable_when_runtime_is_missing(monkeypatch) -> None:
+    monkeypatch.setenv("GREPURPL_DOMAIN_SCAN_EGRESS_GUARD", "1")
+    monkeypatch.setattr(domain, "_assert_public_dns", lambda host: None)
+    monkeypatch.setattr(domain.shutil, "which", lambda binary: None)
+    result = run_zap_baseline("https://acme.com", commit_sha="c" * 64)
+    assert result.status == "unavailable"
+    assert "runtime is not installed" in (result.error or "")
