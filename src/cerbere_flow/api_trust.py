@@ -80,7 +80,10 @@ def render_svg(data: dict[str, Any]) -> str:
     text, color = LABELS[data["state"]]
     if date := data.get("audited_at"):
         year, month, day = date.split("-")
-        months = (\n            "janv.", "févr.", "mars", "avr.", "mai", "juin",\n            "juil.", "août", "sept.", "oct.", "nov.", "déc.",\n        )
+        months = (
+            "janv.", "févr.", "mars", "avr.", "mai", "juin",
+            "juil.", "août", "sept.", "oct.", "nov.", "déc.",
+        )
         text += f" · {int(day)} {months[int(month) - 1]} {year}"
     left, right = 130, 8 + len(text) * 7
     return (
