@@ -754,8 +754,22 @@ def parse_checkov_payload(
                 continue
             path = _relative_path(raw_path, root)
             line_range = item.get("file_line_range")
-            line = line_range[0] if isinstance(line_range, list) and line_range and type(line_range[0]) is int and line_range[0] > 0 else None
-            end_line = line_range[1] if isinstance(line_range, list) and len(line_range) > 1 and type(line_range[1]) is int and line_range[1] >= (line or 1) else line
+            line = (
+                line_range[0]
+                if isinstance(line_range, list)
+                and line_range
+                and type(line_range[0]) is int
+                and line_range[0] > 0
+                else None
+            )
+            end_line = (
+                line_range[1]
+                if isinstance(line_range, list)
+                and len(line_range) > 1
+                and type(line_range[1]) is int
+                and line_range[1] >= (line or 1)
+                else line
+            )
             resource = str(item.get("resource") or "")
             title = str(item.get("check_name") or check_id)
             description = str(item.get("description") or item.get("guideline") or title)
@@ -891,7 +905,10 @@ def parse_osv_payload(
 ) -> EngineResult:
     raw_results = payload.get("results")
     if not isinstance(raw_results, list):
-        return EngineResult("osv", scanner_version, "error", (), "Invalid OSV report: results must be an array")
+        return EngineResult(
+            "osv", scanner_version, "error", (),
+            "Invalid OSV report: results must be an array",
+        )
     findings: dict[str, Finding] = {}
     malformed = 0
     for result in raw_results:
@@ -942,7 +959,10 @@ def parse_osv_payload(
                             events = range_item.get("events", [])
                             if isinstance(events, list):
                                 for event in events:
-                                    if isinstance(event, dict) and isinstance(event.get("fixed"), str):
+                                    if (
+                                        isinstance(event, dict)
+                                        and isinstance(event.get("fixed"), str)
+                                    ):
                                         fixed.add(event["fixed"])
                 evidence_hash = _digest(json.dumps({
                     "id": vuln_id, "path": path, "package": name,
@@ -950,7 +970,11 @@ def parse_osv_payload(
                 }, sort_keys=True))
                 fingerprint = _digest(f"osv|{vuln_id}|{path}|{name}")
                 raw_cwes = _as_dict(vulnerability.get("database_specific")).get("cwe_ids", [])
-                cwes = tuple(value for value in raw_cwes if isinstance(value, str)) if isinstance(raw_cwes, list) else ()
+                cwes = (
+                    tuple(value for value in raw_cwes if isinstance(value, str))
+                    if isinstance(raw_cwes, list)
+                    else ()
+                )
                 findings.setdefault(evidence_hash, Finding(
                     finding_id=evidence_hash,
                     title=title,
@@ -1001,7 +1025,10 @@ def run_osv_scanner(
         if max_age < 1:
             raise ValueError
     except ValueError:
-        return EngineResult("osv", version, "error", (), "GREPURPL_OSV_MAX_DB_AGE_HOURS must be a positive integer")
+        return EngineResult(
+            "osv", version, "error", (),
+            "GREPURPL_OSV_MAX_DB_AGE_HOURS must be a positive integer",
+        )
     freshness = _osv_database_error(cache, max_age_hours=max_age)
     if freshness:
         return EngineResult("osv", version, "error", (), freshness)
