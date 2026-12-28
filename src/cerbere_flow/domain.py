@@ -343,7 +343,7 @@ def run_zap_baseline(
                     "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
                     "HOME": str(temp),
                     "LANG": "C.UTF-8",
-                    "JAVA_TOOL_OPTIONS": "-Djava.awt.headless=true",
+                    "JAVA_TOOL_OPTIONS": "-Djava.awt.headless=true -Xms64m -Xmx384m",
                 }
                 process = subprocess.Popen(
                     command,
@@ -370,13 +370,13 @@ def run_zap_baseline(
                     payload = response.json()
                     if not isinstance(payload, dict):
                         raise ValueError("ZAP returned an invalid API response")
+                    if "code" in payload and str(payload.get("code")) not in {"0", "OK"}:
+                        raise ValueError("ZAP API rejected an operation")
                     return payload
 
                 try:
                     ready_deadline = time.monotonic() + 30
                     while time.monotonic() < ready_deadline:
-                        if process.poll() is not None:
-                            raise RuntimeError("ZAP process exited during startup")
                         try:
                             api("core", "view", "version")
                             break
@@ -411,8 +411,6 @@ def run_zap_baseline(
                     scan_id = str(scan.get("scan", "0"))
                     spider_deadline = time.monotonic() + min(90, timeout_seconds // 2)
                     while time.monotonic() < spider_deadline:
-                        if process.poll() is not None:
-                            raise RuntimeError("ZAP process exited during spider scan")
                         status = int(
                             api("spider", "view", "status", scanId=scan_id).get("status", "0")
                         )
@@ -424,8 +422,6 @@ def run_zap_baseline(
 
                     passive_deadline = time.monotonic() + min(90, timeout_seconds // 2)
                     while time.monotonic() < passive_deadline:
-                        if process.poll() is not None:
-                            raise RuntimeError("ZAP process exited during passive analysis")
                         pending = int(
                             api("pscan", "view", "recordsToScan").get("recordsToScan", "0")
                         )
@@ -496,11 +492,14 @@ def run_zap_baseline(
             f"OWASP ZAP assessment failed: {type(exc).__name__}",
         )
     finally:
-        if process is not None and process.poll() is None:
+        if process is not None:
             try:
                 os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
                 process.wait(timeout=5)
-            except (ProcessLookupError, subprocess.TimeoutExpired):
+            except subprocess.TimeoutExpired:
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
