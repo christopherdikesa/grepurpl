@@ -100,6 +100,12 @@ function Dashboard() {
   const [loaded, setDetail] = useState<Detail | null>(null);
   const detail = demo ? SAMPLE.projects.find((p) => p.id === params.get("id")) ?? SAMPLE.detail : loaded;
   const [flash, setFlash] = useState("");
+  const [prBusy, setPrBusy] = useState<string | null>(null);
+  const [prLinks, setPrLinks] = useState<Record<string, string>>({});
+  const [githubCheck, setGithubCheck] = useState<{
+    status: "idle" | "checking" | "connected" | "error";
+    message: string;
+  }>({ status: "idle", message: "" });
   const [projects, setProjects] = useState<Detail[]>(demo ? SAMPLE.projects : []);
   const [query, setQuery] = useState("");
   const [palette, setPalette] = useState(false);
@@ -286,6 +292,66 @@ function Dashboard() {
     return r.ok;
   }
 
+  async function checkGitHubApp() {
+    if (demo) {
+      setGithubCheck({ status: "error", message: "Sign in and connect the API before checking GitHub." });
+      return;
+    }
+    setGithubCheck({ status: "checking", message: "Checking the GrePurpl GitHub App installation…" });
+    const result = await api<{
+      repository: string;
+      default_branch?: string | null;
+      permissions: { contents?: string | null; pull_requests?: string | null };
+    }>("/v1/github/app/check", {
+      method: "POST",
+      body: JSON.stringify({ repository_url: "https://github.com/christopherdikesa/grepurpl" }),
+    });
+    const detail = (result.data as { detail?: unknown } | null)?.detail;
+    if (result.ok && result.data) {
+      const permissions = result.data.permissions;
+      setGithubCheck({
+        status: "connected",
+        message: `Connected to ${result.data.repository}. Contents: ${permissions.contents ?? "unknown"} · Pull requests: ${permissions.pull_requests ?? "unknown"}.`,
+      });
+    } else {
+      const message = typeof detail === "string"
+        ? detail
+        : result.status === 0
+          ? "The API could not be reached."
+          : `GitHub connection check failed (${result.status}).`;
+      setGithubCheck({ status: "error", message });
+    }
+  }
+
+  async function createDraftPr(auditId: string) {
+    if (demo) {
+      setFlash("Sign in and connect the API before creating a pull request.");
+      return;
+    }
+    setPrBusy(auditId);
+    const result = await api<{
+      pull_request_url: string;
+      pull_request_number: number;
+      branch: string;
+      draft: boolean;
+    }>(`/v1/audits/${auditId}/remediation/pr`, { method: "POST" });
+    const detail = (result.data as { detail?: unknown } | null)?.detail;
+    if (result.ok && result.data?.pull_request_url) {
+      setPrLinks((current) => ({ ...current, [auditId]: result.data!.pull_request_url }));
+      setFlash(`Draft pull request #${result.data.pull_request_number} created. Review it on GitHub before merging.`);
+    } else {
+      const message = typeof detail === "string"
+        ? detail
+        : detail && typeof detail === "object" && "message" in detail
+          ? String(detail.message)
+          : result.status === 0
+            ? "The API could not be reached."
+            : `Pull request creation failed (${result.status}).`;
+      setFlash(message);
+    }
+    setPrBusy(null);
+  }
+
   async function startScan(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -368,6 +434,8 @@ function Dashboard() {
     const repo = p.report.repository;
     const source = audits.find((a) => a.audit_id === p.id)?.source_kind ?? "github";
     const fixes = p.findings.filter((f) => f.package && f.fixed_versions?.length);
+    const repoSlug = repo.replace(/^https:\/\/github\.com\//i, "").replace(/\.git\/?$/i, "").replace(/\/$/, "").toLowerCase();
+    const canCreatePr = source === "github" && repoSlug === "christopherdikesa/grepurpl" && fixes.length > 0;
     const command = source === "domain" ? "" : `grepurpl-fix ${source.includes("zip") ? "--zip app.zip" : repoUrl(repo)} --patch-out fix.diff`;
     const done = p.diff?.previous_audit_id ? p.diff.resolved?.length ?? 0 : 0;
     return (
@@ -376,7 +444,7 @@ function Dashboard() {
         <ol className="story">
           <li className="on"><b>Detected</b><p>{p.findings.length} open finding(s).</p><button className="b ghost" onClick={() => go("audit", p.id)}>See the evidence</button></li>
           <li className={fixes.length ? "on" : ""}><b>Proposed fix</b>
-            {fixes.length ? <><pre>{fixes.map((f) => `+ ${f.package} ${f.fixed_versions?.[0]}   # ${f.evidence.file_path}`).join("\n")}</pre><p>To get a reviewable diff, run:</p><pre>{command}</pre><button className="b ghost" onClick={() => copy(command)}>Copy command</button></>
+            {fixes.length ? <><pre>{fixes.map((f) => `+ ${f.package} ${f.fixed_versions?.[0]}   # ${f.evidence.file_path}`).join("\n")}</pre><p>To get a reviewable diff, run:</p><pre>{command}</pre><div className="line"><button className="b ghost" onClick={() => copy(command)}>Copy command</button>{canCreatePr && (prLinks[p.id] ? <a className="b" href={prLinks[p.id]} target="_blank" rel="noreferrer">Open draft PR</a> : <button className="b" disabled={prBusy === p.id || demo} onClick={() => void createDraftPr(p.id)}>{prBusy === p.id ? "Preparing verified patch…" : "Create draft PR"}</button>)}</div>{canCreatePr && <small>The patch is re-audited before a draft pull request is opened. Nothing is merged automatically.</small>}</>
               : source === "domain" ? <p>Domain-only findings require changes in the website or hosting configuration. Connect the corresponding source repository to enable code-level remediation.</p>
               : <p>No dependency upgrade to propose. Fix the code, or hand a finding to your coding agent.</p>}</li>
           <li><b>Rescan</b><p>After merging your fix, run the same checks again.</p>
@@ -481,7 +549,7 @@ function Dashboard() {
   views.evidence = <section className="panel"><h2>Exportable evidence</h2><p>Export the stored report, findings and before/after comparison for an individual audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{a.audit_id} · {date(a.created_at)}</small></span><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>Download evidence</button></li>)}</ul> : <p>No completed audit evidence is available yet.</p>}</section>;
   views["team-access"] = <section className="panel"><h2>Team and access</h2><p>Current authenticated identity and session controls.</p><p><b>{email || "Authenticated user"}</b></p><p>Multi-member invitations and role-based workspace membership are not enabled by the current identity schema. This page will not claim to manage seats it cannot enforce.</p><button className="b ghost" onClick={signOut}>Sign out</button></section>;
   views.billing = <section className="panel"><h2>Billing and plan</h2><p>Billing is not connected to a payment provider in this deployment. No subscription, invoice or payment status is fabricated.</p><Link className="b" href="/pricing">View available plans</Link></section>;
-  views.github = <section className="panel"><h2>GitHub</h2><p>Manage GitHub access and repository connections through the existing setup flow.</p><Link href="/docs">GitHub setup guide</Link></section>;
+  views.github = <section className="panel"><h2>GitHub</h2><p>Verify the installed GrePurpl GitHub App against the pilot repository before requesting a remediation pull request.</p><p><b>Repository:</b> christopherdikesa/grepurpl</p><div className="line"><button className="b" disabled={githubCheck.status === "checking" || demo} onClick={() => void checkGitHubApp()}>{githubCheck.status === "checking" ? "Checking…" : "Test GitHub App connection"}</button><a href="https://github.com/settings/installations/198567243" target="_blank" rel="noreferrer">Installation settings</a></div>{githubCheck.message && <p role="status" data-status={githubCheck.status}>{githubCheck.message}</p>}<p>Once connected, open Fix and verify on a completed scan with a supported dependency upgrade to create a draft PR.</p><Link href="/docs">GitHub setup guide</Link></section>;
   views["github-actions"] = <section className="panel"><h2>GitHub Actions</h2><p>Run GrePurpl security checks in your pull request workflow.</p><pre>{"jobs:\\n  grepurpl:\\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre><Link href="/docs">Workflow setup guide</Link></section>;
   views.mcp = <section className="panel"><h2>MCP</h2><p>Connect your local coding agent to GrePurpl.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">MCP setup guide</Link></section>;
   views.repositories = <section className="panel"><h2>Connected repositories</h2><p>Repositories with scans are listed in Projects. Dedicated connection management is not implemented yet.</p><button className="b" onClick={() => go("audits")}>Open projects</button></section>;
