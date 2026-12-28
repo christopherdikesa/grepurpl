@@ -315,7 +315,6 @@ def run_zap_baseline(
         )
 
     process: subprocess.Popen[bytes] | None = None
-    log_handle: Any = None
     scan_findings: tuple[Finding, ...] = ()
     try:
         with tempfile.TemporaryDirectory(prefix="grepurpl-zap-") as temporary:
@@ -437,6 +436,17 @@ def run_zap_baseline(
                         if len(page) < page_size:
                             break
                     truncated = len(raw_alerts) >= 2000
+                    scoped_alerts = []
+                    for item in raw_alerts:
+                        raw_alert_url = item.get("url")
+                        if not isinstance(raw_alert_url, str):
+                            continue
+                        try:
+                            if urlsplit(raw_alert_url).hostname != host:
+                                continue
+                        except ValueError:
+                            continue
+                        scoped_alerts.append(item)
                     normalized_alerts = [{
                         "pluginid": str(item.get("pluginId") or item.get("pluginid") or ""),
                         "alert": str(item.get("alert") or item.get("name") or ""),
@@ -445,7 +455,7 @@ def run_zap_baseline(
                         "desc": item.get("description") or item.get("desc") or "",
                         "cweid": item.get("cweid", "0"),
                         "instances": [{"uri": item.get("url", origin)}],
-                    } for item in raw_alerts]
+                    } for item in scoped_alerts]
                     result = parse_zap_payload(
                         {"site": [{"alerts": normalized_alerts}]},
                         host=host, commit_sha=commit_sha, scanner_version=scanner_version,
