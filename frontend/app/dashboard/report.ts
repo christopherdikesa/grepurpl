@@ -37,9 +37,9 @@ function findingKeys(finding: Finding): string[] {
 function uniqueFindings(findings: Finding[]): Finding[] {
   const seen = new Set<string>();
   return findings.filter((finding) => {
-    const key = findingKeys(finding)[0] ?? findingKeys(finding)[1];
-    if (seen.has(key)) return false;
-    seen.add(key);
+    const keys = findingKeys(finding);
+    if (keys.some((key) => seen.has(key))) return false;
+    keys.forEach((key) => seen.add(key));
     return true;
   });
 }
