@@ -34,6 +34,18 @@ OSV and Trivy overlap in dependency coverage but use different advisory data and
 parsers. Their findings are kept as separate evidence sources rather than silently
 deduplicated. A clean OSV result applies only to supported lockfiles and ecosystems.
 
+## OWASP ZAP baseline
+
+Domain assessments combine the built-in TLS/header/cookie checks with the OWASP ZAP
+baseline scan. GrePurpl uses a one-minute spider window and passive rules only. ZAP
+does not run active scanning, authentication attempts, payload injection or exploit
+attempts. The spider issues ordinary HTTP requests to discovered in-scope paths, so
+the domain owner must authorize the scan and understand application GET behavior.
+
+The ZAP engine is unavailable until the worker egress guard is enabled after
+host/container network filtering blocks private, loopback, link-local and metadata
+destinations. The worker must not expose a general-purpose unrestricted scanner.
+
 ## Checkov
 
 Checkov runs its built-in IaC policies against Terraform, Kubernetes, Docker and
