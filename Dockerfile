@@ -62,10 +62,15 @@ ENV CERBERE_TRIVY_CACHE_DIR=/opt/trivy-cache
 ENV GREPURPL_OSV_CACHE_DIR=/opt/osv-db
 ENV OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/opt/osv-db
 ARG TRIVY_DB_WINDOW=manual
-RUN echo "Trivy DB window: $TRIVY_DB_WINDOW" \
- && trivy image --download-db-only --cache-dir "$CERBERE_TRIVY_CACHE_DIR" \
- && mkdir -p "$GREPURPL_OSV_CACHE_DIR" \
- && osv-scanner --offline --download-offline-databases /tmp
+RUN set -eu; \
+    echo "Trivy DB window: $TRIVY_DB_WINDOW"; \
+    trivy image --download-db-only --cache-dir "$CERBERE_TRIVY_CACHE_DIR"; \
+    mkdir -p "$GREPURPL_OSV_CACHE_DIR" /tmp/osv-seed; \
+    printf 'pip==25.0.1\\n' > /tmp/osv-seed/requirements.txt; \
+    osv_status=0; \
+    osv-scanner --offline-vulnerabilities --download-offline-databases /tmp/osv-seed || osv_status=$?; \
+    if [ "$osv_status" -gt 1 ]; then exit "$osv_status"; fi; \
+    rm -rf /tmp/osv-seed
 
 RUN useradd --create-home app \
  && mkdir -p /data/uploads \
