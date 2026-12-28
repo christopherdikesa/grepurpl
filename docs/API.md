@@ -41,6 +41,7 @@ actor is never read from the request body or query string.
 | POST | `/v1/audits` | Queue an audit of a public GitHub repository |
 | POST | `/v1/audits/zip` | Queue an audit of an uploaded ZIP (raw body) |
 | POST | `/v1/domain-audits` | Queue a conservative assessment of one public web origin |
+| POST | `/v1/comprehensive-audits` | Queue one combined repository and domain assessment |
 | GET | `/v1/audits` | List the actor's audits, newest first (keyset pagination) |
 | GET | `/v1/audits/{id}` | Report when completed; `202` + state while queued/running; state + error when failed |
 | GET | `/v1/audits/{id}/findings` | Normalized findings, ordered critical to info |
@@ -56,6 +57,18 @@ curl -X POST https://api.example.com/v1/audits \
 
 Only canonical `https://github.com/OWNER/REPO` URLs are accepted (anything else is a 422, which
 is the SSRF boundary). `engines` is optional (default: all of `semgrep`, `trivy`, `gitleaks`, `hardening`).
+
+
+### Submitting a combined repository and domain assessment
+
+```bash
+curl -X POST https://api.example.com/v1/comprehensive-audits \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"repository_url":"https://github.com/OWNER/REPO","domain_url":"https://www.example.com"}'
+```
+
+This produces one report with source-code and external-surface engines, while keeping the
+coverage and limitations of each scope explicit.
 
 ### Submitting a domain
 
