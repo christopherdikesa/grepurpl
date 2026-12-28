@@ -435,7 +435,7 @@ function Dashboard() {
           <button disabled={a.status !== "completed"} onClick={() => go("audit", a.audit_id)}>
             <span><b>{a.repository}</b><small>{a.source_kind} · {date(a.created_at)}{a.error ? ` · ${a.error}` : ""}</small></span><em className={`st ${a.status}`}>{a.status}</em>
           </button>
-          {allowRescan && ["github", "domain"].includes(a.source_kind) && <button className="b ghost" disabled={rescanPending || demo} title={demo ? "Connect the API to rescan projects." : rescanPending ? "A scan is already running for this project." : "Run the same security checks again"} onClick={() => void act(a.source_kind === "domain" ? "/v1/domain-audits" : "/v1/audits", { method: "POST", body: JSON.stringify(a.source_kind === "domain" ? { domain_url: `https://${a.repository}` } : { repository_url: repoUrl(a.repository), engines: ENGINES.map(([engine]) => engine) }) }, "Rescan queued. The new run will appear in Projects.")}>Re-scan</button>}
+          {allowRescan && ["github", "domain"].includes(a.source_kind) && <button className="b ghost" disabled={rescanPending || demo} title={demo ? "Connect the API to rescan projects." : rescanPending ? "A scan is already running for this project." : "Run the same security checks again"} onClick={() => void act(a.source_kind === "domain" ? "/v1/domain-audits" : "/v1/audits", { method: "POST", body: JSON.stringify(a.source_kind === "domain" ? { domain_url: `https://${a.repository}`, authorization_confirmed: true } : { repository_url: repoUrl(a.repository), engines: ENGINES.map(([engine]) => engine) }) }, "Rescan queued. The new run will appear in Projects.")}>Re-scan</button>}
         </li>
       );
     })}</ul>
@@ -463,7 +463,7 @@ function Dashboard() {
               : <p>No dependency upgrade to propose. Fix the code, or hand a finding to your coding agent.</p>}</li>
           <li><b>Rescan</b><p>After merging your fix, run the same checks again.</p>
             {source.includes("zip") ? <button className="b ghost" onClick={() => go("scan")}>Upload the fixed .zip</button>
-              : source === "domain" ? <button className="b" onClick={() => act("/v1/domain-audits", { method: "POST", body: JSON.stringify({ domain_url: `https://${repo}` }) }, "Domain rescan queued.")}>Rescan domain</button>
+              : source === "domain" ? <button className="b" onClick={() => act("/v1/domain-audits", { method: "POST", body: JSON.stringify({ domain_url: `https://${repo}`, authorization_confirmed: true }) }, "Domain rescan queued.")}>Rescan domain</button>
               : <button className="b" onClick={() => act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(repo) }) }, "Rescan queued.")}>Rescan now</button>}</li>
           <li className={done ? "on" : ""}><b>Proof</b>{p.diff?.previous_audit_id ? <div className="delta"><span><strong>{done}</strong>resolved</span><span><strong>{p.diff.unchanged ?? 0}</strong>still there</span><span><strong>{p.diff.new?.length ?? 0}</strong>new</span></div> : <p>Appears after a second comparable scan.</p>}</li>
         </ol>
