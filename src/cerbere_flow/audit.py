@@ -17,6 +17,7 @@ from cerbere_flow.engines import (
     run_trivy_filesystem,
 )
 from cerbere_flow.github import RetrievedRepository, fetch_public_repository
+from cerbere_flow.hardening import run_hardening_checks
 from cerbere_flow.inventory import Inventory, build_inventory
 from cerbere_flow.models import CheckCoverage, Finding
 from cerbere_flow.repository import parse_public_github_url
@@ -24,7 +25,7 @@ from cerbere_flow.scoring import ScoreResult, calculate_observed_score
 from cerbere_flow.sources import extract_zip_archive, snapshot_directory
 
 REPORT_SCHEMA_VERSION = 5
-ALL_ENGINES = ("semgrep", "trivy", "gitleaks")
+ALL_ENGINES = ("semgrep", "trivy", "gitleaks", "hardening")
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +172,8 @@ def _assess(
         results.append(run_trivy_filesystem(workspace, commit_sha=retrieved.commit_sha))
     if "gitleaks" in selected_engines:
         results.append(run_gitleaks(workspace, commit_sha=retrieved.commit_sha))
+    if "hardening" in selected_engines:
+        results.append(run_hardening_checks(workspace, commit_sha=retrieved.commit_sha))
     engines = tuple(results)
     deselected = [name for name in ALL_ENGINES if name not in selected_engines]
     findings = tuple(item for engine in engines for item in engine.findings)
@@ -250,8 +253,9 @@ def _assess(
         "vulnerabilities and are not included in the observed-risk score.",
         "Secret scanning covers the current files only (no git history) and the built-in "
         "Gitleaks rules; secret values are redacted and never stored.",
-        "The result covers only the configured local Semgrep rules, Trivy filesystem "
-        "checks and Gitleaks secret rules.",
+        "The result covers configured local Semgrep rules, Trivy filesystem checks, "
+        "Gitleaks secret rules and GrePurpl configuration-hardening heuristics. "
+        "Hardening heuristics are signals, not proof of exploitability.",
         "Semgrep language coverage is rule-count based; it does not measure "
         "rule quality, precision or recall.",
         "A clean result is not proof that the code is secure.",
