@@ -22,7 +22,7 @@ MAX_AGE = timedelta(days=30)
 LIVE_TTL = 300.0
 BLOCKING = {"critical", "high", "unknown"}
 LABELS = {
-    "clean": ("0 critique/élevée ouverte", "#2e7d32"),
+    "clean": ("0 issue critique/élevée ouverte", "#2e7d32"),
     "open": ("issues ouvertes", "#c62828"),
     "incomplete": ("audit incomplet", "#757575"),
     "stale": ("périmé", "#b26a00"),
@@ -79,7 +79,9 @@ def evaluate(row: dict[str, Any] | None, *, head: str | None, now: datetime) -> 
 def render_svg(data: dict[str, Any]) -> str:
     text, color = LABELS[data["state"]]
     if date := data.get("audited_at"):
-        text += f" · {date}"
+        year, month, day = date.split("-")
+        months = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+        text += f" · {int(day)} {months[int(month) - 1]} {year}"
     left, right = 130, 8 + len(text) * 7
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{left + right}" height="20" role="img">'
