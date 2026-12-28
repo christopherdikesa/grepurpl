@@ -22,6 +22,14 @@ out-of-band, record its build timestamp and digest, and define a maximum
 acceptable database age. The CLI adapter must not silently fetch a database
 from an untrusted repository context.
 
+## Zizmor
+
+Zizmor audits local GitHub Actions workflow and action definitions using its
+versioned JSON v1 output. GrePurpl forces offline mode, disables configuration
+loading and online audits, and passes only workflow/action files from the supplied
+repository snapshot. Findings remain detected signals and are not proof that a
+workflow has been exploited.
+
 ## OSV-Scanner
 
 OSV-Scanner checks supported dependency lockfiles against a locally provisioned OSV
@@ -100,7 +108,7 @@ engine or deployment-specific review.
 
 ## Engine selection
 
-`--engines semgrep,trivy,osv,gitleaks,hardening,checkov` (default all six). An engine that is not selected is still counted as
+`--engines semgrep,trivy,osv,gitleaks,hardening,checkov,zizmor` (default all seven). An engine that is not selected is still counted as
 applicable-but-not-run, so the numeric score stays withheld.
 
 ## Status semantics
