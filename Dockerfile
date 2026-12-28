@@ -8,6 +8,7 @@ ARG TRIVY_VERSION=0.77.0
 ARG OSV_SCANNER_VERSION=2.8.1
 ARG CHECKOV_VERSION=3.4.18
 ARG ZAP_VERSION=2.17.1
+ARG ZIZMOR_VERSION=1.33.1
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates openjdk-17-jre-headless \
@@ -30,6 +31,13 @@ RUN set -eux; cd /tmp; \
     curl -sSfL -o o.sums "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_SHA256SUMS"; \
     grep " $O\$" o.sums | sha256sum --check -; \
     install -m 0755 "$O" /usr/local/bin/osv-scanner; \
+    ZM="zizmor-x86_64-unknown-linux-gnu.tar.gz"; \
+    curl -sSfL -o "$ZM" "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$ZM"; \
+    echo "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43  $ZM" | sha256sum --check -; \
+    mkdir -p /tmp/zizmor; tar xzf "$ZM" -C /tmp/zizmor; \
+    ZIZMOR_BIN="$(find /tmp/zizmor -type f -name zizmor -print -quit)"; \
+    test -n "$ZIZMOR_BIN"; install -m 0755 "$ZIZMOR_BIN" /usr/local/bin/zizmor; \
+
     Z="ZAP_${ZAP_VERSION}_Linux.tar.gz"; \
     curl -sSfL -o zap.tgz "https://github.com/zaproxy/zaproxy/releases/download/v${ZAP_VERSION}/$Z"; \
     echo "422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58  zap.tgz" | sha256sum --check -; \
