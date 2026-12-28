@@ -303,7 +303,9 @@ def test_benchmark_and_harness_findings_are_not_scored(tmp_path: Path, monkeypat
     _stub_engines(monkeypatch)
     monkeypatch.setattr(
         audit, "run_semgrep",
-        lambda *a, **k: EngineResult("semgrep", "1", "success", (benchmark_finding, harness_finding)),
+        lambda *a, **k: EngineResult(
+            "semgrep", "1", "success", (benchmark_finding, harness_finding)
+        ),
     )
     project = tmp_path / "project"
     project.mkdir()
