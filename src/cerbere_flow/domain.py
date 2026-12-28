@@ -1,8 +1,9 @@
 """Conservative external web-surface assessment for an explicitly supplied domain.
 
-Only the supplied origin is requested. No crawling, port scanning, payloads, brute
-force or exploit attempts are performed. Deployments must also enforce outbound
-network policy at the worker/container boundary to prevent SSRF and DNS rebinding.
+The built-in check requests only the supplied origin. The optional ZAP baseline engine
+uses a bounded passive spider; active scanning, payload injection and exploit attempts
+are disabled. Deployments must enforce outbound network policy at the worker/container
+boundary to prevent SSRF and DNS rebinding.
 """
 from __future__ import annotations
 
