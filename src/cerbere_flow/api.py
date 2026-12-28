@@ -28,6 +28,7 @@ from cerbere_flow.api_extra import register_platform_routes
 from cerbere_flow.audit import ALL_ENGINES
 from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, PUBLIC_ACTOR, QuotaExceeded
 from cerbere_flow.repository import parse_public_github_url
+from cerbere_flow.domain import normalize_domain_url
 
 MAX_UPLOAD_BYTES = 50_000_000
 _ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06")
@@ -65,6 +66,10 @@ class AuditStore(Protocol):
 class SubmitRepository(BaseModel):
     repository_url: str = Field(max_length=2048)
     engines: list[str] | None = None
+
+
+class SubmitDomain(BaseModel):
+    domain_url: str = Field(min_length=1, max_length=2048)
 
 
 def _reject_anonymous_request() -> str:
@@ -170,6 +175,30 @@ def create_app(
             raise _too_many_audits() from exc
         response.headers["Location"] = f"/v1/audits/{audit_id}"
         return {"audit_id": str(audit_id), "status": "queued"}
+
+    @app.post("/v1/domain-audits", status_code=status.HTTP_202_ACCEPTED)
+    def submit_domain(
+        body: SubmitDomain,
+        response: Response,
+        actor_id: str = Depends(authenticated_actor),
+    ) -> dict[str, str]:
+        try:
+            origin, host = normalize_domain_url(body.domain_url)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            audit_id = store.create_job(
+                actor_id=actor_id,
+                source_kind="domain",
+                repository=host,
+                source_ref=origin,
+                max_active=max_active_jobs,
+            )
+        except QuotaExceeded as exc:
+            raise _too_many_audits() from exc
+        response.headers["Location"] = f"/v1/audits/{audit_id}"
+        return {"audit_id": str(audit_id), "status": "queued"}
+
 
     @app.post("/v1/audits/zip", status_code=status.HTTP_202_ACCEPTED)
     async def submit_zip(
