@@ -48,7 +48,7 @@ A clean scan is not proof that software is secure. A static finding is not autom
 | Dependency vulnerability analysis | Trivy and OSV-Scanner, each using a freshness-checked offline database |
 | Secret detection | Gitleaks; secret values are redacted and discarded |
 | Configuration hardening | Built-in checks plus Checkov IaC policies for supported Terraform, Kubernetes, Docker and cloud configuration |
-| External domain assessment | Initial-response TLS, HTTP headers and cookie checks; requires operator-enforced worker egress policy |
+| External domain assessment | Initial-response TLS, HTTP headers/cookies and bounded OWASP ZAP passive baseline spider; requires operator-enforced worker egress policy |
 | Normalised evidence and stable finding fingerprints | Available |
 | Before/after comparison | Available; refuses incomplete or incompatible comparisons |
 | Audit API, PostgreSQL queue and worker | Available |
