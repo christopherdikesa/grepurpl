@@ -29,6 +29,7 @@ function findingKeys(finding: Finding): string[] {
   keys.push("fallback:" + JSON.stringify([
     finding.title, level(finding), finding.evidence?.file_path ?? "",
     finding.evidence?.source ?? "", finding.evidence?.rule_id ?? "",
+    finding.evidence?.start_line ?? null, finding.evidence?.end_line ?? null,
     finding.package ?? "", finding.installed_version ?? "",
   ]));
   return keys;
