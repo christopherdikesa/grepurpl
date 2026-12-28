@@ -209,7 +209,7 @@ Domain and combined audits require a verified ownership claim; the consent check
 
 Badges are generated dynamically at `/v1/badges/{id}.svg`; the linked proof page reports scope, date, engine status and finding counters without exposing finding details. A clean badge is not a security certification. Configure `GREPURPL_SIGNING_KEY_FILE` and `GREPURPL_SIGNING_PUBLIC_KEY_FILE` to sign proof envelopes and publish the matching public key at `/v1/badges/public-key.pem`.
 
-**Before public deployment:** apply migrations 004 and 005 to PostgreSQL; the dashboard does not yet expose ownership verification; API and worker need outbound access to `cloudflare-dns.com`, verified domains, `api.github.com` and `raw.githubusercontent.com`; test both DNS TXT and well-known-file flows against real PostgreSQL; add gateway-level rate limits to badge and verification routes. Combined repository+domain audits do not currently feed badges. If any required engine (including ZAP) fails, the badge must show an incomplete state.
+**Before public deployment:** apply migrations 004 and 005 to PostgreSQL; the dashboard does not yet expose ownership verification; API and worker need outbound access to `cloudflare-dns.com`, verified domains, `api.github.com` and `raw.githubusercontent.com`; test both DNS TXT and well-known-file flows against real PostgreSQL; add gateway-level rate limits to badge and verification routes. Combined repository+domain audits do not currently feed badges. Scheduled refresh is available for repository scans; domain badges need a manual re-scan until domain scheduling is added. If any required engine (including ZAP) fails, the badge must show an incomplete state.
 
 ## Security model and limitations
 
