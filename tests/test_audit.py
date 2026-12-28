@@ -192,7 +192,9 @@ def test_report_exposes_check_coverage_per_detected_language(tmp_path: Path, mon
     assert coverage["javascript"]["applicable_checks"] == 1
     assert coverage["typescript"]["applicable_checks"] == 1
     assert coverage["typescript"]["executed_checks"] == 1
-    assert coverage["typescript"]["status"] == "complete"
+    assert coverage["typescript"]["status"] == "configured_rules_executed"
+    assert coverage["typescript"]["coverage_scope"] == "configured_semgrep_rule_pack_only"
+    assert coverage["typescript"]["rule_count"] == 1
     assert coverage["typescript"]["checks"] == [
         {"rule_id": "test.js.one", "status": "executed"}
     ]
