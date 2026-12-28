@@ -39,3 +39,11 @@ def test_dns_record_and_redirect(monkeypatch) -> None:
     assert ownership.check("domain", "acme.com", "abc", dns)
     redirect = client(lambda r: httpx.Response(302, headers={"location": "https://evil.com"}))
     assert not ownership.check("domain", "acme.com", "abc", redirect)
+
+
+def test_rescan_confirmation_is_recorded() -> None:
+    item = row()
+    item["previous_report"] = {"findings": [{"severity": "high"}]}
+    result = evaluate(item, head=None, now=NOW)
+    assert result["state"] == "clean"
+    assert result["rescan_confirmed"] is True
