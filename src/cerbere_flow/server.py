@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException
+from pydantic import BaseModel, Field
 
 from cerbere_flow.api import create_app
 from cerbere_flow.auth import create_oidc_actor_dependency
@@ -28,7 +29,6 @@ from cerbere_flow.github_app import (
     public_check_result,
 )
 from cerbere_flow.repository import parse_public_github_url
-from pydantic import BaseModel, Field
 
 
 def _required(environ: Mapping[str, str], name: str) -> str:
@@ -115,7 +115,11 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
             raise HTTPException(status_code=503, detail="GitHub App is not configured")
         try:
             repository = parse_public_github_url(body.repository_url)
+            if repository.full_name.lower() not in github_app_config.allowed_repositories:
+                raise HTTPException(status_code=403, detail="Repository is not enabled for this installation check")
             result = check_installation_repository(github_app_config, repository.full_name)
+        except HTTPException:
+            raise
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
