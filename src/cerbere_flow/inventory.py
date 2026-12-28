@@ -83,7 +83,7 @@ MANIFEST_NAMES = {
     "composer.lock",
 }
 PYTHON_FRAMEWORKS = {"fastapi": "FastAPI", "flask": "Flask", "django": "Django"}
-JS_FRAMEWORKS = {"express": "Express"}
+JS_FRAMEWORKS = {"express": "Express", "next": "Next.js", "react": "React", "vue": "Vue", "svelte": "Svelte", "vite": "Vite"}
 SENSITIVE_PATTERNS = (
     (
         "user_input",
@@ -238,9 +238,12 @@ def _manifest(path: Path, relative_path: str) -> tuple[list[Dependency], list[Te
                         deps.append(
                             Dependency(str(name), str(version), rel, group == "dependencies")
                         )
-            values = data.get("dependencies", {})
-            if isinstance(values, dict) and "express" in values:
-                techs.append(Technology("Express", str(values["express"]), rel))
+            for group in ("dependencies", "devDependencies", "optionalDependencies"):
+                values = data.get(group, {})
+                if isinstance(values, dict):
+                    for package_name, framework in JS_FRAMEWORKS.items():
+                        if package_name in values:
+                            techs.append(Technology(framework, str(values[package_name]), rel))
     elif path.name == "package-lock.json":
         data = json.loads(_read(path))
         if isinstance(data, dict):

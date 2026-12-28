@@ -192,7 +192,9 @@ def test_report_exposes_check_coverage_per_detected_language(tmp_path: Path, mon
     assert coverage["javascript"]["applicable_checks"] == 1
     assert coverage["typescript"]["applicable_checks"] == 1
     assert coverage["typescript"]["executed_checks"] == 1
-    assert coverage["typescript"]["status"] == "complete"
+    assert coverage["typescript"]["status"] == "configured_rules_executed"
+    assert coverage["typescript"]["coverage_scope"] == "configured_semgrep_rule_pack_only"
+    assert coverage["typescript"]["rule_count"] == 1
     assert coverage["typescript"]["checks"] == [
         {"rule_id": "test.js.one", "status": "executed"}
     ]
@@ -270,6 +272,48 @@ def test_test_findings_are_kept_out_of_score_but_remain_in_report(
     assert payload["findings"][0]["finding_id"] == "test-secret"
     assert payload["non_scored_findings"][0]["finding_id"] == "test-secret"
     assert payload["non_scored_findings_count"] == 1
+    assert report.score.score == 100
+
+
+def test_benchmark_and_harness_findings_are_not_scored(tmp_path: Path, monkeypatch) -> None:
+    from tests.test_audit import _stub_engines  # keep test setup consistent
+
+    benchmark_finding = Finding(
+        finding_id="benchmark-fixture",
+        title="Intentionally vulnerable benchmark fixture",
+        severity=Severity.HIGH,
+        status=FindingStatus.DETECTED,
+        description="Fixture-only signal.",
+        evidence=Evidence(
+            source="semgrep", rule_id="fixture.rule", scanner_version="1",
+            commit_sha="a" * 40, evidence_hash="sha256:" + "d" * 64,
+            file_path="benchmarks/fixtures/vulnerable.js",
+        ),
+    )
+    harness_finding = Finding(
+        finding_id="harness-demo",
+        title="Harness demonstration signal",
+        severity=Severity.HIGH,
+        status=FindingStatus.DETECTED,
+        description="In-memory demonstration.",
+        evidence=Evidence(
+            source="semgrep", rule_id="harness.rule", scanner_version="1",
+            commit_sha="a" * 40, evidence_hash="sha256:" + "f" * 64,
+            file_path="harness/cerbere_harness.py",
+        ),
+    )
+    _stub_engines(monkeypatch)
+    monkeypatch.setattr(
+        audit, "run_semgrep",
+        lambda *a, **k: EngineResult("semgrep", "1", "success", (benchmark_finding, harness_finding)),
+    )
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.py").write_text("print('ok')\\n", encoding="utf-8")
+    report = audit.audit_directory(project, rules_path=_rules(tmp_path))
+    assert {item.finding_id for item in report.non_scored_findings} == {
+        "benchmark-fixture", "harness-demo"
+    }
     assert report.score.score == 100
 
 

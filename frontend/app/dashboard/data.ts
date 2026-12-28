@@ -14,7 +14,13 @@ export type Report = {
   source_kind?: string;
   score: { score_status: string; score?: number | null; score_label?: string; rationale?: string };
   coverage?: { applicable_checks: number; executed_checks: number; failed_checks: number; skipped_checks: number; execution_ratio?: number | null };
-  inventory?: { file_count?: number; languages?: string[]; manifests?: string[]; frameworks?: string[]; truncated?: boolean; parse_errors?: string[]; unsupported_files?: string[] };
+  inventory?: {
+    files_seen?: number; files_analyzed?: number; bytes_analyzed?: number;
+    languages?: string[]; manifests?: string[];
+    technologies?: { name: string; version?: string | null; evidence?: string }[];
+    taint_flows?: { category: string; file_path: string; source_line: number; sink_line: number; source: string; sink: string; symbol: string; excerpt: string }[];
+    truncated?: boolean; parse_errors?: string[]; unsupported_files?: string[];
+  };
   limitations: string[];
   engines?: { engine: string; status: string; version?: string; error?: string | null; findings?: Finding[] }[];
   findings?: Finding[];
