@@ -314,11 +314,19 @@ function Dashboard() {
         message: `Connected to ${result.data.repository}. Contents: ${permissions.contents ?? "unknown"} · Pull requests: ${permissions.pull_requests ?? "unknown"}.`,
       });
     } else {
-      const message = typeof detail === "string"
-        ? detail
-        : result.status === 0
-          ? "The API could not be reached."
-          : `GitHub connection check failed (${result.status}).`;
+      const validationMessage = Array.isArray(detail)
+        ? detail.map((item) => {
+            if (!item || typeof item !== "object") return String(item);
+            const issue = item as { loc?: unknown[]; msg?: unknown };
+            const location = Array.isArray(issue.loc) ? issue.loc.map(String).join(".") : "request";
+            return `${location}: ${String(issue.msg ?? "Invalid value")}`;
+          }).join("; ")
+        : detail && typeof detail === "object"
+          ? JSON.stringify(detail)
+          : typeof detail === "string" ? detail : "";
+      const message = result.status === 0
+        ? "The API could not be reached."
+        : validationMessage || `GitHub connection check failed (${result.status}).`;
       setGithubCheck({ status: "error", message });
     }
   }
