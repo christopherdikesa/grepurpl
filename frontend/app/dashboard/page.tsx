@@ -57,7 +57,7 @@ const MENU = [
   ] },
 ];
 const PAGES = MENU.flatMap((m) => m.children);
-const ENGINES = [["semgrep", "Semgrep", "code patterns"], ["trivy", "Trivy", "vulnerable dependencies"], ["gitleaks", "Gitleaks", "exposed secrets"]];
+const ENGINES = [["semgrep", "Semgrep", "code patterns"], ["trivy", "Trivy", "vulnerable dependencies"], ["gitleaks", "Gitleaks", "exposed secrets"], ["hardening", "Hardening", "CI/CD, containers and infrastructure configuration"]];
 const repoUrl = (r: string) => r.startsWith("http") ? r : `https://github.com/${r}`;
 const GITHUB = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/;
 const PENDING = (a: Audit) => !["completed", "failed"].includes(a.status);
@@ -358,7 +358,13 @@ function Dashboard() {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const url = String(form.get("url")).trim();
+    const targetType = String(form.get("target_type") || "repository");
     const every = Number(form.get("every"));
+    if (targetType === "domain") {
+      const ok = await act("/v1/domain-audits", { method: "POST", body: JSON.stringify({ domain_url: url }) }, "Domain assessment queued. It appears below as it runs.");
+      if (ok) router.push("/dashboard?v=audits");
+      return;
+    }
     const engines = form.getAll("engine").map(String);
     if (!engines.length) return setFlash("Choose at least one check.");
     if (!GITHUB.test(url)) return setFlash("Paste a repository URL like https://github.com/owner/repo");
@@ -392,10 +398,11 @@ function Dashboard() {
 
   const scanForm = (
     <section className="panel">
-      <h2>Scan a repository</h2>
-      <p>Paste a GitHub link or drop a .zip. Your code is read, never executed.</p>
+      <h2>Start a security assessment</h2>
+      <p>Inspect a codebase or assess the public web surface of a domain.</p>
       <form className="line" onSubmit={startScan}>
-        <input name="url" aria-label="Repository URL" placeholder="https://github.com/owner/repo" required />
+        <select name="target_type" aria-label="Assessment target"><option value="repository">Code repository</option><option value="domain">Website domain</option></select>
+        <input name="url" aria-label="Repository or domain URL" placeholder="https://github.com/owner/repo or acme.com" required />
         <select name="every" aria-label="Monitoring"><option value="0">Scan once</option><option value="24">Then every day</option><option value="168">Then every week</option></select>
         <button className="b">Start scan</button>
         <fieldset className="line">{ENGINES.map(([v, n, d]) => <label key={v} className="check"><input type="checkbox" name="engine" value={v} defaultChecked /><span><b>{n}</b><small>{d}</small></span></label>)}</fieldset>
@@ -414,7 +421,7 @@ function Dashboard() {
           <button disabled={a.status !== "completed"} onClick={() => go("audit", a.audit_id)}>
             <span><b>{a.repository}</b><small>{a.source_kind} · {date(a.created_at)}{a.error ? ` · ${a.error}` : ""}</small></span><em className={`st ${a.status}`}>{a.status}</em>
           </button>
-          {allowRescan && a.source_kind === "github" && <button className="b ghost" disabled={rescanPending || demo} title={demo ? "Connect the API to rescan projects." : rescanPending ? "A scan is already running for this project." : "Run the same security checks again"} onClick={() => void act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(a.repository), engines: ENGINES.map(([engine]) => engine) }) }, "Rescan queued. The new run will appear in Projects.")}>Re-scan</button>}
+          {allowRescan && ["github", "domain"].includes(a.source_kind) && <button className="b ghost" disabled={rescanPending || demo} title={demo ? "Connect the API to rescan projects." : rescanPending ? "A scan is already running for this project." : "Run the same security checks again"} onClick={() => void act(a.source_kind === "domain" ? "/v1/domain-audits" : "/v1/audits", { method: "POST", body: JSON.stringify(a.source_kind === "domain" ? { domain_url: `https://${a.repository}` } : { repository_url: repoUrl(a.repository), engines: ENGINES.map(([engine]) => engine) }) }, "Rescan queued. The new run will appear in Projects.")}>Re-scan</button>}
         </li>
       );
     })}</ul>
