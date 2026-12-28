@@ -45,6 +45,8 @@ provisioned cache path. Refresh the cache out of band and rebuild/redeploy worke
 OSV and Trivy overlap in dependency coverage but use different advisory data and
 parsers. Their findings are kept as separate evidence sources rather than silently
 deduplicated. A clean OSV result applies only to supported lockfiles and ecosystems.
+OSV findings with fixed versions can feed the existing safe remediation planner for
+pinned Python `requirements*.txt` files; other ecosystems remain report-only.
 
 ## OWASP ZAP baseline
 
