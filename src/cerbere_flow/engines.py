@@ -1056,3 +1056,146 @@ def run_osv_scanner(
         decoded, root=root, commit_sha=commit_sha,
         scanner_version=version, exit_code=code,
     )
+
+
+# --- Zizmor (GitHub Actions workflow security) ----------------------------
+
+def _zizmor_severity(raw: object) -> Severity:
+    value = str(raw or "").strip().lower()
+    return {
+        "critical": Severity.CRITICAL,
+        "high": Severity.HIGH,
+        "medium": Severity.MEDIUM,
+        "low": Severity.LOW,
+        "informational": Severity.INFO,
+        "info": Severity.INFO,
+    }.get(value, Severity.UNKNOWN)
+
+
+def parse_zizmor_payload(
+    payload: Any,
+    *,
+    root: Path,
+    commit_sha: str,
+    scanner_version: str,
+) -> EngineResult:
+    """Normalize Zizmor JSON v1 findings from local workflow/action files."""
+    if not isinstance(payload, list):
+        return EngineResult(
+            "zizmor", scanner_version, "error", (),
+            "Invalid Zizmor report: expected a JSON array",
+        )
+    findings: dict[str, Finding] = {}
+    malformed = 0
+    for item in payload:
+        if not isinstance(item, dict):
+            malformed += 1
+            continue
+        rule_id = item.get("ident")
+        if not isinstance(rule_id, str) or not rule_id:
+            malformed += 1
+            continue
+        determinations = _as_dict(item.get("determinations"))
+        locations = item.get("locations", [])
+        location = locations[0] if isinstance(locations, list) and locations else {}
+        symbolic = _as_dict(location.get("symbolic")) if isinstance(location, dict) else {}
+        key = _as_dict(symbolic.get("key"))
+        local = _as_dict(key.get("Local"))
+        raw_path = local.get("verbatim_path")
+        path = _relative_path(raw_path, root) if isinstance(raw_path, str) else None
+        concrete = _as_dict(location.get("concrete")) if isinstance(location, dict) else {}
+        concrete_location = _as_dict(concrete.get("location"))
+        start_point = _as_dict(concrete_location.get("start_point"))
+        raw_row = start_point.get("row")
+        line = raw_row + 1 if type(raw_row) is int and raw_row >= 0 else None
+        description = str(item.get("desc") or rule_id)[:3000]
+        title = rule_id.replace("-", " ").replace("_", " ").title()
+        evidence_hash = _digest(json.dumps({
+            "rule": rule_id, "path": path, "line": line, "description": description,
+        }, sort_keys=True))
+        fingerprint = _digest(
+            f"zizmor|{rule_id}|{path or ''}|{_snippet(root, path or '', line, line)}"
+        )
+        findings.setdefault(evidence_hash, Finding(
+            finding_id=evidence_hash,
+            title=title,
+            severity=_zizmor_severity(determinations.get("severity")),
+            status=FindingStatus.DETECTED,
+            description=description,
+            evidence=Evidence(
+                source="zizmor", rule_id=rule_id, scanner_version=scanner_version,
+                commit_sha=commit_sha, evidence_hash=evidence_hash,
+                file_path=path, start_line=line, end_line=line,
+                fingerprint=fingerprint,
+            ),
+        ))
+    if malformed:
+        return EngineResult(
+            "zizmor", scanner_version, "partial_failure", tuple(findings.values()),
+            f"Zizmor report may be incomplete: {malformed} malformed finding(s)",
+        )
+    return EngineResult("zizmor", scanner_version, "success", tuple(findings.values()))
+
+
+def run_zizmor(
+    root: Path,
+    *,
+    commit_sha: str,
+    timeout_seconds: int = 120,
+    scanner_version: str | None = None,
+) -> EngineResult:
+    """Audit local GitHub Actions workflows/actions in offline mode; no remote repository fetch."""
+    if not root.is_dir():
+        raise ValueError("Workspace must exist")
+    version = scanner_version or _tool_version(["zizmor", "--version"])
+    github_dir = root / ".github"
+    inputs: list[Path] = []
+    workflows = github_dir / "workflows"
+    if workflows.is_dir():
+        inputs.extend(
+            path for path in sorted(workflows.iterdir())
+            if path.is_file() and not path.is_symlink() and path.suffix.lower() in {".yml", ".yaml"}
+        )
+    actions = github_dir / "actions"
+    if actions.is_dir():
+        inputs.extend(
+            path for path in sorted(actions.rglob("action.yml"))
+            if path.is_file() and not path.is_symlink()
+        )
+        inputs.extend(
+            path for path in sorted(actions.rglob("action.yaml"))
+            if path.is_file() and not path.is_symlink()
+        )
+    if not inputs:
+        return EngineResult("zizmor", version, "success", ())
+    if len(inputs) > 500:
+        return EngineResult(
+            "zizmor", version, "partial_failure", (),
+            "More than 500 GitHub Actions files were found; Zizmor input limit reached.",
+        )
+    command = [
+        "zizmor", "--offline", "--no-config", "--no-exit-codes",
+        "--format=json-v1", "--collect=workflows,actions",
+        *[str(path) for path in inputs],
+    ]
+    try:
+        code, stdout, detail = _run_raw(
+            command, cwd=root, timeout_seconds=timeout_seconds,
+            max_output_bytes=20_000_000, extra_env={"ZIZMOR_OFFLINE": "1"},
+        )
+        payload = _decode_json(stdout, code, detail)
+    except FileNotFoundError:
+        return EngineResult("zizmor", version, "unavailable", (), "Zizmor not installed")
+    except subprocess.TimeoutExpired:
+        return EngineResult("zizmor", version, "timeout", (), "Zizmor timed out")
+    except ValueError as exc:
+        return EngineResult("zizmor", version, "error", (), str(exc))
+    result = parse_zizmor_payload(
+        payload, root=root, commit_sha=commit_sha, scanner_version=version,
+    )
+    if code != 0 and result.status == "success":
+        return EngineResult(
+            "zizmor", version, "partial_failure", result.findings,
+            f"Zizmor exited with code {code}; output may be incomplete.",
+        )
+    return result
