@@ -15,8 +15,12 @@ const PLANS = [
   ['Free', '$0', 'Secure your first projects.', ['5 scans and 5 fixes a day', 'Public repos without an account', 'Account for private repos and .zip', 'Security dashboard', 'Git connection and PRs, with quotas', 'Detailed results, limited history']],
   ['Pro', '$15', 'Automate security on your own projects.', ['Everything in Free, higher quotas', 'Private repos and .zip', 'Automated pull requests', 'Daily re-finding', 'Auto-remediation within your permissions', 'Fix history and notifications']],
   ['Team', '$95', 'Centralize security for the whole team.', ['Everything in Pro', 'Members, roles and permissions', 'Shared repos and pooled quotas', 'Concurrent analyses', 'Central dashboard and activity log']],
-  ['Enterprise', '$500+', 'Run it in your own infrastructure.', ['Everything in Team', 'On-premise or private cloud', 'Dedicated parallel workers', 'Custom policies and workflows', 'Data retention and location control', 'Priority support and onboarding']],
 ];
+const ENTERPRISE = {
+  price: 500,
+  pitch: 'Run grepurpl in your own infrastructure with controls for larger engineering organizations.',
+  features: ['Everything in Team', 'On-premise or private cloud', 'Dedicated parallel workers', 'Custom policies and workflows', 'Data retention and location control', 'Priority support and onboarding'],
+};
 
 const FAQ = [
   ['Does grepurpl run my code?', 'No. Repository files, manifests and archives are treated as untrusted input and only read. Build scripts, package hooks and tests are never executed during static analysis.'],
@@ -39,27 +43,44 @@ export function Pricing() {
     <section id="plans" className="mid">
       <h2>Detect, fix, verify. Start at $0.</h2>
       <p>Provisional pricing. grepurpl is in preview, billing is not live, and some features are still being built.</p>
-      <div className="toggle" role="group" aria-label="Billing period">
-        <button aria-pressed={!yearly} onClick={() => setYearly(false)}>Monthly</button>
-        <button aria-pressed={yearly} onClick={() => setYearly(true)}>Annual <em>Save 2 months</em></button>
+      <div className="pricing-toolbar">
+        <div className="toggle" role="group" aria-label="Billing period">
+          <button aria-pressed={!yearly} onClick={() => setYearly(false)}>Monthly</button>
+          <button aria-pressed={yearly} onClick={() => setYearly(true)}>Yearly</button>
+        </div>
+        <div className="pricing-note"><strong>Save 2 months</strong> with yearly billing</div>
       </div>
       <div className="prices">{PLANS.map(([n, price, pitch, list]) => {
         const month = Number(price.replace(/[$+]/g, ''));
-        const shown = `$${(yearly ? month * 10 : month).toLocaleString('en-US')}${price.endsWith('+') ? '+' : ''}`;
-        const cta = n === 'Free' ? 'Start for free' : n === 'Enterprise' ? 'Request a custom plan' : 'Try free for 14 days';
+        const shown = `$${(yearly ? month * 10 : month).toLocaleString('en-US')}`;
+        const period = n === 'Free' ? 'always' : yearly ? 'year' : 'month';
+        const cta = n === 'Free' ? 'Start for free' : 'Try free for 14 days';
         return (
           <PixelCard key={n} className={n === 'Pro' ? 'best' : ''} colors={['#f6f0ff', '#d3a6e8', '#a95fc5']} glowColor="#a95fc5" opacity={0.4} fade={0.7} radius={20} noFocus intro={false}>
             <div className="plan">
-              <h3>{n}</h3>
-              <div className="price">{shown}<small>/{yearly && month ? 'year' : 'month'}</small></div>
+              <div className="plan-head">
+                <h3>{n}</h3>
+                <span className="billing-tag">{yearly && month ? 'YEARLY' : 'MONTHLY'}</span>
+                {n === 'Pro' && <span className="recommended">Recommended</span>}
+              </div>
+              <div className="price">{shown}<small>/{period}</small></div>
               <div className="save">{yearly && month ? `You save $${(month * 2).toLocaleString('en-US')} a year` : '\u00a0'}</div>
               <p>{pitch}</p>
-              <button className={n === 'Free' ? 'cta ghost' : 'cta'} onClick={() => ask(cta)}>{cta}</button>
               <ul>{list.map(x => <li key={x}>{x}</li>)}</ul>
+              <button className={n === 'Free' ? 'cta ghost' : 'cta'} onClick={() => ask(cta)}>{cta} <span aria-hidden="true">→</span></button>
             </div>
           </PixelCard>
         );
       })}</div>
+      <div className="enterprise-plan">
+        <div className="enterprise-copy">
+          <div className="enterprise-title"><h3>Enterprise</h3><span>CUSTOM</span></div>
+          <p>{ENTERPRISE.pitch}</p>
+          <div className="enterprise-price">{yearly ? '$5,000+/year' : '$500+/month'}<small>Custom pricing</small></div>
+        </div>
+        <ul className="enterprise-features">{ENTERPRISE.features.map(x => <li key={x}>{x}</li>)}</ul>
+        <button className="go" onClick={() => ask('Request a custom plan')}>Talk to us <span aria-hidden="true">→</span></button>
+      </div>
       <Row><span className="have">Already have an account?</span><Login /></Row>
       <dialog ref={dialog}>
         <h3>Not open yet</h3>
