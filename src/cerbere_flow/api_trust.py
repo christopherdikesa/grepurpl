@@ -46,6 +46,12 @@ def evaluate(row: dict[str, Any] | None, *, head: str | None, now: datetime) -> 
         for f in report.get("findings", [])
     )
     complete = bool(engines) and all(s == "success" for s in engines.values())
+    previous = row.get("previous_report") or {}
+    previous_blocking = sum(
+        str(f.get("severity", "unknown")).lower() in BLOCKING
+        for f in previous.get("findings", [])
+    )
+    rescan_confirmed = previous_blocking > 0 and open_count == 0
     if row["kind"] == "github":
         complete = complete and set(row["engines"] or ALL_ENGINES) >= set(ALL_ENGINES)
     finished: datetime = row["finished_at"]
@@ -66,6 +72,7 @@ def evaluate(row: dict[str, Any] | None, *, head: str | None, now: datetime) -> 
         "engines": engines,
         "open_blocking": open_count,
         "total_findings": len(report.get("findings", [])),
+        "rescan_confirmed": rescan_confirmed,
     }
 
 
