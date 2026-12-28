@@ -298,7 +298,7 @@ def run_zap_baseline(
     if os.environ.get("GREPURPL_DOMAIN_SCAN_EGRESS_GUARD") != "1":
         return EngineResult(
             "owasp_zap", scanner_version, "unavailable", (),
-            "ZAP domain assessment is disabled until worker outbound network policy is configured.",
+            "ZAP domain assessment is disabled until worker egress filtering is configured.",
         )
     try:
         origin, host = normalize_domain_url(url)
