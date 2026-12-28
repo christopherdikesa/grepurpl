@@ -12,6 +12,7 @@ from cerbere_flow.engines import (
     EngineResult,
     parse_checkov_payload,
     parse_osv_payload,
+    parse_zizmor_payload,
     parse_semgrep_payload,
     parse_trivy_payload,
     run_semgrep,
@@ -384,3 +385,36 @@ def test_osv_scanner_fails_closed_without_offline_database(tmp_path: Path) -> No
     )
     assert result.status == "error"
     assert result.findings == ()
+
+
+def test_zizmor_parser_maps_workflow_location_and_severity(tmp_path: Path) -> None:
+    workflow = tmp_path / ".github" / "workflows" / "ci.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text("name: CI\njobs: {}\n", encoding="utf-8")
+    payload = [{
+        "ident": "template-injection",
+        "desc": "Untrusted pull request input reaches a shell command.",
+        "determinations": {"severity": "High", "confidence": "High"},
+        "locations": [{
+            "symbolic": {
+                "key": {"Local": {"verbatim_path": "./.github/workflows/ci.yml"}}
+            },
+            "concrete": {"location": {"start_point": {"row": 1, "column": 4}}},
+        }],
+    }]
+    result = parse_zizmor_payload(
+        payload, root=tmp_path, commit_sha=SHA, scanner_version="1.33.1"
+    )
+    assert result.status == "success"
+    finding = result.findings[0]
+    assert finding.severity is Severity.HIGH
+    assert finding.evidence.file_path == ".github/workflows/ci.yml"
+    assert finding.evidence.start_line == 2
+    assert finding.evidence.source == "zizmor"
+
+
+def test_zizmor_parser_rejects_invalid_root(tmp_path: Path) -> None:
+    result = parse_zizmor_payload(
+        {"findings": []}, root=tmp_path, commit_sha=SHA, scanner_version="1.33.1"
+    )
+    assert result.status == "error"
