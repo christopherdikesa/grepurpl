@@ -1174,15 +1174,23 @@ def run_zizmor(
             "zizmor", version, "partial_failure", (),
             "More than 500 GitHub Actions files were found; Zizmor input limit reached.",
         )
+    online_requested = os.environ.get("GREPURPL_ZIZMOR_ONLINE") == "1"
+    token = os.environ.get("GITHUB_TOKEN") if online_requested else None
+    if online_requested and not token:
+        return EngineResult(
+            "zizmor", version, "partial_failure", (),
+            "Online Zizmor audits were requested but no read-only GITHUB_TOKEN is configured.",
+        )
     command = [
-        "zizmor", "--offline", "--no-config", "--no-exit-codes",
-        "--format=json-v1", "--collect=workflows,actions",
-        *[str(path) for path in inputs],
+        "zizmor", *( [] if online_requested else ["--offline"] ),
+        "--no-config", "--no-exit-codes", "--format=json-v1",
+        "--collect=workflows,actions", *[str(path) for path in inputs],
     ]
     try:
+        child_env = {"GITHUB_TOKEN": token} if token else {"ZIZMOR_OFFLINE": "1"}
         code, stdout, detail = _run_raw(
             command, cwd=root, timeout_seconds=timeout_seconds,
-            max_output_bytes=20_000_000, extra_env={"ZIZMOR_OFFLINE": "1"},
+            max_output_bytes=20_000_000, extra_env=child_env,
         )
         payload = _decode_json(stdout, code, detail)
     except FileNotFoundError:
@@ -1198,5 +1206,12 @@ def run_zizmor(
         return EngineResult(
             "zizmor", version, "partial_failure", result.findings,
             f"Zizmor exited with code {code}; output may be incomplete.",
+        )
+    if not online_requested and result.status == "success":
+        return EngineResult(
+            "zizmor", version, "partial_failure", result.findings,
+            "Offline mode omits GitHub API-dependent audits (for example known-vulnerable "
+            "action references and commit provenance). Configure GREPURPL_ZIZMOR_ONLINE=1 "
+            "with a read-only GITHUB_TOKEN to enable them.",
         )
     return result
