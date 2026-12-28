@@ -1,6 +1,11 @@
 import httpx
 
-from cerbere_flow.domain import normalize_domain_url, parse_zap_payload, run_zap_baseline, scan_domain
+from cerbere_flow.domain import (
+    normalize_domain_url,
+    parse_zap_payload,
+    run_zap_baseline,
+    scan_domain,
+)
 
 
 def test_normalize_domain_url() -> None:
