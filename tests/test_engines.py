@@ -428,3 +428,33 @@ def test_relative_scanner_paths_resolve_under_workspace(tmp_path: Path) -> None:
         ".github/workflows/ci.yml"
     )
     assert engines._relative_path("../outside.txt", tmp_path) == "outside.txt"
+
+
+def test_zizmor_offline_mode_marks_api_dependent_audits_incomplete(
+    tmp_path: Path, monkeypatch
+) -> None:
+    workflow = tmp_path / ".github" / "workflows" / "ci.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text("name: CI\n", encoding="utf-8")
+    monkeypatch.delenv("GREPURPL_ZIZMOR_ONLINE", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setattr(engines.shutil, "which", lambda name: "/usr/bin/zizmor")
+    monkeypatch.setattr(engines, "_tool_version", lambda command: "1.33.1")
+    monkeypatch.setattr(engines, "_run_raw", lambda *a, **k: (0, b"[]", ""))
+    result = engines.run_zizmor(tmp_path, commit_sha=SHA)
+    assert result.status == "partial_failure"
+    assert "API-dependent audits" in (result.error or "")
+
+
+def test_zizmor_online_mode_requires_explicit_read_only_token(
+    tmp_path: Path, monkeypatch
+) -> None:
+    workflow = tmp_path / ".github" / "workflows" / "ci.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text("name: CI\n", encoding="utf-8")
+    monkeypatch.setenv("GREPURPL_ZIZMOR_ONLINE", "1")
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setattr(engines, "_tool_version", lambda command: "1.33.1")
+    result = engines.run_zizmor(tmp_path, commit_sha=SHA)
+    assert result.status == "partial_failure"
+    assert "GITHUB_TOKEN" in (result.error or "")
