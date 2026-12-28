@@ -111,7 +111,7 @@ Requires Python 3.11 or newer.
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,mcp]"
 pytest
 ruff check .
 mypy src
@@ -178,7 +178,7 @@ python -m pip install -e ".[server]"
 psql "$CERBERE_DATABASE_URL" \
   -f migrations/001_audit_storage.sql \
   -f migrations/002_audit_jobs.sql \
-  -f migrations/003_public_scans_schedules_inbox.sql
+  -f migrations/003_public_scans_schedules_inbox.sql \\\n  -f migrations/004_domain_audits.sql \\\n  -f migrations/005_ownership_badges.sql
 ```
 
 Start the worker and API as separate processes:
@@ -201,7 +201,7 @@ curl "$API/v1/audits/$ID" -H "Authorization: Bearer $TOKEN"
 
 For local development, `docker compose up --build` starts PostgreSQL, API, worker and scheduler. It uses development credentials and is **not a production deployment template**.
 
-## Security model and limitations
+## Domain ownership and public audit badges\n\nDomain and combined audits require a verified ownership claim; the consent checkbox is not proof of control. Create a claim with `POST /v1/ownership`, publish the returned TXT record at `_grepurpl-challenge.example.com` or the exact-host `/.well-known/grepurpl-verify.txt` file, then call `POST /v1/ownership/verify`. The worker repeats this check immediately before every domain scan. GitHub repository badges use a `.grepurpl-verify` file in the default branch.\n\nBadges are generated dynamically at `/v1/badges/{id}.svg`; the linked proof page reports scope, date, engine status and finding counters without exposing finding details. A clean badge is not a security certification. Configure `GREPURPL_SIGNING_KEY_FILE` and `GREPURPL_SIGNING_PUBLIC_KEY_FILE` to sign proof envelopes and publish the matching public key at `/v1/badges/public-key.pem`.\n\n**Before public deployment:** apply migrations 004 and 005 to PostgreSQL; the dashboard does not yet expose ownership verification; API and worker need outbound access to `cloudflare-dns.com`, verified domains, `api.github.com` and `raw.githubusercontent.com`; test both DNS TXT and well-known-file flows against real PostgreSQL; add gateway-level rate limits to badge and verification routes. Combined repository+domain audits do not currently feed badges. If any required engine (including ZAP) fails, the badge must show an incomplete state.\n\n## Security model and limitations
 
 - Repository source, manifests, archives and metadata are untrusted input.
 - Static analysis does not run repository code, build scripts, package hooks or tests.
