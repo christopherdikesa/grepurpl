@@ -18,6 +18,7 @@ from cerbere_flow.engines import (
 )
 from cerbere_flow.github import RetrievedRepository, fetch_public_repository
 from cerbere_flow.hardening import run_hardening_checks
+from cerbere_flow.domain import normalize_domain_url, scan_domain
 from cerbere_flow.inventory import Inventory, build_inventory
 from cerbere_flow.models import CheckCoverage, Finding
 from cerbere_flow.repository import parse_public_github_url
@@ -316,6 +317,38 @@ def _assess(
         limitations=tuple(limitations),
         language_check_coverage=language_check_coverage,
         non_scored_findings=non_scored_findings,
+    )
+
+
+def audit_domain(url: str) -> AuditReport:
+    """Assess one explicitly supplied public web origin without crawling or exploitation."""
+    origin, host = normalize_domain_url(url)
+    commit_sha = "sha256:" + hashlib.sha256(origin.encode()).hexdigest()
+    result = scan_domain(origin, commit_sha=commit_sha)
+    coverage = CheckCoverage(
+        applicable_checks=1,
+        executed_checks=1 if result.status == "success" else 0,
+        failed_checks=1 if result.status in ("error", "partial_failure") else 0,
+        skipped_checks=1 if result.status in ("unavailable", "timeout") else 0,
+    )
+    score = calculate_observed_score(result.findings, coverage)
+    limitations = (
+        "External surface inspection is limited to the supplied origin and its initial HTTP response.",
+        "No crawling, port scanning, authentication testing, payload injection or exploit attempts were performed.",
+        "DNS was checked before the request; production workers must enforce outbound network policy to prevent SSRF and DNS rebinding.",
+        "A clean result is not proof that the website is secure.",
+    )
+    return AuditReport(
+        source_kind="domain",
+        repository=host,
+        commit_sha=commit_sha,
+        rules_digest="sha256:" + hashlib.sha256(b"grepurpl-domain-surface-builtin-1").hexdigest(),
+        inventory=Inventory(0, 0, 0, (), (), (), False),
+        retrieval=RetrievedRepository(host, commit_sha, "external-domain", 0, 0, ()),
+        engines=(result,),
+        coverage=coverage,
+        score=score,
+        limitations=limitations,
     )
 
 
