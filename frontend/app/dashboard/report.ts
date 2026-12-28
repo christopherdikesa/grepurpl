@@ -100,6 +100,7 @@ function packageGroups(findings: Finding[]) {
 type InventoryExtras = {
   files_seen?: number;
   files_analyzed?: number;
+  file_count?: number;
   technologies?: Array<string | { name?: string }>;
   frameworks?: string[];
   taint_flows?: Array<{
@@ -129,7 +130,7 @@ export function buildReportHtml(detail: Detail, now = new Date()): string {
   const notRun = isDomain ? [] : CODE_ENGINES.filter((engine) => !engines.some((item) => item.engine === engine));
   const unsuccessful = engines.filter((engine) => engine.status !== "success").map((engine) => engine.engine);
   const gaps = [...new Set([...notRun, ...unsuccessful])];
-  const inventory = (report.inventory ?? {}) as NonNullable<typeof report.inventory> & InventoryExtras;
+  const inventory = (report.inventory ?? {}) as InventoryExtras & { manifests?: string[] };
   const technologyNames = [...new Set((inventory.technologies ?? []).map((item) =>
     typeof item === "string" ? item : item.name ?? "").filter(Boolean))];
   const technologies = technologyNames.length ? technologyNames : inventory.frameworks ?? [];
