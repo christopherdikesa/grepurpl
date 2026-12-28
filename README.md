@@ -46,7 +46,8 @@ A clean scan is not proof that software is secure. A static finding is not autom
 | ZIP and local-folder ingestion with archive/path protections | Available |
 | Static analysis using local Semgrep rules | Available for selected Python, JavaScript, TypeScript, Go, Java, PHP, Ruby, Rust and C# patterns |
 | Dependency vulnerability analysis | Trivy and OSV-Scanner, each using a freshness-checked offline database |
-| Secret detection | Gitleaks; secret values are redacted and discarded |\n| GitHub Actions security | Zizmor audits local workflow/action definitions; online metadata checks require a read-only GitHub token |
+| Secret detection | Gitleaks; secret values are redacted and discarded |
+| GitHub Actions security | Zizmor audits local workflow/action definitions; online metadata checks require a read-only GitHub token |
 | Configuration hardening | Built-in checks plus Checkov IaC policies for supported Terraform, Kubernetes, Docker and cloud configuration |
 | External domain assessment | Initial-response TLS, HTTP headers/cookies and bounded OWASP ZAP passive baseline spider; requires operator-enforced worker egress policy |
 | Normalised evidence and stable finding fingerprints | Available |
