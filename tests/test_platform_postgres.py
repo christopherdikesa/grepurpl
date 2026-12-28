@@ -30,7 +30,7 @@ def test_every_table_has_row_level_security(dsn) -> None:  # type: ignore[no-unt
             "AND relnamespace = current_schema()::regnamespace AND relname = ANY(%s)",
             (["audits", "findings", "public_scans", "schedules", "inbox_messages", "ownership_claims", "badges"],),
         ).fetchall()
-    assert len(rows) == 5 and all(secured for _, secured in rows)
+    assert len(rows) == 7 and all(secured for _, secured in rows)
 
 
 def test_public_scan_rate_limit_is_per_visitor(dsn) -> None:  # type: ignore[no-untyped-def]  # noqa: F811
