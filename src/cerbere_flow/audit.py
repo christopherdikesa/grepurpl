@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-from cerbere_flow.domain import normalize_domain_url, scan_domain
+from cerbere_flow.domain import normalize_domain_url, run_zap_baseline, scan_domain
 from cerbere_flow.engines import (
     EngineResult,
     run_checkov,
@@ -330,19 +330,25 @@ def audit_domain(url: str) -> AuditReport:
     """Assess one explicitly supplied public web origin without crawling or exploitation."""
     origin, host = normalize_domain_url(url)
     commit_sha = "sha256:" + hashlib.sha256(origin.encode()).hexdigest()
-    result = scan_domain(origin, commit_sha=commit_sha)
-    coverage = CheckCoverage(
-        applicable_checks=1,
-        executed_checks=1 if result.status == "success" else 0,
-        failed_checks=1 if result.status in ("error", "partial_failure") else 0,
-        skipped_checks=1 if result.status in ("unavailable", "timeout") else 0,
+    results = (
+        scan_domain(origin, commit_sha=commit_sha),
+        run_zap_baseline(origin, commit_sha=commit_sha),
     )
-    score = calculate_observed_score(result.findings, coverage)
+    coverage = CheckCoverage(
+        applicable_checks=len(results),
+        executed_checks=sum(result.status == "success" for result in results),
+        failed_checks=sum(result.status in ("error", "partial_failure") for result in results),
+        skipped_checks=sum(result.status in ("unavailable", "timeout") for result in results),
+    )
+    score = calculate_observed_score(
+        tuple(finding for result in results for finding in result.findings), coverage
+    )
     limitations = (
-        "External surface inspection is limited to the supplied origin "
-        "and its initial HTTP response.",
-        "No crawling, port scanning, authentication testing, payload injection "
-        "or exploit attempts were performed.",
+        "External surface inspection uses the supplied origin's initial HTTP response "
+        "and a bounded OWASP ZAP passive baseline spider when enabled.",
+        "OWASP ZAP baseline mode performs bounded crawling and passive checks only; "
+        "no active scan, port scan, authentication test, payload injection or exploit attempt "
+        "is performed.",
         "DNS was checked before the request; production workers must enforce "
         "outbound network policy to prevent SSRF and DNS rebinding.",
         "A clean result is not proof that the website is secure.",
@@ -354,7 +360,7 @@ def audit_domain(url: str) -> AuditReport:
         rules_digest="sha256:" + hashlib.sha256(b"grepurpl-domain-surface-builtin-1").hexdigest(),
         inventory=Inventory(0, 0, 0, (), (), (), False),
         retrieval=RetrievedRepository(host, commit_sha, "external-domain", 0, 0, ()),
-        engines=(result,),
+        engines=results,
         coverage=coverage,
         score=score,
         limitations=limitations,
