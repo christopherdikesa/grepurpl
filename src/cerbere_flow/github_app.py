@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -21,13 +20,17 @@ class GitHubAppConfig:
     app_id: str
     private_key: str
     installation_id: int
+    allowed_repositories: tuple[str, ...]
 
     @classmethod
     def from_env(cls, environ: dict[str, str]) -> "GitHubAppConfig | None":
         app_id = environ.get("GITHUB_APP_ID", "").strip()
         private_key = environ.get("GITHUB_APP_PRIVATE_KEY", "").strip().replace("\\n", "\n")
         installation = environ.get("GITHUB_APP_INSTALLATION_ID", "").strip()
-        if not any((app_id, private_key, installation)):
+        allowed = tuple(sorted({item.strip().lower() for item in environ.get(
+            "GITHUB_APP_ALLOWED_REPOSITORIES", ""
+        ).split(",") if item.strip()}))
+        if not any((app_id, private_key, installation, allowed)):
             return None
         if not app_id or not private_key or not installation:
             raise RuntimeError(
@@ -40,7 +43,12 @@ class GitHubAppConfig:
             raise RuntimeError("GITHUB_APP_INSTALLATION_ID must be an integer") from exc
         if installation_id <= 0:
             raise RuntimeError("GITHUB_APP_INSTALLATION_ID must be positive")
-        return cls(app_id=app_id, private_key=private_key, installation_id=installation_id)
+        if not allowed or any(value.count("/") != 1 for value in allowed):
+            raise RuntimeError("GITHUB_APP_ALLOWED_REPOSITORIES must list owner/name repositories")
+        return cls(
+            app_id=app_id, private_key=private_key, installation_id=installation_id,
+            allowed_repositories=allowed,
+        )
 
 
 def create_app_jwt(config: GitHubAppConfig, *, now: int | None = None) -> str:
