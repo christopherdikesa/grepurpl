@@ -60,7 +60,7 @@ export function Pricing() {
             <div className="plan">
               <div className="plan-head">
                 <h3>{n}</h3>
-                <span className="billing-tag">{yearly && month ? 'YEARLY' : 'MONTHLY'}</span>
+                <span className="billing-tag">{n === 'Free' ? 'FREE' : yearly ? 'YEARLY' : 'MONTHLY'}</span>
                 {n === 'Pro' && <span className="recommended">Recommended</span>}
               </div>
               <div className="price">{shown}<small>/{period}</small></div>
@@ -76,7 +76,7 @@ export function Pricing() {
         <div className="enterprise-copy">
           <div className="enterprise-title"><h3>Enterprise</h3><span>CUSTOM</span></div>
           <p>{ENTERPRISE.pitch}</p>
-          <div className="enterprise-price">{yearly ? '$5,000+/year' : '$500+/month'}<small>Custom pricing</small></div>
+          <div className="enterprise-price">{`${(ENTERPRISE.price * (yearly ? 10 : 1)).toLocaleString('en-US')}+/${yearly ? 'year' : 'month'}`}<small>Custom pricing</small></div>
         </div>
         <ul className="enterprise-features">{ENTERPRISE.features.map(x => <li key={x}>{x}</li>)}</ul>
         <button className="go" onClick={() => ask('Request a custom plan')}>Talk to us <span aria-hidden="true">→</span></button>
