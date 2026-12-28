@@ -122,7 +122,8 @@ Install the scanner binaries separately:
 - [Trivy](https://trivy.dev)
 - [Gitleaks](https://github.com/gitleaks/gitleaks) (8.19+)
 - [Checkov](https://www.checkov.io/) (3.4.18 in the worker image)
-- [OSV-Scanner](https://github.com/google/osv-scanner) (2.8.1 in the worker image)\n- [Zizmor](https://github.com/zizmorcore/zizmor) (1.33.1 in the worker image)
+- [OSV-Scanner](https://github.com/google/osv-scanner) (2.8.1 in the worker image)
+- [Zizmor](https://github.com/zizmorcore/zizmor) (1.33.1 in the worker image)
 
 Trivy must use a provisioned offline vulnerability database. Configure its cache:
 
