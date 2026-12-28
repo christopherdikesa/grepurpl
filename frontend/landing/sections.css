@@ -59,3 +59,18 @@ article:is(:hover,:focus) .ascii canvas{opacity:0}article:is(:hover,:focus) .asc
 @media(max-width:620px){.flow .agent-relay__list{flex-basis:76%}}
 
 }
+
+/* Purple team : parcours vertical sur petit écran */
+@media(max-width:1000px){
+.lpage .flow{flex-direction:column;flex-wrap:nowrap;align-items:center;gap:56px}
+.lpage .flow .flip,.lpage .flow .flip .agent-relay__option{transform:none}
+.lpage .flow>.flip,.lpage .flow>.agent-relay{width:min(360px,100%)!important}
+.lpage .flow>.flip>.agent-relay{width:100%!important}
+.lpage .flow .agent-relay__source,.lpage .flow .agent-relay__wires{display:none}
+.lpage .flow .agent-relay__list{flex:1 1 100%}
+.lpage .flow .repo{position:relative;width:min(360px,100%)}
+.lpage .flow .repo::before,.lpage .flow .repo::after{content:"";position:absolute;left:50%;width:2px;height:40px;margin-left:-1px;background:linear-gradient(transparent,var(--c))}
+.lpage .flow .repo::before{bottom:calc(100% + 9px)}
+.lpage .flow .repo::after{top:calc(100% + 9px);background:linear-gradient(var(--c),transparent)}
+.lpage .flow .coming{margin-top:-32px}
+}
