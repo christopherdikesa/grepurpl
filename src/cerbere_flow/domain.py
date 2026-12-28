@@ -10,15 +10,20 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import os
+import re
+import secrets
+import shutil
+import signal
 import socket
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from cerbere_flow.engines import _decode_json, _digest, _run_raw
+from cerbere_flow.engines import _digest
 
 from cerbere_flow.engines import EngineResult
 from cerbere_flow.models import Evidence, Finding, FindingStatus, Severity
@@ -290,7 +295,7 @@ def run_zap_baseline(
     timeout_seconds: int = 240,
     scanner_version: str = "2.17.1",
 ) -> EngineResult:
-    """Run OWASP ZAP's passive baseline spider; active scanning and payload attacks are disabled."""
+    """Run a bounded, passive ZAP spider against one exact host using a loopback-only API."""
     if os.environ.get("GREPURPL_DOMAIN_SCAN_EGRESS_GUARD") != "1":
         return EngineResult(
             "owasp_zap", scanner_version, "unavailable", (),
@@ -301,58 +306,184 @@ def run_zap_baseline(
         _assert_public_dns(host)
     except ValueError as exc:
         return EngineResult("owasp_zap", scanner_version, "error", (), str(exc))
-    try:
-        import shutil
 
-        binary = shutil.which("zap-baseline.py")
-        if binary is None:
-            return EngineResult(
-                "owasp_zap", scanner_version, "unavailable", (),
-                "OWASP ZAP baseline script not installed",
-            )
+    zap_binary = shutil.which("zap.sh")
+    if zap_binary is None:
+        return EngineResult(
+            "owasp_zap", scanner_version, "unavailable", (),
+            "OWASP ZAP runtime is not installed",
+        )
+
+    process: subprocess.Popen[bytes] | None = None
+    log_handle: Any = None
+    scan_findings: tuple[Finding, ...] = ()
+    try:
         with tempfile.TemporaryDirectory(prefix="grepurpl-zap-") as temporary:
             temp = Path(temporary)
-            report_path = temp / "zap-report.json"
-            command = [
-                "zap-baseline.py", "-t", origin, "-J", str(report_path),
-                "-m", "1", "-I",
-            ]
-            code, _, detail = _run_raw(
-                command,
-                cwd=temp,
-                timeout_seconds=timeout_seconds,
-                max_output_bytes=1_000_000,
-                extra_env={"HOME": str(temp), "ZAP_HOME": str(temp / "zap-home")},
-            )
-            if code not in (0, 1, 2):
-                return EngineResult(
-                    "owasp_zap", scanner_version, "error", (),
-                    "ZAP baseline scan failed" + (f": {detail}" if detail else ""),
+            zap_home = temp / "zap-home"
+            zap_home.mkdir(mode=0o700)
+            log_path = temp / "zap.log"
+            with log_path.open("wb") as log_handle:
+                port_socket = socket.socket()
+                try:
+                    port_socket.bind(("127.0.0.1", 0))
+                    port = int(port_socket.getsockname()[1])
+                finally:
+                    port_socket.close()
+
+                api_key = secrets.token_urlsafe(32)
+                command = [
+                    zap_binary, "-daemon", "-host", "127.0.0.1", "-port", str(port),
+                    "-config", f"api.key={api_key}",
+                    "-config", "api.addrs.addr.name=127.0.0.1",
+                    "-config", "api.addrs.addr.regex=false",
+                    "-config", "spider.maxDuration=1",
+                    "-silent", "-dir", str(zap_home),
+                ]
+                child_env = {
+                    "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+                    "HOME": str(temp),
+                    "LANG": "C.UTF-8",
+                    "JAVA_TOOL_OPTIONS": "-Djava.awt.headless=true",
+                }
+                process = subprocess.Popen(
+                    command,
+                    cwd=temp,
+                    env=child_env,
+                    stdout=log_handle,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
                 )
-            try:
-                raw = report_path.read_bytes()
-                if len(raw) > 20_000_000:
-                    raise ValueError("ZAP report exceeded configured size limit")
-                payload = _decode_json(raw, code, detail)
-            except (OSError, ValueError) as exc:
-                return EngineResult("owasp_zap", scanner_version, "error", (), str(exc))
-            if not isinstance(payload, dict):
-                return EngineResult(
-                    "owasp_zap", scanner_version, "error", (),
-                    "ZAP report root must be an object",
+                api_base = f"http://127.0.0.1:{port}"
+                client = httpx.Client(
+                    timeout=httpx.Timeout(5.0, connect=2.0),
+                    trust_env=False,
                 )
-            return parse_zap_payload(
-                payload, host=host, commit_sha=commit_sha, scanner_version=scanner_version,
-            )
+
+                def api(component: str, kind: str, operation: str, **params: str) -> dict[str, Any]:
+                    response = client.get(
+                        f"{api_base}/JSON/{component}/{kind}/{operation}/",
+                        params={"apikey": api_key, **params},
+                    )
+                    response.raise_for_status()
+                    payload = response.json()
+                    if not isinstance(payload, dict):
+                        raise ValueError("ZAP returned an invalid API response")
+                    return payload
+
+                try:
+                    ready_deadline = time.monotonic() + 30
+                    while time.monotonic() < ready_deadline:
+                        if process.poll() is not None:
+                            raise RuntimeError("ZAP process exited during startup")
+                        try:
+                            api("core", "view", "version")
+                            break
+                        except (httpx.HTTPError, ValueError):
+                            time.sleep(1)
+                    else:
+                        raise TimeoutError("ZAP API did not become ready")
+
+                    context_name = "GrePurpl"
+                    api("context", "action", "newContext", contextName=context_name)
+                    scope_regex = (
+                        rf"^https?://{re.escape(host)}(?::(?:80|443))?(?:/.*)?$"
+                    )
+                    api(
+                        "context", "action", "includeInContext",
+                        contextName=context_name, regex=scope_regex,
+                    )
+                    scan = api(
+                        "spider", "action", "scan",
+                        url=origin,
+                        contextName=context_name,
+                        subtreeOnly="true",
+                        maxChildren="50",
+                        recurse="true",
+                    )
+                    scan_id = str(scan.get("scan", "0"))
+                    spider_deadline = time.monotonic() + min(90, timeout_seconds // 2)
+                    while time.monotonic() < spider_deadline:
+                        if process.poll() is not None:
+                            raise RuntimeError("ZAP process exited during spider scan")
+                        status = int(api("spider", "view", "status", scanId=scan_id).get("status", "0"))
+                        if status >= 100:
+                            break
+                        time.sleep(1)
+                    else:
+                        raise TimeoutError("ZAP spider exceeded its one-minute scan window")
+
+                    passive_deadline = time.monotonic() + min(90, timeout_seconds // 2)
+                    while time.monotonic() < passive_deadline:
+                        if process.poll() is not None:
+                            raise RuntimeError("ZAP process exited during passive analysis")
+                        pending = int(api("pscan", "view", "recordsToScan").get("recordsToScan", "0"))
+                        if pending == 0:
+                            break
+                        time.sleep(1)
+                    else:
+                        raise TimeoutError("ZAP passive scan queue did not drain")
+
+                    raw_alerts: list[dict[str, Any]] = []
+                    page_size = 500
+                    for offset in range(0, 2000, page_size):
+                        page = api(
+                            "core", "view", "alerts",
+                            baseurl=origin, start=str(offset), count=str(page_size),
+                        ).get("alerts", [])
+                        if not isinstance(page, list):
+                            raise ValueError("ZAP returned an invalid alerts collection")
+                        raw_alerts.extend(item for item in page if isinstance(item, dict))
+                        if len(page) < page_size:
+                            break
+                    truncated = len(raw_alerts) >= 2000
+                    normalized_alerts = [{
+                        "pluginid": str(item.get("pluginId") or item.get("pluginid") or ""),
+                        "alert": str(item.get("alert") or item.get("name") or ""),
+                        "riskcode": str(item.get("riskcode") or "0"),
+                        "confidence": item.get("confidence", "Unknown"),
+                        "desc": item.get("description") or item.get("desc") or "",
+                        "cweid": item.get("cweid", "0"),
+                        "instances": [{"uri": item.get("url", origin)}],
+                    } for item in raw_alerts]
+                    result = parse_zap_payload(
+                        {"site": [{"alerts": normalized_alerts}]},
+                        host=host, commit_sha=commit_sha, scanner_version=scanner_version,
+                    )
+                    scan_findings = result.findings
+                    if result.status != "success":
+                        return result
+                    if truncated:
+                        return EngineResult(
+                            "owasp_zap", scanner_version, "partial_failure", scan_findings,
+                            "ZAP alert limit reached; additional alerts may not be included.",
+                        )
+                    return result
+                finally:
+                    client.close()
     except FileNotFoundError:
         return EngineResult(
             "owasp_zap", scanner_version, "unavailable", (),
-            "OWASP ZAP baseline script not installed",
+            "OWASP ZAP runtime is not installed",
         )
-    except subprocess.TimeoutExpired:
+    except TimeoutError as exc:
+        return EngineResult("owasp_zap", scanner_version, "timeout", scan_findings, str(exc))
+    except (httpx.HTTPError, OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         return EngineResult(
-            "owasp_zap", scanner_version, "timeout", (),
-            "OWASP ZAP baseline scan timed out",
+            "owasp_zap", scanner_version, "error", scan_findings,
+            f"OWASP ZAP assessment failed: {type(exc).__name__}",
         )
-    except (OSError, ValueError) as exc:
-        return EngineResult("owasp_zap", scanner_version, "error", (), str(exc))
+    finally:
+        if process is not None and process.poll() is None:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+                process.wait(timeout=5)
+            except (ProcessLookupError, subprocess.TimeoutExpired):
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
