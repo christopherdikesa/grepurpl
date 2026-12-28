@@ -26,6 +26,12 @@ POSITIVE = {
     "vulnerable_sql_variants.py": {"sql-string-formatting"},
     "vulnerable_misc.py": {"eval-exec", "pickle-loads", "yaml-unsafe-load",
                            "requests-verify-false"},
+    "vulnerable_go.go": {"sql-string-concatenation", "shell-command-injection"},
+    "vulnerable_java.java": {"sql-string-concatenation", "runtime-command-injection"},
+    "vulnerable_php.php": {"sql-string-concatenation", "dynamic-eval"},
+    "vulnerable_ruby.rb": {"dynamic-eval", "sql-string-concatenation"},
+    "vulnerable_rust.rs": {"shell-command-injection"},
+    "vulnerable_csharp.cs": {"sql-string-concatenation", "process-start-command-injection"},
 }
 NEGATIVE = ["safe_sql.py", "safe_misc.py"]
 
