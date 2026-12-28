@@ -27,9 +27,15 @@ class GitHubAppConfig:
         app_id = environ.get("GITHUB_APP_ID", "").strip()
         private_key = environ.get("GITHUB_APP_PRIVATE_KEY", "").strip().replace("\\n", "\n")
         installation = environ.get("GITHUB_APP_INSTALLATION_ID", "").strip()
-        allowed = tuple(sorted({item.strip().lower() for item in environ.get(
-            "GITHUB_APP_ALLOWED_REPOSITORIES", ""
-        ).split(",") if item.strip()}))
+        allowed = tuple(
+            sorted(
+                {
+                    item.strip().lower()
+                    for item in environ.get("GITHUB_APP_ALLOWED_REPOSITORIES", "").split(",")
+                    if item.strip()
+                }
+            )
+        )
         if not any((app_id, private_key, installation, allowed)):
             return None
         if not app_id or not private_key or not installation:
@@ -60,9 +66,14 @@ def create_app_jwt(config: GitHubAppConfig, *, now: int | None = None) -> str:
     )
 
 
-def _json(response: httpx.Response, action: str, *, expected: tuple[int, ...]) -> dict[str, Any]:
+def _json(
+    response: httpx.Response, action: str, *, expected: tuple[int, ...]
+) -> dict[str, Any]:
     if response.status_code not in expected:
-        raise RuntimeError(f"GitHub App authentication failed while {action} (HTTP {response.status_code})")
+        raise RuntimeError(
+            f"GitHub App authentication failed while {action} "
+            f"(HTTP {response.status_code})"
+        )
     payload = response.json()
     if not isinstance(payload, dict):
         raise RuntimeError(f"GitHub returned an invalid response while {action}")
