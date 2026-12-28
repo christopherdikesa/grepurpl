@@ -276,8 +276,6 @@ def test_test_findings_are_kept_out_of_score_but_remain_in_report(
 
 
 def test_benchmark_and_harness_findings_are_not_scored(tmp_path: Path, monkeypatch) -> None:
-    from tests.test_audit import _stub_engines  # keep test setup consistent
-
     benchmark_finding = Finding(
         finding_id="benchmark-fixture",
         title="Intentionally vulnerable benchmark fixture",
