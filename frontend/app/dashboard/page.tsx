@@ -57,7 +57,7 @@ const MENU = [
   ] },
 ];
 const PAGES = MENU.flatMap((m) => m.children);
-const ENGINES = [["semgrep", "Semgrep", "code patterns"], ["trivy", "Trivy", "vulnerable dependencies"], ["gitleaks", "Gitleaks", "exposed secrets"], ["hardening", "Hardening", "CI/CD, containers and infrastructure configuration"]];
+const ENGINES = [["semgrep", "Semgrep", "code patterns"], ["trivy", "Trivy", "vulnerable dependencies"], ["osv", "OSV-Scanner", "offline dependency advisories"], ["gitleaks", "Gitleaks", "exposed secrets"], ["hardening", "Hardening", "CI/CD and infrastructure configuration"], ["checkov", "Checkov", "IaC policy checks"]];
 const repoUrl = (r: string) => r.startsWith("http") ? r : `https://github.com/${r}`;
 const GITHUB = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/;
 const PENDING = (a: Audit) => !["completed", "failed"].includes(a.status);
