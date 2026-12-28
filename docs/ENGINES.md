@@ -6,8 +6,9 @@ The first local ruleset is in `rules/semgrep.yml`. Cerbere invokes Semgrep
 with a local configuration only; it does not download remote rule packs at
 audit time. Findings remain `detected`, never automatically `confirmed`.
 
-The rules are deliberately narrow, Python-only patterns. They are not comprehensive
-coverage of any vulnerability class.
+The local pack contains selected high-signal rules for Python, JavaScript/TypeScript, Go,
+Java, PHP, Ruby, Rust and C#. It focuses on common injection and unsafe-execution patterns;
+it is not comprehensive coverage of any vulnerability class.
 
 ## Trivy
 
@@ -83,9 +84,11 @@ is not the user's real home.
 
 ## Rule pack
 
-`rules/semgrep.yml` currently covers: SQL string formatting (inline, variable and f-string),
-`shell=True`, `eval`/`exec`, `pickle`, `yaml.load`, and `verify=False`. Each rule has positive and
-negative fixtures checked by `tests/test_rules.py`. The pack's SHA-256 is stored as `rules_digest`
+`rules/semgrep.yml` currently covers selected SQL concatenation, shell/command injection,
+dynamic evaluation, unsafe deserialization, unsafe YAML loading, disabled TLS verification,
+React raw HTML and request-controlled fetch patterns across its supported languages. Each rule
+has positive or negative regression fixtures where practical, checked by `tests/test_rules.py`.
+The pack's SHA-256 is stored as `rules_digest`
 in every report; only audits with the same digest can be compared.
 
 ## GrePurpl hardening checks
