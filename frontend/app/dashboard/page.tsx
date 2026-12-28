@@ -95,10 +95,17 @@ function openAuditPdf(detail: Detail, existingPopup?: Window): boolean {
   ).join("") || '<p class="muted">No findings were recorded in this audit.</p>';
   const coverage = report.coverage;
   const coveragePercent = coverage?.applicable_checks ? Math.round(coverage.executed_checks / coverage.applicable_checks * 100) : null;
-  const engineRows = (report.engines ?? []).map((engine) =>
+  const engines = report.engines ?? [];
+  const skippedEngineChecks = Math.max(0, 7 - engines.length) +
+    engines.filter((engine) => engine.status === "unavailable" || engine.status === "timeout").length;
+  const skippedNonEngineChecks = Math.max(0, (coverage?.skipped_checks ?? 0) - skippedEngineChecks);
+  const engineRows = engines.map((engine) =>
     '<tr><td>' + pdfEscape(engine.engine) + '</td><td>' + pdfEscape(engine.status.replace(/_/g, " ")) +
     '</td><td>' + pdfEscape(engine.version ?? "—") + '</td><td>' + pdfEscape(engine.error ?? "—") + '</td></tr>'
   ).join("");
+  const technologies = inventory?.technologies ?? [];
+  const technologyNames = [...new Set(technologies.map((item) => item.name))];
+  const taintFlows = inventory?.taint_flows ?? [];
   const renderFinding = (finding: Finding, index: number, excluded = false) => {
     const evidence = finding.evidence;
     const location = evidence.file_path
@@ -136,11 +143,18 @@ function openAuditPdf(detail: Detail, existingPopup?: Window): boolean {
   '<section class="section grid"><div><h2>Finding breakdown</h2>' + chart + '</div><div><h2>How to read this report</h2><p><b>Severity</b> helps prioritize investigation; it is not proof an issue can be exploited.</p><p><b>Detected</b> means a scanner produced a signal supported by evidence. Confirm exploitability in the real application before treating it as a confirmed vulnerability.</p><p><b>Score withheld</b> means coverage or execution was incomplete. Do not interpret it as a clean bill of health.</p></div></section>' +
   '<section class="section"><h2>What was checked</h2><p>GrePurpl uses static analysis. It reads source files and configuration; it does not execute the application.</p><table><thead><tr><th>Engine</th><th>Status</th><th>Version</th><th>Details</th></tr></thead><tbody>' +
   (engineRows || '<tr><td colspan="4">No engine metadata was stored.</td></tr>') + '</tbody></table><p>' +
-  (coverage ? 'Checks executed: ' + coverage.executed_checks + ' of ' + coverage.applicable_checks + '. Failed: ' + coverage.failed_checks + '. Skipped: ' + coverage.skipped_checks + '.' : 'Detailed check coverage was not included in the stored report.') +
-  '</p>' + (inventory ? '<p><b>Repository inventory:</b> ' + (inventory.file_count ?? '—') + ' files · Languages: ' + pdfEscape(inventory.languages?.join(", ") || "not identified") +
-  ' · Manifests: ' + pdfEscape(inventory.manifests?.join(", ") || "none listed") + ' · Frameworks: ' + pdfEscape(inventory.frameworks?.join(", ") || "not identified") + '.</p>' : '') +
-  (report.language_check_coverage ? '<table><thead><tr><th>Language</th><th>Checks</th><th>Executed</th><th>Status</th></tr></thead><tbody>' +
-  Object.entries(report.language_check_coverage).map(([language, item]) => '<tr><td>' + pdfEscape(language) + '</td><td>' + item.applicable_checks + '</td><td>' + item.executed_checks + '</td><td>' + pdfEscape(item.status) + '</td></tr>').join("") + '</tbody></table>' : '') + '</section>' +
+  (coverage ? 'Checks executed: ' + coverage.executed_checks + ' of ' + coverage.applicable_checks + '. Failed: ' + coverage.failed_checks +
+    '. Skipped engine checks: ' + skippedEngineChecks + '. Skipped source-scope checks: ' + skippedNonEngineChecks + '.' :
+    'Detailed check coverage was not included in the stored report.') +
+  '</p>' + (inventory ? '<p><b>Repository inventory:</b> ' + (inventory.files_analyzed ?? '—') + ' analyzed of ' +
+    (inventory.files_seen ?? '—') + ' seen files · Languages: ' + pdfEscape(inventory.languages?.join(", ") || "not identified") +
+    ' · Manifests: ' + pdfEscape(inventory.manifests?.join(", ") || "none listed") + ' · Technologies: ' +
+    pdfEscape(technologyNames.join(", ") || "not identified") + '.</p>' : '') +
+  (report.language_check_coverage ? '<p class="muted">Language rows show execution of GrePurpl’s configured Semgrep rules only. They do not represent complete language coverage or measured detection quality.</p><table><thead><tr><th>Language</th><th>Configured rules</th><th>Executed</th><th>Execution status</th></tr></thead><tbody>' +
+  Object.entries(report.language_check_coverage).map(([language, item]) => '<tr><td>' + pdfEscape(language) + '</td><td>' + item.applicable_checks + '</td><td>' + item.executed_checks + '</td><td>' + pdfEscape(item.status.replace(/_/g, " ")) + '</td></tr>').join("") + '</tbody></table>' : '') + '</section>' +
+  (taintFlows.length ? '<section class="section"><h2>Static taint investigation signals</h2><p class="muted">These source-to-sink paths are heuristic investigation leads, not confirmed vulnerabilities and are not included in the observed-risk score.</p><table><thead><tr><th>Category</th><th>Source</th><th>Sink</th><th>Location</th><th>Function</th></tr></thead><tbody>' +
+    taintFlows.map((flow) => '<tr><td>' + pdfEscape(flow.category) + '</td><td>' + pdfEscape(flow.source) + ' · line ' + flow.source_line + '</td><td>' + pdfEscape(flow.sink) + ' · line ' + flow.sink_line + '</td><td><code>' + pdfEscape(flow.file_path) + '</code></td><td>' + pdfEscape(flow.symbol) + '</td></tr>').join("") +
+    '</tbody></table></section>' : '') +
   (diff?.previous_audit_id ? '<section class="section"><h2>Since the previous scan</h2><div class="cards"><div class="card"><b>' + (diff.resolved?.length ?? 0) +
   '</b><span>Resolved</span></div><div class="card"><b>' + (diff.new?.length ?? 0) + '</b><span>New</span></div><div class="card"><b>' + (diff.unchanged ?? 0) +
   '</b><span>Unchanged</span></div></div><p class="muted">Comparison is based on stored before/after audit records.</p></section>' : '') +
