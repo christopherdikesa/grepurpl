@@ -32,12 +32,11 @@ class RemediationJobStore:
                     """
                     SELECT id, status, created_at FROM remediation_jobs
                     WHERE audit_id = %s AND actor_id = %s
-                      AND status IN ('queued', 'running', 'completed')
                     ORDER BY created_at DESC LIMIT 1
                     """,
                     (audit_id, owner),
                 ).fetchone()
-                if existing is not None:
+                if existing is not None and existing["status"] != "failed":
                     row = existing
                 else:
                     row = connection.execute(
