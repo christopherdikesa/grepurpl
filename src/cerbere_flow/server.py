@@ -125,11 +125,6 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
             raise HTTPException(status_code=503, detail="GitHub App is not configured")
         try:
             repository = parse_public_github_url(body.repository_url)
-            if repository.full_name.lower() not in github_app_config.allowed_repositories:
-                raise HTTPException(
-                    status_code=403,
-                    detail="Repository is not enabled for this installation check",
-                )
             result = check_installation_repository(github_app_config, repository.full_name)
         except HTTPException:
             raise
@@ -159,11 +154,13 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
             )
         try:
             repository = parse_public_github_url(source["source_ref"])
-            if repository.full_name.lower() not in github_app_config.allowed_repositories:
-                raise HTTPException(
-                    status_code=403, detail="Repository is not enabled for GitHub App remediation"
-                )
             access = check_installation_repository(github_app_config, repository.full_name)
+            permissions = access.get("permissions") or {}
+            if permissions.get("contents") != "write" or permissions.get("pull_requests") != "write":
+                raise HTTPException(
+                    status_code=403,
+                    detail="The GitHub App needs Contents: write and Pull requests: write on this repository",
+                )
             token = access["_installation_token"]
             rules_path = Path(env.get("GREPURPL_RULES_PATH", "rules/semgrep.yml"))
             if not rules_path.is_file():
