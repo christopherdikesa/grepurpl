@@ -2,7 +2,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Settings, Sun, BookOpen, Bot, GitBranch, FileText, TrendingUp, Download, Bell, History, Users, CreditCard, ClipboardCheck, ListTodo, Radio, Workflow, Globe, Webhook } from "lucide-react";
 import BranchedMenu from "../../landing/rb/BranchedMenu";
 import { agentImg } from "@/lib/agents";
@@ -101,6 +101,7 @@ function Dashboard() {
   const detail = demo ? SAMPLE.projects.find((p) => p.id === params.get("id")) ?? SAMPLE.detail : loaded;
   const [flash, setFlash] = useState("");
   const [prBusy, setPrBusy] = useState<string | null>(null);
+  const resumedGitHubSetup = useRef(false);
   const [prLinks, setPrLinks] = useState<Record<string, string>>({});
   const [githubCheck, setGithubCheck] = useState<{
     status: "idle" | "checking" | "connected" | "error";
@@ -368,6 +369,15 @@ function Dashboard() {
     }
     setPrBusy(null);
   }
+
+  useEffect(() => {
+    const setup = params.get("github_installation");
+    const auditId = params.get("audit_id");
+    if (setup !== "success" || !auditId || resumedGitHubSetup.current) return;
+    resumedGitHubSetup.current = true;
+    void createDraftPr(auditId);
+    router.replace("/dashboard?v=verify");
+  }, [params, router]);
 
   async function startScan(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
