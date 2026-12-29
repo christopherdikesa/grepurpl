@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 import psycopg
 from psycopg.rows import dict_row
@@ -29,7 +30,7 @@ class GitHubInstallationStore:
                     (state_hash, actor_id, repository_owner, repository_name, audit_id, expires_at)
                 VALUES (%s, %s, %s, %s, %s, now() + interval '15 minutes')
                 """,
-                (state_hash, actor_id, owner, name, audit_id),
+                (state_hash, actor_id, owner, name, UUID(audit_id)),
             )
 
     def consume_pending_setup(self, state_hash: str) -> dict[str, Any] | None:
