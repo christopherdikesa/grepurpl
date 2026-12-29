@@ -181,6 +181,21 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
                     status_code=403,
                     detail="The GitHub installation account does not own the audited repository.",
                 )
+            repository_name = str(pending["repository_name"])
+            repository_installation = get_repository_installation(
+                github_app_config, f"{expected_owner}/{repository_name}"
+            )
+            if (
+                repository_installation is None
+                or int(repository_installation["id"]) != installation_id
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail=(
+                        "GrePurpl was installed, but this repository was not included. "
+                        "Add the repository to the installation and retry."
+                    ),
+                )
             github_installation_store.save_installation(
                 actor_id=str(pending["actor_id"]),
                 account_login=account["login"],
@@ -242,7 +257,8 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
                     status_code=409,
                     detail={
                         "code": "github_app_installation_required",
-                        "message": "Install or configure the GrePurpl GitHub App for this repository, then retry.",
+                        "message": (\n                            "Install or configure the GrePurpl GitHub App for this repository, " 
+                            "then retry."\n                        ),
                         "install_url": installation_url(github_app_config, state),
                     },
                 )
