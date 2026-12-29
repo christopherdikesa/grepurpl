@@ -711,7 +711,13 @@ function Dashboard() {
           {flash && <p className="flash" role="status">{flash}</p>}
           {dashboardError && <div className="dashboard-error" role="alert">
             <span>{dashboardError}</span>
-            <button className="b ghost" disabled={refreshing} onClick={() => { setDashboardError(""); setDataLoaded(false); void refresh(); }}>
+            <button className="b ghost" disabled={refreshing} onClick={() => {
+              if (dashboardError.toLowerCase().includes("session")) { router.push("/login"); return; }
+              if (!safeSupabase()) { window.location.reload(); return; }
+              setDashboardError("");
+              setDataLoaded(false);
+              void refresh();
+            }}>
               {refreshing ? "Retrying…" : "Retry"}
             </button>
           </div>}
