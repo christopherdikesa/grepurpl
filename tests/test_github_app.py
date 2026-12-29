@@ -42,6 +42,7 @@ class GitHubAppTransport:
                 json={
                     "token": "ghs-secret-installation-token",
                     "expires_at": "2026-12-28T10:00:00Z",
+                    "permissions": {"contents": "write", "pull_requests": "write"},
                 },
             )
         if request.method == "GET" and request.url.path == "/repos/christopherdikesa/grepurpl":
@@ -52,7 +53,7 @@ class GitHubAppTransport:
                     "full_name": "christopherdikesa/grepurpl",
                     "private": True,
                     "default_branch": "main",
-                    "permissions": {"contents": "write", "pull_requests": "write"},
+                    "permissions": {"admin": False, "push": False, "pull": False},
                 },
             )
         return httpx.Response(404, json={"message": "Not Found"})
@@ -82,7 +83,9 @@ def test_installation_token_checks_repo_and_is_never_public() -> None:
     assert result["repository"] == "christopherdikesa/grepurpl"
     assert result["permissions"] == {"contents": "write", "pull_requests": "write"}
     assert result["_installation_token"] == "ghs-secret-installation-token"
-    assert "ghs-secret-installation-token" not in json.dumps(public_check_result(result))
+    public_result = public_check_result(result)
+    assert "_installation_token" not in public_result
+    assert "ghs-secret-installation-token" not in json.dumps(public_result)
     assert len(transport.requests) == 2
     assert transport.requests[0].headers["authorization"].startswith("Bearer ")
     assert transport.requests[1].headers["authorization"] == "Bearer ghs-secret-installation-token"

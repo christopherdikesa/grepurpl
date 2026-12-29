@@ -133,7 +133,9 @@ def check_installation_repository(
         full_name = repository_data.get("full_name")
         if not isinstance(full_name, str) or full_name.casefold() != repository.casefold():
             raise RuntimeError("GitHub returned a repository different from the requested one")
-        permissions = repository_data.get("permissions")
+        # The installation-token response lists the App's granted permissions.
+        # The repository response uses account-level keys such as admin/push/pull.
+        permissions = token_data.get("permissions")
         permissions = permissions if isinstance(permissions, dict) else {}
         return {
             "repository": full_name,
