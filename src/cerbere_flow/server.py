@@ -38,6 +38,10 @@ from cerbere_flow.remediate import remediate_directory
 from cerbere_flow.repository import GitHubRepository, parse_public_github_url
 
 
+class GitHubAppCheckRequest(BaseModel):
+    repository_url: str = Field(min_length=1, max_length=2048)
+
+
 def _required(environ: Mapping[str, str], name: str) -> str:
     value = environ.get(name, "").strip()
     if not value:
@@ -107,9 +111,6 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
     )
     github_app_config = GitHubAppConfig.from_env(dict(env))
     app_store = platform_store
-
-    class GitHubAppCheckRequest(BaseModel):
-        repository_url: str = Field(min_length=1, max_length=2048)
 
     @app.post("/v1/github/app/check")
     def check_github_app(
