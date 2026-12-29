@@ -154,7 +154,7 @@ def run_worker(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--rules", type=Path, default=Path("rules/semgrep.yml"))
+    parser.add_argument("--rules", type=Path, default=Path(os.environ.get("GREPURPL_RULES_PATH", "rules/semgrep.yml")))
     parser.add_argument("--workspace-dir", type=Path)
     parser.add_argument("--poll", type=float, default=2.0)
     parser.add_argument("--stale-after", type=int, default=1800)
@@ -166,6 +166,8 @@ def main(argv: list[str] | None = None) -> int:
     github = GitHubAppConfig.from_env(dict(os.environ))
     if github is None:
         parser.error("GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY and GITHUB_APP_SLUG are required")
+    if args.workspace_dir is not None:
+        args.workspace_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
