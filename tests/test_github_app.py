@@ -102,13 +102,15 @@ def test_missing_app_environment_is_disabled() -> None:
     assert GitHubAppConfig.from_env({}) is None
 
 
-def test_environment_requires_repository_allowlist() -> None:
-    with pytest.raises(RuntimeError, match="GITHUB_APP_ALLOWED_REPOSITORIES"):
-        GitHubAppConfig.from_env({
-            "GITHUB_APP_ID": "12345",
-            "GITHUB_APP_PRIVATE_KEY": "not-a-key",
-            "GITHUB_APP_INSTALLATION_ID": "198567243",
-        })
+def test_environment_allows_installation_scoped_repository_access_without_static_allowlist(
+) -> None:
+    config = GitHubAppConfig.from_env({
+        "GITHUB_APP_ID": "12345",
+        "GITHUB_APP_PRIVATE_KEY": "not-a-key",
+        "GITHUB_APP_INSTALLATION_ID": "198567243",
+    })
+    assert config is not None
+    assert config.allowed_repositories == ()
 
 
 def test_partial_app_environment_fails_closed() -> None:

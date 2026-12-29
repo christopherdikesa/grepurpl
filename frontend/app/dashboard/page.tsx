@@ -440,10 +440,11 @@ function Dashboard() {
 
   const verify = (p: Detail) => {
     const repo = p.report.repository;
-    const source = audits.find((a) => a.audit_id === p.id)?.source_kind ?? "github";
-    const fixes = p.findings.filter((f) => f.package && f.fixed_versions?.length);
-    const repoSlug = repo.replace(/^https:\/\/github\.com\//i, "").replace(/\.git\/?$/i, "").replace(/\/$/, "").toLowerCase();
-    const canCreatePr = source === "github" && repoSlug === "christopherdikesa/grepurpl" && fixes.length > 0;
+    const source = audits.find((a) => a.audit_id === p.id)?.source_kind ?? p.report.source_kind ?? "unknown";
+    const isSupportedManifest = (path: string) => /^requirements[^/]*\.txt$/i.test(path.split("/").pop() ?? "");
+    const fixes = [...new Map(p.findings.filter((f) => f.package && f.fixed_versions?.length && isSupportedManifest(f.evidence.file_path)).map((f) => [`${f.evidence.file_path}:${f.package}`, f])).values()];
+    const unsupportedFixes = [...new Map(p.findings.filter((f) => f.package && f.fixed_versions?.length && !isSupportedManifest(f.evidence.file_path)).map((f) => [`${f.evidence.file_path}:${f.package}`, f])).values()];
+    const canCreatePr = source === "github" && fixes.length > 0;
     const command = source === "domain" ? "" : `grepurpl-fix ${source.includes("zip") ? "--zip app.zip" : repoUrl(repo)} --patch-out fix.diff`;
     const done = p.diff?.previous_audit_id ? p.diff.resolved?.length ?? 0 : 0;
     return (
@@ -452,9 +453,9 @@ function Dashboard() {
         <ol className="story">
           <li className="on"><b>Detected</b><p>{p.findings.length} open finding(s).</p><button className="b ghost" onClick={() => go("audit", p.id)}>See the evidence</button></li>
           <li className={fixes.length ? "on" : ""}><b>Proposed fix</b>
-            {fixes.length ? <><pre>{fixes.map((f) => `+ ${f.package} ${f.fixed_versions?.[0]}   # ${f.evidence.file_path}`).join("\n")}</pre><p>To get a reviewable diff, run:</p><pre>{command}</pre><div className="line"><button className="b ghost" onClick={() => copy(command)}>Copy command</button>{canCreatePr && (prLinks[p.id] ? <a className="b" href={prLinks[p.id]} target="_blank" rel="noreferrer">Open draft PR</a> : <button className="b" disabled={prBusy === p.id || demo} onClick={() => void createDraftPr(p.id)}>{prBusy === p.id ? "Preparing verified patch…" : "Create draft PR"}</button>)}</div>{canCreatePr && <small>The patch is re-audited before a draft pull request is opened. Nothing is merged automatically.</small>}</>
+            {fixes.length ? <><pre>{fixes.map((f) => `+ ${f.package} — fixed version available   # ${f.evidence.file_path}`).join("\n")}</pre><p>Automatic remediation currently supports exact pins in Python requirements*.txt files. To get a reviewable diff locally:</p><pre>{command}</pre><div className="line"><button className="b ghost" onClick={() => copy(command)}>Copy command</button>{canCreatePr && (prLinks[p.id] ? <a className="b" href={prLinks[p.id]} target="_blank" rel="noreferrer">Open draft PR</a> : <button className="b" disabled={prBusy === p.id || demo} onClick={() => void createDraftPr(p.id)}>{prBusy === p.id ? "Preparing verified patch…" : "Create draft PR"}</button>)}</div>{canCreatePr && <small>GrePurpl re-audits the patched repository before opening a draft PR. Nothing is merged automatically.</small>}{unsupportedFixes.length > 0 && <p>{unsupportedFixes.length} other dependency finding(s) have a published fix, but their manifest or lockfile cannot yet be changed safely by GrePurpl.</p>}</>
               : source === "domain" ? <p>Domain-only findings require changes in the website or hosting configuration. Connect the corresponding source repository to enable code-level remediation.</p>
-              : <p>No dependency upgrade to propose. Fix the code, or hand a finding to your coding agent.</p>}</li>
+              : unsupportedFixes.length ? <p>{unsupportedFixes.length} dependency finding(s) have a published fix, but automatic remediation does not yet support their manifest or lockfile. No PR will be created for these findings.</p> : <p>No supported dependency upgrade to propose. Fix the code, or hand a finding to your coding agent.</p>}</li>
           <li><b>Rescan</b><p>After merging your fix, run the same checks again.</p>
             {source.includes("zip") ? <button className="b ghost" onClick={() => go("scan")}>Upload the fixed .zip</button>
               : source === "domain" ? <button className="b" onClick={() => act("/v1/domain-audits", { method: "POST", body: JSON.stringify({ domain_url: `https://${repo}`, authorization_confirmed: true }) }, "Domain rescan queued.")}>Rescan domain</button>
