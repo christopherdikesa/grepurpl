@@ -1,6 +1,6 @@
 # Deployment
 
-Three roles, deliberately separate:
+Four roles, deliberately separate:
 
 | Role | Command | Trust level |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ The Compose file is for local development: database and API ports bind to loopba
 | `GITHUB_APP_ID` | API | Numeric GitHub App ID used to sign App JWTs |
 | `GITHUB_APP_PRIVATE_KEY` | API | GitHub App private key PEM; store as a secret and encode newlines as `\\n` if required by the host |
 | `GITHUB_APP_SLUG` | API, remediation worker | GitHub App slug used to resolve installations |
-| `GREPURPL_RULES_PATH` | API, remediation worker | Path to the checked-in remediation ruleset |
+| `GREPURPL_RULES_PATH` | remediation worker | Path to the checked-in remediation ruleset |
 | `GREPURPL_FRONTEND_URL` | API | HTTPS frontend origin used after GitHub's installation callback |
 | `GREPURPL_TRIVY_MAX_DB_AGE_HOURS` | worker | Maximum permitted offline Trivy database age (default 72 hours) |
 | `GREPURPL_TRUST_PROXY` | API | Enable forwarded-IP parsing only when the immediate peer is trusted |
@@ -49,7 +49,8 @@ psql "$CERBERE_DATABASE_URL" \
   -f migrations/003_public_scans_schedules_inbox.sql \
   -f migrations/004_domain_audits.sql \
   -f migrations/005_ownership_badges.sql \
-  -f migrations/006_github_app_installations.sql \\\n  -f migrations/007_remediation_jobs.sql
+  -f migrations/006_github_app_installations.sql \\
+  -f migrations/007_remediation_jobs.sql
 cerbere-worker --rules rules/semgrep.yml &
 grepurpl-remediation-worker --rules rules/semgrep.yml &
 uvicorn --factory cerbere_flow.server:create_app_from_env --host 127.0.0.1 --port 8000
