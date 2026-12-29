@@ -72,6 +72,7 @@ services:
       - /var/tmp:rw,noexec,nosuid,nodev,size=64m
 
   remediation-worker:
+    profiles: [github-remediation]
     build: .
     command:
       - sh
