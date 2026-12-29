@@ -24,14 +24,14 @@ jobs:
       - name: Validate required secrets
         env:
           CERBERE_DATABASE_URL: ${{ secrets.CERBERE_DATABASE_URL }}
-          GITHUB_APP_ID: ${{ secrets.GITHUB_APP_ID }}
-          GITHUB_APP_PRIVATE_KEY: ${{ secrets.GITHUB_APP_PRIVATE_KEY }}
-          GITHUB_APP_SLUG: ${{ secrets.GITHUB_APP_SLUG }}
+          GITHUB_APP_ID: ${{ secrets.GRE_PURPL_APP_ID }}
+          GITHUB_APP_PRIVATE_KEY: ${{ secrets.GRE_PURPL_APP_PRIVATE_KEY }}
+          GITHUB_APP_SLUG: ${{ secrets.GRE_PURPL_APP_SLUG }}
         run: |
           missing=0
           for name in CERBERE_DATABASE_URL GITHUB_APP_ID GITHUB_APP_PRIVATE_KEY GITHUB_APP_SLUG; do
             if [ -z "${!name}" ]; then
-              echo "::error::$name is missing. Add it under Settings > Secrets and variables > Actions."
+              echo "::error::$name is missing. Add the corresponding repository secret under Settings > Secrets and variables > Actions."
               missing=1
             fi
           done
@@ -56,9 +56,9 @@ jobs:
       - name: Process one queued remediation job
         env:
           CERBERE_DATABASE_URL: ${{ secrets.CERBERE_DATABASE_URL }}
-          GITHUB_APP_ID: ${{ secrets.GITHUB_APP_ID }}
-          GITHUB_APP_PRIVATE_KEY: ${{ secrets.GITHUB_APP_PRIVATE_KEY }}
-          GITHUB_APP_SLUG: ${{ secrets.GITHUB_APP_SLUG }}
+          GITHUB_APP_ID: ${{ secrets.GRE_PURPL_APP_ID }}
+          GITHUB_APP_PRIVATE_KEY: ${{ secrets.GRE_PURPL_APP_PRIVATE_KEY }}
+          GITHUB_APP_SLUG: ${{ secrets.GRE_PURPL_APP_SLUG }}
         run: |
           docker run --rm \
             --entrypoint grepurpl-remediation-worker \
