@@ -13,6 +13,9 @@ from cerbere_flow.github_app import (
     GitHubAppConfig,
     check_installation_repository,
     create_app_jwt,
+    get_installation,
+    get_repository_installation,
+    installation_url,
     public_check_result,
 )
 
@@ -24,7 +27,7 @@ def make_config() -> tuple[GitHubAppConfig, Any]:
         serialization.PrivateFormat.PKCS8,
         serialization.NoEncryption(),
     ).decode()
-    config = GitHubAppConfig("12345", pem, 198567243, ("christopherdikesa/grepurpl",))
+    config = GitHubAppConfig("12345", pem, "grepurpl")
     return config, key.public_key()
 
 
@@ -59,6 +62,72 @@ class GitHubAppTransport:
         return httpx.Response(404, json={"message": "Not Found"})
 
 
+class InstallationLookupTransport:
+    def __init__(self, response: httpx.Response) -> None:
+        self.response = response
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return self.response
+
+
+def test_repository_installation_is_resolved_by_repository_owner() -> None:
+    config, _ = make_config()
+    transport = InstallationLookupTransport(
+        httpx.Response(
+            200,
+            json={
+                "id": 198567243,
+                "app_id": 12345,
+                "account": {"id": 77, "login": "ExampleOrg", "type": "Organization"},
+            },
+        )
+    )
+    with httpx.Client(transport=httpx.MockTransport(transport)) as client:
+        result = get_repository_installation(
+            config, "ExampleOrg/private-repo", client=client, now=1_800_000_000
+        )
+    assert result is not None
+    assert result["id"] == 198567243
+    assert transport.requests[0].url.path == "/repos/ExampleOrg/private-repo/installation"
+    assert transport.requests[0].headers["authorization"].startswith("Bearer ")
+
+
+def test_repository_without_installation_returns_none() -> None:
+    config, _ = make_config()
+    transport = InstallationLookupTransport(httpx.Response(404, json={"message": "Not Found"}))
+    with httpx.Client(transport=httpx.MockTransport(transport)) as client:
+        result = get_repository_installation(
+            config, "ExampleOrg/private-repo", client=client, now=1_800_000_000
+        )
+    assert result is None
+
+
+def test_callback_installation_must_belong_to_this_github_app() -> None:
+    config, _ = make_config()
+    transport = InstallationLookupTransport(
+        httpx.Response(
+            200,
+            json={
+                "id": 198567243,
+                "app_id": 99999,
+                "account": {"id": 77, "login": "ExampleOrg"},
+            },
+        )
+    )
+    with httpx.Client(transport=httpx.MockTransport(transport)) as client:
+        with pytest.raises(RuntimeError, match="different GitHub App"):
+            get_installation(config, 198567243, client=client, now=1_800_000_000)
+
+
+def test_installation_url_carries_encoded_one_time_state() -> None:
+    config, _ = make_config()
+    assert installation_url(config, "opaque state/value").endswith(
+        "/installations/new?state=opaque%20state%2Fvalue"
+    )
+
+
 def test_app_jwt_is_short_lived_and_uses_app_id() -> None:
     config, public_key = make_config()
     token = create_app_jwt(config, now=1_800_000_000)
@@ -78,7 +147,7 @@ def test_installation_token_checks_repo_and_is_never_public() -> None:
     transport = GitHubAppTransport()
     with httpx.Client(transport=httpx.MockTransport(transport)) as client:
         result = check_installation_repository(
-            config, "christopherdikesa/grepurpl", client=client, now=1_800_000_000
+            config, "christopherdikesa/grepurpl", 198567243, client=client, now=1_800_000_000
         )
     assert result["repository"] == "christopherdikesa/grepurpl"
     assert result["permissions"] == {"contents": "write", "pull_requests": "write"}
@@ -95,7 +164,7 @@ def test_installation_token_checks_repo_and_is_never_public() -> None:
 def test_invalid_repository_format_is_rejected(repository: str) -> None:
     config, _ = make_config()
     with pytest.raises(ValueError, match="owner/name"):
-        check_installation_repository(config, repository)
+        check_installation_repository(config, repository, 198567243)
 
 
 def test_missing_app_environment_is_disabled() -> None:
@@ -107,10 +176,10 @@ def test_environment_allows_installation_scoped_repository_access_without_static
     config = GitHubAppConfig.from_env({
         "GITHUB_APP_ID": "12345",
         "GITHUB_APP_PRIVATE_KEY": "not-a-key",
-        "GITHUB_APP_INSTALLATION_ID": "198567243",
+        "GITHUB_APP_SLUG": "grepurpl",
     })
     assert config is not None
-    assert config.allowed_repositories == ()
+    assert config.app_slug == "grepurpl"
 
 
 def test_partial_app_environment_fails_closed() -> None:

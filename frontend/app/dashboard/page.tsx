@@ -2,7 +2,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Activity, Bug, ShieldCheck, FolderGit2, Home, Menu, MessagesSquare, Moon, PanelLeft, Plug, Settings, Sun, BookOpen, Bot, GitBranch, FileText, TrendingUp, Download, Bell, History, Users, CreditCard, ClipboardCheck, ListTodo, Radio, Workflow, Globe, Webhook } from "lucide-react";
 import BranchedMenu from "../../landing/rb/BranchedMenu";
 import { agentImg } from "@/lib/agents";
@@ -101,6 +101,7 @@ function Dashboard() {
   const detail = demo ? SAMPLE.projects.find((p) => p.id === params.get("id")) ?? SAMPLE.detail : loaded;
   const [flash, setFlash] = useState("");
   const [prBusy, setPrBusy] = useState<string | null>(null);
+  const resumedGitHubSetup = useRef(false);
   const [prLinks, setPrLinks] = useState<Record<string, string>>({});
   const [githubCheck, setGithubCheck] = useState<{
     status: "idle" | "checking" | "connected" | "error";
@@ -348,6 +349,15 @@ function Dashboard() {
       setPrLinks((current) => ({ ...current, [auditId]: result.data!.pull_request_url }));
       setFlash(`Draft pull request #${result.data.pull_request_number} created. Review it on GitHub before merging.`);
     } else {
+      if (
+        detail && typeof detail === "object" &&
+        "code" in detail && detail.code === "github_app_installation_required" &&
+        "install_url" in detail && typeof detail.install_url === "string"
+      ) {
+        setFlash("Redirecting to GitHub to install or configure GrePurpl for this repository…");
+        window.location.assign(detail.install_url);
+        return;
+      }
       const message = typeof detail === "string"
         ? detail
         : detail && typeof detail === "object" && "message" in detail
@@ -359,6 +369,17 @@ function Dashboard() {
     }
     setPrBusy(null);
   }
+
+  // The resume action is intentionally one-shot and guarded by resumedGitHubSetup.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const setup = params.get("github_installation");
+    const auditId = params.get("audit_id");
+    if (setup !== "success" || !auditId || resumedGitHubSetup.current) return;
+    resumedGitHubSetup.current = true;
+    void createDraftPr(auditId);
+    router.replace("/dashboard?v=verify");
+  }, [params, router]);
 
   async function startScan(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -558,7 +579,7 @@ function Dashboard() {
   views.evidence = <section className="panel"><h2>Exportable evidence</h2><p>Export the stored report, findings and before/after comparison for an individual audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{a.audit_id} · {date(a.created_at)}</small></span><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>Download evidence</button></li>)}</ul> : <p>No completed audit evidence is available yet.</p>}</section>;
   views["team-access"] = <section className="panel"><h2>Team and access</h2><p>Current authenticated identity and session controls.</p><p><b>{email || "Authenticated user"}</b></p><p>Multi-member invitations and role-based workspace membership are not enabled by the current identity schema. This page will not claim to manage seats it cannot enforce.</p><button className="b ghost" onClick={signOut}>Sign out</button></section>;
   views.billing = <section className="panel"><h2>Billing and plan</h2><p>Billing is not connected to a payment provider in this deployment. No subscription, invoice or payment status is fabricated.</p><Link className="b" href="/pricing">View available plans</Link></section>;
-  views.github = <section className="panel"><h2>GitHub</h2><p>Verify the installed GrePurpl GitHub App against the pilot repository before requesting a remediation pull request.</p><p><b>Repository:</b> christopherdikesa/grepurpl</p><div className="line"><button className="b" disabled={githubCheck.status === "checking" || demo} onClick={() => void checkGitHubApp()}>{githubCheck.status === "checking" ? "Checking…" : "Test GitHub App connection"}</button><a href="https://github.com/settings/installations/198567243" target="_blank" rel="noreferrer">Installation settings</a></div>{githubCheck.message && <p role="status" data-status={githubCheck.status}>{githubCheck.message}</p>}<p>Once connected, open Fix and verify on a completed scan with a supported dependency upgrade to create a draft PR.</p><Link href="/docs">GitHub setup guide</Link></section>;
+  views.github = <section className="panel"><h2>GitHub</h2><p>GrePurpl resolves the GitHub App installation from each repository owner. Scanning a public repository does not require installation.</p><p>When you request a draft PR, GrePurpl checks access and redirects you to GitHub only if installation or repository access must be configured.</p><div className="line"><button className="b" disabled={githubCheck.status === "checking" || demo} onClick={() => void checkGitHubApp()}>{githubCheck.status === "checking" ? "Checking…" : "Test pilot repository connection"}</button></div>{githubCheck.message && <p role="status" data-status={githubCheck.status}>{githubCheck.message}</p>}<p>Installation permissions are checked again before every remediation. GrePurpl never merges automatically.</p><Link href="/docs">GitHub setup guide</Link></section>;
   views["github-actions"] = <section className="panel"><h2>GitHub Actions</h2><p>Run GrePurpl security checks in your pull request workflow.</p><pre>{"jobs:\\n  grepurpl:\\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre><Link href="/docs">Workflow setup guide</Link></section>;
   views.mcp = <section className="panel"><h2>MCP</h2><p>Connect your local coding agent to GrePurpl.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">MCP setup guide</Link></section>;
   views.repositories = <section className="panel"><h2>Connected repositories</h2><p>Repositories with scans are listed in Projects. Dedicated connection management is not implemented yet.</p><button className="b" onClick={() => go("audits")}>Open projects</button></section>;
