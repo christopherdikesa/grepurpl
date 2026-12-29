@@ -27,6 +27,10 @@ The Compose file is for local development: database and API ports bind to loopba
 | `CERBERE_UPLOAD_DIR` | API | Enables ZIP upload; must be shared with the worker (mode `0700`) |
 | `CERBERE_CORS_ORIGINS` | API | Comma-separated explicit origins (`*` is refused) |
 | `GITHUB_TOKEN` | worker | Optional, read-only token that raises the GitHub API rate limit |
+| `GITHUB_APP_ID` | API | Numeric GitHub App ID used to sign App JWTs |
+| `GITHUB_APP_PRIVATE_KEY` | API | GitHub App private key PEM; store as a secret and encode newlines as `\\n` if required by the host |
+| `GITHUB_APP_SLUG` | API | GitHub App slug used to build the installation URL |
+| `GREPURPL_FRONTEND_URL` | API | HTTPS frontend origin used after GitHub's installation callback |
 | `GREPURPL_TRIVY_MAX_DB_AGE_HOURS` | worker | Maximum permitted offline Trivy database age (default 72 hours) |
 | `GREPURPL_TRUST_PROXY` | API | Enable forwarded-IP parsing only when the immediate peer is trusted |
 | `GREPURPL_TRUSTED_PROXY_CIDRS` | API | Comma-separated CIDRs of trusted reverse proxies; required when proxy trust is enabled |
@@ -42,10 +46,13 @@ psql "$CERBERE_DATABASE_URL" \
   -f migrations/002_audit_jobs.sql \
   -f migrations/003_public_scans_schedules_inbox.sql \
   -f migrations/004_domain_audits.sql \
-  -f migrations/005_ownership_badges.sql
+  -f migrations/005_ownership_badges.sql \
+  -f migrations/006_github_app_installations.sql
 cerbere-worker --rules rules/semgrep.yml &
 uvicorn --factory cerbere_flow.server:create_app_from_env --host 127.0.0.1 --port 8000
 ```
+
+For GitHub App draft-PR support, configure the GitHub App **Setup URL** to `https://YOUR_API_HOST/v1/github/app/callback` and enable redirect-on-update. The callback is one-time-state protected and verifies that the returned installation belongs to the audited repository owner. Configure `GREPURPL_FRONTEND_URL` with the HTTPS frontend origin. Apply migration 006 before enabling the feature. Do not configure a fixed `GITHUB_APP_INSTALLATION_ID`: GrePurpl resolves the installation from each repository at request time.
 
 Put a TLS-terminating gateway with rate limiting in front of the API. The uploads directory and the worker's workspace directory should be on encrypted storage with a retention policy.
 
