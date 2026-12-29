@@ -37,6 +37,7 @@ from cerbere_flow.github_app import (
     public_check_result,
 )
 from cerbere_flow.github_installation_store import GitHubInstallationStore
+from cerbere_flow.jobs import QuotaExceeded
 from cerbere_flow.platform_store import PostgresPlatformStore
 from cerbere_flow.remediation_jobs import RemediationJobStore
 from cerbere_flow.repository import parse_public_github_url
@@ -273,6 +274,10 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
             return {"job_id": job["job_id"], "status": job["status"]}
         except HTTPException:
             raise
+        except QuotaExceeded as exc:
+            raise HTTPException(
+                status_code=429, detail="You already have three active remediation jobs."
+            ) from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
