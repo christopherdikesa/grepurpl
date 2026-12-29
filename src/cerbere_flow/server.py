@@ -38,8 +38,8 @@ from cerbere_flow.github_app import (
     installation_url,
     public_check_result,
 )
-from cerbere_flow.platform_store import PostgresPlatformStore
 from cerbere_flow.github_installation_store import GitHubInstallationStore
+from cerbere_flow.platform_store import PostgresPlatformStore
 from cerbere_flow.pullrequest import open_pull_request
 from cerbere_flow.remediate import remediate_directory
 from cerbere_flow.repository import GitHubRepository, parse_public_github_url
@@ -190,12 +190,17 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
         except HTTPException:
             raise
         except (KeyError, TypeError, ValueError) as exc:
-            raise HTTPException(status_code=400, detail="GitHub returned invalid installation data") from exc
+            raise HTTPException(
+                status_code=400, detail="GitHub returned invalid installation data"
+            ) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         frontend_url = env.get("GREPURPL_FRONTEND_URL", "").strip().rstrip("/")
         if not frontend_url.startswith("https://"):
-            raise HTTPException(status_code=503, detail="GREPURPL_FRONTEND_URL must be configured with HTTPS")
+            raise HTTPException(
+                status_code=503,
+                detail="GREPURPL_FRONTEND_URL must be configured with HTTPS",
+            )
         return RedirectResponse(
             url=(
                 f"{frontend_url}/dashboard?github_installation=success"
