@@ -49,14 +49,16 @@ psql "$CERBERE_DATABASE_URL" \
   -f migrations/003_public_scans_schedules_inbox.sql \
   -f migrations/004_domain_audits.sql \
   -f migrations/005_ownership_badges.sql \
-  -f migrations/006_github_app_installations.sql \\
+  -f migrations/006_github_app_installations.sql \
   -f migrations/007_remediation_jobs.sql
 cerbere-worker --rules rules/semgrep.yml &
 grepurpl-remediation-worker --rules rules/semgrep.yml &
 uvicorn --factory cerbere_flow.server:create_app_from_env --host 127.0.0.1 --port 8000
 ```
 
-Deploy `grepurpl-remediation-worker` as a separate Render Background Worker using the same repository and branch as the API. Set `CERBERE_DATABASE_URL`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, and `GITHUB_APP_SLUG`; provide the same rules file and a writable ephemeral workspace. Do not expose an HTTP port. Apply migration 007 before enabling asynchronous remediation. The API returns HTTP 202 with a job ID; the authenticated dashboard polls the actor-scoped job endpoint.\n\nFor GitHub App draft-PR support, configure the GitHub App **Setup URL** to `https://YOUR_API_HOST/v1/github/app/callback` and enable redirect-on-update. The callback is one-time-state protected and verifies that the returned installation belongs to the audited repository owner. Configure `GREPURPL_FRONTEND_URL` with the HTTPS frontend origin. Apply migration 006 before enabling the feature. Do not configure a fixed `GITHUB_APP_INSTALLATION_ID`: GrePurpl resolves the installation from each repository at request time.
+Deploy `grepurpl-remediation-worker` as a separate Render Background Worker using the same repository and branch as the API. Set `CERBERE_DATABASE_URL`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, and `GITHUB_APP_SLUG`; provide the same rules file and a writable ephemeral workspace. Do not expose an HTTP port. Apply migration 007 before enabling asynchronous remediation. The API returns HTTP 202 with a job ID; the authenticated dashboard polls the actor-scoped job endpoint.
+
+For GitHub App draft-PR support, configure the GitHub App **Setup URL** to `https://YOUR_API_HOST/v1/github/app/callback` and enable redirect-on-update. The callback is one-time-state protected and verifies that the returned installation belongs to the audited repository owner. Configure `GREPURPL_FRONTEND_URL` with the HTTPS frontend origin. Apply migration 006 before enabling the feature. Do not configure a fixed `GITHUB_APP_INSTALLATION_ID`: GrePurpl resolves the installation from each repository at request time.
 
 Put a TLS-terminating gateway with rate limiting in front of the API. The uploads directory and the worker's workspace directory should be on encrypted storage with a retention policy.
 
