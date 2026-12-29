@@ -17,7 +17,6 @@ import hashlib
 import ipaddress
 import os
 import secrets
-import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -29,7 +28,6 @@ from pydantic import BaseModel, Field
 
 from cerbere_flow.api import create_app
 from cerbere_flow.auth import create_oidc_actor_dependency
-from cerbere_flow.github import fetch_public_repository
 from cerbere_flow.github_app import (
     GitHubAppConfig,
     check_installation_repository,
@@ -41,9 +39,7 @@ from cerbere_flow.github_app import (
 from cerbere_flow.github_installation_store import GitHubInstallationStore
 from cerbere_flow.platform_store import PostgresPlatformStore
 from cerbere_flow.remediation_jobs import RemediationJobStore
-from cerbere_flow.pullrequest import open_pull_request
-from cerbere_flow.remediate import remediate_directory
-from cerbere_flow.repository import GitHubRepository, parse_public_github_url
+from cerbere_flow.repository import parse_public_github_url
 
 
 class GitHubAppCheckRequest(BaseModel):
