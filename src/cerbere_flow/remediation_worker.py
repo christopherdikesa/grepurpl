@@ -9,6 +9,7 @@ import argparse
 import logging
 import os
 import signal
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -68,7 +69,7 @@ def process_next_job(
         if not rules_path.is_file():
             raise RuntimeError("GrePurpl remediation rules are not available on this server")
         engines = tuple(source.get("engines") or ())
-        with __import__("tempfile").TemporaryDirectory(dir=workspace_parent) as temporary:
+        with tempfile.TemporaryDirectory(dir=workspace_parent) as temporary:
             root = Path(temporary)
             checkout = root / "repository"
             retrieved = fetch_public_repository(
