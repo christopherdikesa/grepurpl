@@ -13,6 +13,9 @@ from cerbere_flow.github_app import (
     GitHubAppConfig,
     check_installation_repository,
     create_app_jwt,
+    get_installation,
+    get_repository_installation,
+    installation_url,
     public_check_result,
 )
 
@@ -57,6 +60,72 @@ class GitHubAppTransport:
                 },
             )
         return httpx.Response(404, json={"message": "Not Found"})
+
+
+class InstallationLookupTransport:
+    def __init__(self, response: httpx.Response) -> None:
+        self.response = response
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return self.response
+
+
+def test_repository_installation_is_resolved_by_repository_owner() -> None:
+    config, _ = make_config()
+    transport = InstallationLookupTransport(
+        httpx.Response(
+            200,
+            json={
+                "id": 198567243,
+                "app_id": 12345,
+                "account": {"id": 77, "login": "ExampleOrg", "type": "Organization"},
+            },
+        )
+    )
+    with httpx.Client(transport=httpx.MockTransport(transport)) as client:
+        result = get_repository_installation(
+            config, "ExampleOrg/private-repo", client=client, now=1_800_000_000
+        )
+    assert result is not None
+    assert result["id"] == 198567243
+    assert transport.requests[0].url.path == "/repos/ExampleOrg/private-repo/installation"
+    assert transport.requests[0].headers["authorization"].startswith("Bearer ")
+
+
+def test_repository_without_installation_returns_none() -> None:
+    config, _ = make_config()
+    transport = InstallationLookupTransport(httpx.Response(404, json={"message": "Not Found"}))
+    with httpx.Client(transport=httpx.MockTransport(transport)) as client:
+        result = get_repository_installation(
+            config, "ExampleOrg/private-repo", client=client, now=1_800_000_000
+        )
+    assert result is None
+
+
+def test_callback_installation_must_belong_to_this_github_app() -> None:
+    config, _ = make_config()
+    transport = InstallationLookupTransport(
+        httpx.Response(
+            200,
+            json={
+                "id": 198567243,
+                "app_id": 99999,
+                "account": {"id": 77, "login": "ExampleOrg"},
+            },
+        )
+    )
+    with httpx.Client(transport=httpx.MockTransport(transport)) as client:
+        with pytest.raises(RuntimeError, match="different GitHub App"):
+            get_installation(config, 198567243, client=client, now=1_800_000_000)
+
+
+def test_installation_url_carries_encoded_one_time_state() -> None:
+    config, _ = make_config()
+    assert installation_url(config, "opaque state/value").endswith(
+        "/installations/new?state=opaque%20state%2Fvalue"
+    )
 
 
 def test_app_jwt_is_short_lived_and_uses_app_id() -> None:
