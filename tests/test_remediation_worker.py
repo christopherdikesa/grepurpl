@@ -11,7 +11,11 @@ from cerbere_flow.github_app import GitHubAppConfig
 
 class JobsFake:
     def __init__(self) -> None:
-        self.job: dict[str, Any] | None = {"id": uuid4(), "audit_id": uuid4(), "actor_id": "tenant-a"}
+        self.job: dict[str, Any] | None = {
+            "id": uuid4(),
+            "audit_id": uuid4(),
+            "actor_id": "tenant-a",
+        }
         self.completed: dict[str, Any] | None = None
         self.failed: str | None = None
 
@@ -67,7 +71,14 @@ def setup_worker(monkeypatch, tmp_path: Path, *, ready: bool = True):
             ready_for_pr=ready,
             reasons_not_ready=("not safe",) if not ready else (),
             verified_fixes=(
-                (SimpleNamespace(package="demo", from_version="1.0", to_version="1.1", file="requirements.txt"),)
+                (
+                    SimpleNamespace(
+                        package="demo",
+                        from_version="1.0",
+                        to_version="1.1",
+                        file="requirements.txt",
+                    ),
+                )
                 if ready else ()
             ),
         ),
