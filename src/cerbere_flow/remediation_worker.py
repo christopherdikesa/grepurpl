@@ -13,8 +13,6 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any
-from uuid import UUID
 
 from cerbere_flow.github import fetch_public_repository
 from cerbere_flow.github_app import (
