@@ -204,7 +204,7 @@ curl -X POST "$API/v1/audits" \
 curl "$API/v1/audits/$ID" -H "Authorization: Bearer $TOKEN"
 ```
 
-For local development, `docker compose up --build` starts PostgreSQL, API, worker and scheduler. It uses development credentials and is **not a production deployment template**.
+For local development, `docker compose up --build` starts PostgreSQL, API, worker and scheduler. It uses development credentials and is **not a production deployment template**. To run the GitHub remediation worker locally, set `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` and `GITHUB_APP_SLUG`, apply migration 007, then run `docker compose --profile github-remediation up --build`.
 
 ## Domain ownership and public audit badges
 
