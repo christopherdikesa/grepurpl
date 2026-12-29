@@ -39,6 +39,7 @@ class RemediationJobStore:
                     """,
                     (audit_id, owner),
                 ).fetchone()
+                row: dict[str, Any] | None
                 if existing is not None and existing["status"] != "failed":
                     row = existing
                 else:
