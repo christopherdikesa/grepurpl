@@ -65,12 +65,16 @@ def process_next_job(
         if source is None:
             raise ValueError("Completed audit not found or no longer accessible")
         if source.get("source_kind") != "github" or not isinstance(source.get("source_ref"), str):
-            raise ValueError("Automatic pull requests are available only for GitHub repository audits")
+            raise ValueError(
+                "Automatic pull requests are available only for GitHub repository audits"
+            )
         repository = parse_public_github_url(source["source_ref"])
         installation = get_repository_installation(github, repository.full_name)
         if installation is None:
             raise ValueError("GrePurpl is no longer installed for this repository")
-        access = check_installation_repository(github, repository.full_name, int(installation["id"]))
+        access = check_installation_repository(
+            github, repository.full_name, int(installation["id"])
+        )
         permissions = access.get("permissions") or {}
         if permissions.get("contents") != "write" or permissions.get("pull_requests") != "write":
             raise ValueError("GitHub App requires Contents: write and Pull requests: write")
@@ -85,12 +89,16 @@ def process_next_job(
                 repository, checkout, token=token, allow_private=True
             )
             if retrieved.commit_sha != source.get("commit_sha"):
-                raise ValueError("Repository changed after this audit. Run a new audit before remediation.")
+                raise ValueError(
+                    "Repository changed after this audit. Run a new audit before remediation."
+                )
             outcome = remediate_directory(
                 checkout, rules_path=rules_path, engines=engines, workspace_parent=root
             )
             if not outcome.ready_for_pr:
-                reasons = "; ".join(outcome.reasons_not_ready) or "No safe verified fix is available"
+                reasons = "; ".join(outcome.reasons_not_ready) or (
+                    "No safe verified fix is available"
+                )
                 raise ValueError(reasons)
             pull = open_pull_request(
                 GitHubRepository(repository.owner, repository.name), outcome, token=token
@@ -143,7 +151,9 @@ def run_worker(
             try:
                 queued, failed = jobs.recover_stale(older_than_seconds=stale_after_seconds)
                 if queued or failed:
-                    LOGGER.warning("recovered remediation jobs: %s requeued, %s failed", queued, failed)
+                    LOGGER.warning(
+                        "recovered remediation jobs: %s requeued, %s failed", queued, failed
+                    )
             except Exception:
                 LOGGER.exception("remediation stale-job recovery failed")
             last_recovery = time.monotonic()
@@ -166,7 +176,11 @@ def run_worker(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--rules", type=Path, default=Path(os.environ.get("GREPURPL_RULES_PATH", "rules/semgrep.yml")))
+    parser.add_argument(
+        "--rules",
+        type=Path,
+        default=Path(os.environ.get("GREPURPL_RULES_PATH", "rules/semgrep.yml")),
+    )
     parser.add_argument("--workspace-dir", type=Path)
     parser.add_argument("--poll", type=float, default=2.0)
     parser.add_argument("--stale-after", type=int, default=1800)
