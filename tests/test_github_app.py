@@ -42,7 +42,7 @@ class GitHubAppTransport:
                 json={
                     "token": "ghs-secret-installation-token",
                     "expires_at": "2026-12-28T10:00:00Z",
-                    "permissions": {"admin": False, "push": False, "pull": False},
+                    "permissions": {"contents": "write", "pull_requests": "write"},
                 },
             )
         if request.method == "GET" and request.url.path == "/repos/christopherdikesa/grepurpl":
@@ -53,7 +53,7 @@ class GitHubAppTransport:
                     "full_name": "christopherdikesa/grepurpl",
                     "private": True,
                     "default_branch": "main",
-                    "permissions": {"contents": "write", "pull_requests": "write"},
+                    "permissions": {"admin": False, "push": False, "pull": False},
                 },
             )
         return httpx.Response(404, json={"message": "Not Found"})
