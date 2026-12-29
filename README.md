@@ -180,7 +180,8 @@ psql "$CERBERE_DATABASE_URL" \
   -f migrations/002_audit_jobs.sql \
   -f migrations/003_public_scans_schedules_inbox.sql \
   -f migrations/004_domain_audits.sql \
-  -f migrations/005_ownership_badges.sql
+  -f migrations/005_ownership_badges.sql \
+  -f migrations/006_github_app_installations.sql
 ```
 
 Start the worker and API as separate processes:
@@ -222,7 +223,7 @@ Badges are generated dynamically at `/v1/badges/{id}.svg`; the linked proof page
 - The dynamic SQL harness exercises Cerbere-owned vulnerable/fixed controls. It does **not** validate customer application code and cannot mark customer findings confirmed.
 - Docker flags are defense in depth, not a complete sandbox. Production workers still require a dedicated rootless runtime or microVM/gVisor, host-level egress controls, mandatory access controls, ephemeral per-job isolation and tested cleanup.
 - Remediation currently targets supported pinned Python dependency updates; it is not a general-purpose code repair agent.
-- Signed provenance, SBOM publication, production tenant lifecycle, GitHub App integration and billing are not represented as completed capabilities.
+- Signed provenance, SBOM publication, full production tenant lifecycle and billing are not represented as completed capabilities. GitHub App draft-PR creation requires the installation callback and environment setup described in the deployment guide.
 
 Read the [sandbox threat model](docs/SANDBOX-THREAT-MODEL.md) and [production readiness gates](docs/PRODUCTION-READINESS.md) before deploying with untrusted repositories.
 
