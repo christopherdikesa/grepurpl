@@ -49,6 +49,17 @@ def process_next_job(
     job_id = job["id"]
     audit_id = job["audit_id"]
     actor_id = job["actor_id"]
+    heartbeat_stop = threading.Event()
+
+    def keep_alive() -> None:
+        while not heartbeat_stop.wait(30):
+            try:
+                jobs.heartbeat(job_id)
+            except Exception:
+                LOGGER.exception("could not refresh lease for remediation job %s", job_id)
+
+    heartbeat_thread = threading.Thread(target=keep_alive, daemon=True)
+    heartbeat_thread.start()
     try:
         source = audits.get_remediation_source(audit_id, actor_id=actor_id)
         if source is None:
@@ -106,6 +117,9 @@ def process_next_job(
     except Exception as exc:
         LOGGER.exception("remediation job %s failed for audit %s", job_id, audit_id)
         jobs.fail(job_id, _error(exc))
+    finally:
+        heartbeat_stop.set()
+        heartbeat_thread.join(timeout=2)
     return True
 
 
