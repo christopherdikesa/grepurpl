@@ -102,7 +102,8 @@ def test_missing_app_environment_is_disabled() -> None:
     assert GitHubAppConfig.from_env({}) is None
 
 
-def test_environment_allows_installation_scoped_repository_access_without_static_allowlist() -> None:
+def test_environment_allows_installation_scoped_repository_access_without_static_allowlist(
+) -> None:
     config = GitHubAppConfig.from_env({
         "GITHUB_APP_ID": "12345",
         "GITHUB_APP_PRIVATE_KEY": "not-a-key",
