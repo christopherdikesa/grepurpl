@@ -40,6 +40,7 @@ from cerbere_flow.github_app import (
 )
 from cerbere_flow.github_installation_store import GitHubInstallationStore
 from cerbere_flow.platform_store import PostgresPlatformStore
+from cerbere_flow.remediation_jobs import RemediationJobStore
 from cerbere_flow.pullrequest import open_pull_request
 from cerbere_flow.remediate import remediate_directory
 from cerbere_flow.repository import GitHubRepository, parse_public_github_url
@@ -119,6 +120,7 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
     github_app_config = GitHubAppConfig.from_env(dict(env))
     app_store = platform_store
     github_installation_store = GitHubInstallationStore(_required(env, "CERBERE_DATABASE_URL"))
+    remediation_job_store = RemediationJobStore(_required(env, "CERBERE_DATABASE_URL"))
 
     @app.post("/v1/github/app/check")
     def check_github_app(
@@ -224,12 +226,12 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
             status_code=303,
         )
 
-    @app.post("/v1/audits/{audit_id}/remediation/pr", status_code=201)
+    @app.post("/v1/audits/{audit_id}/remediation/pr", status_code=202)
     def propose_remediation_pr(
         audit_id: UUID,
         actor_id: str = Depends(actor_dependency),
     ) -> dict[str, object]:
-        """Create a draft PR only after an isolated remediation passes its re-audit."""
+        """Queue verified remediation; the dedicated worker creates the draft PR."""
         if not actor_id.strip():
             raise HTTPException(status_code=401, detail="Authentication required")
         if github_app_config is None:
@@ -275,9 +277,7 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
                 github_app_config, repository.full_name, int(installation["id"])
             )
             permissions = access.get("permissions") or {}
-            has_contents_write = permissions.get("contents") == "write"
-            has_pull_requests_write = permissions.get("pull_requests") == "write"
-            if not (has_contents_write and has_pull_requests_write):
+            if permissions.get("contents") != "write" or permissions.get("pull_requests") != "write":
                 raise HTTPException(
                     status_code=403,
                     detail=(
@@ -285,64 +285,26 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
                         "write on this repository"
                     ),
                 )
-            token = access["_installation_token"]
-            rules_path = Path(env.get("GREPURPL_RULES_PATH", "rules/semgrep.yml"))
-            if not rules_path.is_file():
-                raise RuntimeError("GrePurpl remediation rules are not available on this server")
-            engines = tuple(source.get("engines") or ())
-            with tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary)
-                checkout = root / "repository"
-                retrieved = fetch_public_repository(
-                    repository, checkout, token=token, allow_private=True
-                )
-                if retrieved.commit_sha != source.get("commit_sha"):
-                    raise HTTPException(
-                        status_code=409,
-                        detail=(
-                            "Repository changed after this audit. "
-                            "Run a new audit before remediation."
-                        ),
-                    )
-                outcome = remediate_directory(
-                    checkout,
-                    rules_path=rules_path,
-                    engines=engines,
-                    workspace_parent=root,
-                )
-                if not outcome.ready_for_pr:
-                    raise HTTPException(
-                        status_code=409,
-                        detail={
-                            "message": "No remediation is safe to propose automatically.",
-                            "reasons": list(outcome.reasons_not_ready),
-                        },
-                    )
-                result = open_pull_request(
-                    GitHubRepository(repository.owner, repository.name),
-                    outcome,
-                    token=token,
-                )
-            return {
-                "pull_request_url": result.url,
-                "pull_request_number": result.number,
-                "branch": result.branch,
-                "draft": True,
-                "verified_fixes": [
-                    {
-                        "package": fix.package,
-                        "from_version": fix.from_version,
-                        "to_version": fix.to_version,
-                        "file": fix.file,
-                    }
-                    for fix in outcome.verified_fixes
-                ],
-            }
+            job = remediation_job_store.enqueue(audit_id=audit_id, actor_id=actor_id)
+            return {"job_id": job["job_id"], "status": job["status"]}
         except HTTPException:
             raise
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.get("/v1/remediation/jobs/{job_id}")
+    def get_remediation_job(
+        job_id: UUID,
+        actor_id: str = Depends(actor_dependency),
+    ) -> dict[str, object]:
+        """Return an actor-scoped remediation job status and its final result."""
+        if not actor_id.strip():
+            raise HTTPException(status_code=401, detail="Authentication required")
+        job = remediation_job_store.get(job_id, actor_id=actor_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Remediation job not found")
+        return job
 
     return app
