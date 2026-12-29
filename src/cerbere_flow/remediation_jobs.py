@@ -87,6 +87,16 @@ class RemediationJobStore:
                 ).fetchone()
         return None if row is None else dict(row)
 
+    def heartbeat(self, job_id: UUID) -> None:
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            connection.execute(
+                """
+                UPDATE remediation_jobs SET claimed_at = now(), updated_at = now()
+                WHERE id = %s AND status = 'running'
+                """,
+                (job_id,),
+            )
+
     def complete(self, job_id: UUID, result: dict[str, Any]) -> None:
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
             updated = connection.execute(
