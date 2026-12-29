@@ -76,6 +76,17 @@ function safeSupabase() {
 }
 
 
+/** Bound slow auth/API calls so the dashboard never waits indefinitely. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(`Request timed out after ${ms}ms`)), ms);
+    promise.then(
+      (value) => { window.clearTimeout(timer); resolve(value); },
+      (error) => { window.clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
 function openAuditPdf(detail: Detail, existingPopup?: Window): boolean {
   const popup = existingPopup ?? window.open("", "_blank");
   if (!popup) return false;
@@ -85,6 +96,21 @@ function openAuditPdf(detail: Detail, existingPopup?: Window): boolean {
   return true;
 }
 
+function DashboardSkeleton() {
+  return (
+    <div className="dashboard-skeleton" aria-label="Loading dashboard content" aria-busy="true">
+      <div className="skeleton-stats">
+        {Array.from({ length: 4 }, (_, i) => <div className="skeleton-card" key={i}><i /><b /><span /></div>)}
+      </div>
+      <div className="skeleton-columns">
+        <section className="skeleton-card skeleton-large"><i /><b /><span /><span /><span /><span /></section>
+        <section className="skeleton-card skeleton-large"><i /><b /><span /><span /><span /></section>
+      </div>
+      <span className="sr-only">Loading your workspace data</span>
+    </div>
+  );
+}
+
 function Dashboard() {
   const router = useRouter();
   const params = useSearchParams();
@@ -92,6 +118,10 @@ function Dashboard() {
   const client = safeSupabase();
   const demo = !client;
   const [ready, setReady] = useState(demo);
+  const [dataLoaded, setDataLoaded] = useState(demo);
+  const [dashboardError, setDashboardError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshInFlight = useRef(false);
   const [email, setEmail] = useState(demo ? "preview@example.com" : "");
   const [audits, setAudits] = useState<Audit[]>(demo ? SAMPLE.audits : []);
   const [schedules, setSchedules] = useState<Schedule[]>(demo ? SAMPLE.schedules : []);
@@ -146,20 +176,46 @@ function Dashboard() {
   const saveAlerts = async () => { const config = { events: alertEvents, channel: alertChannel, destination: alertDestination }; try { if (alertChannel === "browser" && "Notification" in window && Notification.permission === "default") await Notification.requestPermission(); localStorage.setItem("gp-alerts", JSON.stringify(config)); setAlertConfigured(true); setAlertModal(false); setFlash(alertChannel === "browser" ? (("Notification" in window && Notification.permission === "granted") ? "Browser alerts enabled on this device." : "Preferences saved. Allow browser notifications in your browser settings to receive alerts.") : "Preferences saved. External delivery needs server-side provider credentials; no messages will be sent until those are configured."); } catch { setFlash("Could not save alert preferences."); } };
 
   const refresh = useCallback(async () => {
-    if (!safeSupabase()) return;
+    if (!safeSupabase() || refreshInFlight.current) return;
+    refreshInFlight.current = true;
+    setRefreshing(true);
+    const request = <T,>(path: string) => withTimeout(api<T>(path), 12000);
     try {
-      const [a, s, m] = await Promise.all([
-        api<{ audits: Audit[] }>("/v1/audits?limit=50"),
-        api<{ schedules: Schedule[] }>("/v1/schedules"),
-        api<{ messages: Message[] }>("/v1/inbox"),
-      ]);
-      if (a.data) setAudits(a.data.audits);
-      if (s.data) setSchedules(s.data.schedules);
-      if (m.data) setMessages([...m.data.messages].reverse());
-      if (!a.ok) setFlash("We can’t reach the grepurpl API right now.");
-    } catch (error) {
-      console.error("[GrePurpl] Dashboard refresh failed:", error);
-      setFlash("Dashboard data could not be refreshed. Please retry.");
+      // Secondary panels hydrate independently; the audit list controls the main view.
+      const schedulesTask = request<{ schedules: Schedule[] }>("/v1/schedules")
+        .then((result) => {
+          if (result.ok && Array.isArray(result.data?.schedules)) setSchedules(result.data.schedules);
+          else console.warn("[GrePurpl] Schedules are temporarily unavailable.");
+        })
+        .catch((error) => console.warn("[GrePurpl] Schedules request failed:", error));
+      const inboxTask = request<{ messages: Message[] }>("/v1/inbox")
+        .then((result) => {
+          if (result.ok && Array.isArray(result.data?.messages)) setMessages([...result.data.messages].reverse());
+          else console.warn("[GrePurpl] Inbox data is temporarily unavailable.");
+        })
+        .catch((error) => console.warn("[GrePurpl] Inbox request failed:", error));
+
+      try {
+        const a = await request<{ audits: Audit[] }>("/v1/audits?limit=50");
+        if (a.ok && Array.isArray(a.data?.audits)) {
+          setAudits(a.data.audits);
+          setDashboardError("");
+        } else {
+          setDashboardError(a.status === 401
+            ? "Your session may have expired. Sign in again, then retry."
+            : "We couldn’t load your scans. Check your connection, then retry.");
+        }
+      } catch (error) {
+        console.error("[GrePurpl] Audit list request failed:", error);
+        setDashboardError("Dashboard scans could not be loaded. Check your connection, then retry.");
+      } finally {
+        // The primary workspace appears as soon as audits resolve, not when every panel does.
+        setDataLoaded(true);
+      }
+      void Promise.allSettled([schedulesTask, inboxTask]);
+    } finally {
+      setRefreshing(false);
+      refreshInFlight.current = false;
     }
   }, []);
 
@@ -177,8 +233,12 @@ function Dashboard() {
     const initialize = async () => {
       try {
         const authClient = safeSupabase();
-        if (!authClient) return;
-        const { data, error } = await authClient.auth.getSession();
+        if (!authClient) {
+          setDashboardError("Authentication is unavailable. Refresh the page to try again.");
+          setDataLoaded(true);
+          return;
+        }
+        const { data, error } = await withTimeout(authClient.auth.getSession(), 8000);
         if (error) throw error;
         if (!data.session) {
           router.replace("/login");
@@ -187,14 +247,24 @@ function Dashboard() {
         if (cancelled) return;
 
         setEmail(data.session.user.email ?? "");
+        // Render the application shell immediately after auth; data loads in parallel.
+        setReady(true);
+        void refresh();
+
+        withTimeout(api<{ agents: Agent[] }>("/v1/agents", {}, false), 10000)
+          .then((roster) => {
+            if (!cancelled && roster.ok && Array.isArray(roster.data?.agents)) setAgents(roster.data.agents);
+          })
+          .catch((error) => console.warn("[GrePurpl] Agent roster unavailable:", error));
+
         // A scan started before signing in: from the link, or remembered by this browser.
         const claim = new URLSearchParams(window.location.search).get("claim") ?? loadScan()?.id;
         if (claim) {
-          const result = await api(`/v1/public/scans/${claim}/claim`, { method: "POST" });
+          const result = await withTimeout(api(`/v1/public/scans/${claim}/claim`, { method: "POST" }), 12000);
           if (cancelled) return;
           if (result.ok || result.status === 404) clearScan();
           if (result.ok) {
-            const list = await api<{ audits: Audit[] }>("/v1/audits?limit=50");
+            const list = await withTimeout(api<{ audits: Audit[] }>("/v1/audits?limit=50"), 12000);
             if (cancelled) return;
             const done = list.data?.audits?.some((x) => x.audit_id === claim && x.status === "completed");
             router.replace(done ? `/dashboard?v=audit&id=${claim}` : "/dashboard?v=audits");
@@ -203,16 +273,13 @@ function Dashboard() {
             router.replace("/dashboard");
           }
         }
-
-        const roster = await api<{ agents: Agent[] }>("/v1/agents", {}, false);
-        if (cancelled) return;
-        if (roster.data?.agents) setAgents(roster.data.agents);
-        await refresh();
       } catch (error) {
         console.error("[GrePurpl] Dashboard initialization failed:", error);
-        if (!cancelled) setFlash("We couldn’t fully load your dashboard. Check your connection and retry.");
+        if (!cancelled) {
+          setDashboardError("We couldn’t verify your session or load the dashboard. Please retry.");
+          setDataLoaded(true);
+        }
       } finally {
-        // A failed API request must never leave the page on an endless loading screen.
         if (!cancelled) setReady(true);
       }
     };
@@ -585,7 +652,6 @@ function Dashboard() {
   views.repositories = <section className="panel"><h2>Connected repositories</h2><p>Repositories with scans are listed in Projects. Dedicated connection management is not implemented yet.</p><button className="b" onClick={() => go("audits")}>Open projects</button></section>;
   const current = view === "audit" ? "audits" : view;
 
-  if (!ready) return <div className="dash" data-theme={theme}><p className="loading">Loading your dashboard…</p></div>;
   return (
     <div className="dash" data-theme={theme} data-side={side}>
       {drawer && <button className="veil" aria-label="Close menu" onClick={() => setDrawer(false)} />}
@@ -643,8 +709,16 @@ function Dashboard() {
         </header>
         <div className="content">
           {flash && <p className="flash" role="status">{flash}</p>}
-          {pending && <ScanArena scans={audits.filter(PENDING)} />}
-          {views[view] ?? views.overview}
+          {dashboardError && <div className="dashboard-error" role="alert">
+            <span>{dashboardError}</span>
+            <button className="b ghost" disabled={refreshing} onClick={() => { setDashboardError(""); setDataLoaded(false); void refresh(); }}>
+              {refreshing ? "Retrying…" : "Retry"}
+            </button>
+          </div>}
+          {!ready || !dataLoaded ? <DashboardSkeleton /> : <>
+            {pending && <ScanArena scans={audits.filter(PENDING)} />}
+            {views[view] ?? views.overview}
+          </>}
         </div>
       </main>
     </div>
