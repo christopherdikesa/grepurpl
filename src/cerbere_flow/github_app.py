@@ -49,8 +49,8 @@ class GitHubAppConfig:
             raise RuntimeError("GITHUB_APP_INSTALLATION_ID must be an integer") from exc
         if installation_id <= 0:
             raise RuntimeError("GITHUB_APP_INSTALLATION_ID must be positive")
-        if not allowed or any(value.count("/") != 1 for value in allowed):
-            raise RuntimeError("GITHUB_APP_ALLOWED_REPOSITORIES must list owner/name repositories")
+        if any(value.count("/") != 1 for value in allowed):
+            raise RuntimeError("GITHUB_APP_ALLOWED_REPOSITORIES entries must use owner/name format")
         return cls(
             app_id=app_id, private_key=private_key, installation_id=installation_id,
             allowed_repositories=allowed,
