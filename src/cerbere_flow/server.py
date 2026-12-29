@@ -269,18 +269,6 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
                 account_id=int(account["id"]),
                 installation_id=int(installation["id"]),
             )
-            access = check_installation_repository(
-                github_app_config, repository.full_name, int(installation["id"])
-            )
-            permissions = access.get("permissions") or {}
-            if permissions.get("contents") != "write" or permissions.get("pull_requests") != "write":
-                raise HTTPException(
-                    status_code=403,
-                    detail=(
-                        "The GitHub App needs Contents: write and Pull requests: "
-                        "write on this repository"
-                    ),
-                )
             job = remediation_job_store.enqueue(audit_id=audit_id, actor_id=actor_id)
             return {"job_id": job["job_id"], "status": job["status"]}
         except HTTPException:
