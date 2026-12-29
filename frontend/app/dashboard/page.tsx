@@ -440,10 +440,10 @@ function Dashboard() {
 
   const verify = (p: Detail) => {
     const repo = p.report.repository;
-    const source = audits.find((a) => a.audit_id === p.id)?.source_kind ?? "github";
+    const source = audits.find((a) => a.audit_id === p.id)?.source_kind ?? p.report.source_kind ?? "unknown";
     const isSupportedManifest = (path: string) => /^requirements[^/]*\.txt$/i.test(path.split("/").pop() ?? "");
-    const fixes = p.findings.filter((f) => f.package && f.fixed_versions?.length && isSupportedManifest(f.evidence.file_path));
-    const unsupportedFixes = p.findings.filter((f) => f.package && f.fixed_versions?.length && !isSupportedManifest(f.evidence.file_path));
+    const fixes = [...new Map(p.findings.filter((f) => f.package && f.fixed_versions?.length && isSupportedManifest(f.evidence.file_path)).map((f) => [`${f.evidence.file_path}:${f.package}`, f])).values()];
+    const unsupportedFixes = [...new Map(p.findings.filter((f) => f.package && f.fixed_versions?.length && !isSupportedManifest(f.evidence.file_path)).map((f) => [`${f.evidence.file_path}:${f.package}`, f])).values()];
     const canCreatePr = source === "github" && fixes.length > 0;
     const command = source === "domain" ? "" : `grepurpl-fix ${source.includes("zip") ? "--zip app.zip" : repoUrl(repo)} --patch-out fix.diff`;
     const done = p.diff?.previous_audit_id ? p.diff.resolved?.length ?? 0 : 0;
