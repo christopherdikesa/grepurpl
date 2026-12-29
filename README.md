@@ -181,7 +181,8 @@ psql "$CERBERE_DATABASE_URL" \
   -f migrations/003_public_scans_schedules_inbox.sql \
   -f migrations/004_domain_audits.sql \
   -f migrations/005_ownership_badges.sql \
-  -f migrations/006_github_app_installations.sql \\\n  -f migrations/007_remediation_jobs.sql
+  -f migrations/006_github_app_installations.sql \\
+  -f migrations/007_remediation_jobs.sql
 ```
 
 Start the worker and API as separate processes:
