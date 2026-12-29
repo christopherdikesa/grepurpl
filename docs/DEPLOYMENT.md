@@ -5,7 +5,8 @@ Three roles, deliberately separate:
 | Role | Command | Trust level |
 | --- | --- | --- |
 | API | `uvicorn --factory cerbere_flow.server:create_app_from_env` | Internet-facing; never touches source code |
-| Worker | `cerbere-worker --rules rules/semgrep.yml` | Fetches and analyses untrusted source (never executes it) |
+| Audit worker | `cerbere-worker --rules rules/semgrep.yml` | Fetches and analyses untrusted source (never executes it) |
+| Remediation worker | `grepurpl-remediation-worker --rules rules/semgrep.yml` | Fetches repositories, verifies dependency patches and opens draft PRs |
 | PostgreSQL | managed instance, UTF-8 | Shared state |
 
 Run the worker on a separate host or container with no inbound listener. Give it only the database DSN, an optional read-only GITHUB_TOKEN, and the Trivy cache. Do not pass OIDC secrets, API signing keys, IP salts, cloud credentials or customer environment variables.
@@ -29,7 +30,8 @@ The Compose file is for local development: database and API ports bind to loopba
 | `GITHUB_TOKEN` | worker | Optional, read-only token that raises the GitHub API rate limit |
 | `GITHUB_APP_ID` | API | Numeric GitHub App ID used to sign App JWTs |
 | `GITHUB_APP_PRIVATE_KEY` | API | GitHub App private key PEM; store as a secret and encode newlines as `\\n` if required by the host |
-| `GITHUB_APP_SLUG` | API | GitHub App slug used to build the installation URL |
+| `GITHUB_APP_SLUG` | API, remediation worker | GitHub App slug used to resolve installations |
+| `GREPURPL_RULES_PATH` | API, remediation worker | Path to the checked-in remediation ruleset |
 | `GREPURPL_FRONTEND_URL` | API | HTTPS frontend origin used after GitHub's installation callback |
 | `GREPURPL_TRIVY_MAX_DB_AGE_HOURS` | worker | Maximum permitted offline Trivy database age (default 72 hours) |
 | `GREPURPL_TRUST_PROXY` | API | Enable forwarded-IP parsing only when the immediate peer is trusted |
@@ -47,12 +49,13 @@ psql "$CERBERE_DATABASE_URL" \
   -f migrations/003_public_scans_schedules_inbox.sql \
   -f migrations/004_domain_audits.sql \
   -f migrations/005_ownership_badges.sql \
-  -f migrations/006_github_app_installations.sql
+  -f migrations/006_github_app_installations.sql \\\n  -f migrations/007_remediation_jobs.sql
 cerbere-worker --rules rules/semgrep.yml &
+grepurpl-remediation-worker --rules rules/semgrep.yml &
 uvicorn --factory cerbere_flow.server:create_app_from_env --host 127.0.0.1 --port 8000
 ```
 
-For GitHub App draft-PR support, configure the GitHub App **Setup URL** to `https://YOUR_API_HOST/v1/github/app/callback` and enable redirect-on-update. The callback is one-time-state protected and verifies that the returned installation belongs to the audited repository owner. Configure `GREPURPL_FRONTEND_URL` with the HTTPS frontend origin. Apply migration 006 before enabling the feature. Do not configure a fixed `GITHUB_APP_INSTALLATION_ID`: GrePurpl resolves the installation from each repository at request time.
+Deploy `grepurpl-remediation-worker` as a separate Render Background Worker using the same repository and branch as the API. Set `CERBERE_DATABASE_URL`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, and `GITHUB_APP_SLUG`; provide the same rules file and a writable ephemeral workspace. Do not expose an HTTP port. Apply migration 007 before enabling asynchronous remediation. The API returns HTTP 202 with a job ID; the authenticated dashboard polls the actor-scoped job endpoint.\n\nFor GitHub App draft-PR support, configure the GitHub App **Setup URL** to `https://YOUR_API_HOST/v1/github/app/callback` and enable redirect-on-update. The callback is one-time-state protected and verifies that the returned installation belongs to the audited repository owner. Configure `GREPURPL_FRONTEND_URL` with the HTTPS frontend origin. Apply migration 006 before enabling the feature. Do not configure a fixed `GITHUB_APP_INSTALLATION_ID`: GrePurpl resolves the installation from each repository at request time.
 
 Put a TLS-terminating gateway with rate limiting in front of the API. The uploads directory and the worker's workspace directory should be on encrypted storage with a retention policy.
 
