@@ -83,20 +83,34 @@ def open_pull_request(
             headers=headers,
             json={"ref": f"refs/heads/{branch}", "sha": base_sha},
         )
-        if created.status_code == 422:
-            raise RuntimeError(f"Branch {branch} already exists; this fix may already be proposed")
-        _json(created, "creating the fix branch")
+        branch_exists = created.status_code == 422
+        if branch_exists:
+            _json(
+                session.get(
+                    f"{repo}/git/ref/heads/{quote(branch, safe='/')}", headers=headers
+                ),
+                "checking the existing fix branch",
+            )
+        else:
+            _json(created, "creating the fix branch")
 
+        # Resume an interrupted attempt safely: a file may already contain the
+        # proposed text on the deterministic branch, while other files may not.
+        working_ref = branch if branch_exists else base
         for change in outcome.proposal.changes:
             path = quote(change.path)
             current = _json(
-                session.get(f"{repo}/contents/{path}", headers=headers, params={"ref": base}),
+                session.get(
+                    f"{repo}/contents/{path}", headers=headers, params={"ref": working_ref}
+                ),
                 f"reading {change.path}",
             )
             remote = base64.b64decode(current["content"]).decode("utf-8")
+            if remote == change.new_text:
+                continue
             if remote != change.old_text:
                 raise RuntimeError(
-                    f"{change.path} changed on {base} since it was audited; re-run the audit"
+                    f"{change.path} changed on {working_ref} since it was audited; re-run the audit"
                 )
             _json(
                 session.put(
@@ -110,6 +124,22 @@ def open_pull_request(
                     },
                 ),
                 f"updating {change.path}",
+            )
+
+        existing_pulls = _json(
+            session.get(
+                f"{repo}/pulls",
+                headers=headers,
+                params={"head": f"{repository.owner}:{branch}", "base": base, "state": "open"},
+            ),
+            "checking for an existing pull request",
+        )
+        if isinstance(existing_pulls, list) and existing_pulls:
+            existing_pull = existing_pulls[0]
+            return PullRequestResult(
+                url=existing_pull["html_url"],
+                number=existing_pull["number"],
+                branch=branch,
             )
 
         pull = _json(
