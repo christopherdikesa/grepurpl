@@ -24,7 +24,7 @@ def make_config() -> tuple[GitHubAppConfig, Any]:
         serialization.PrivateFormat.PKCS8,
         serialization.NoEncryption(),
     ).decode()
-    config = GitHubAppConfig("12345", pem, 198567243, ("christopherdikesa/grepurpl",))
+    config = GitHubAppConfig("12345", pem, "grepurpl")
     return config, key.public_key()
 
 
@@ -78,7 +78,7 @@ def test_installation_token_checks_repo_and_is_never_public() -> None:
     transport = GitHubAppTransport()
     with httpx.Client(transport=httpx.MockTransport(transport)) as client:
         result = check_installation_repository(
-            config, "christopherdikesa/grepurpl", client=client, now=1_800_000_000
+            config, "christopherdikesa/grepurpl", 198567243, client=client, now=1_800_000_000
         )
     assert result["repository"] == "christopherdikesa/grepurpl"
     assert result["permissions"] == {"contents": "write", "pull_requests": "write"}
@@ -107,10 +107,10 @@ def test_environment_allows_installation_scoped_repository_access_without_static
     config = GitHubAppConfig.from_env({
         "GITHUB_APP_ID": "12345",
         "GITHUB_APP_PRIVATE_KEY": "not-a-key",
-        "GITHUB_APP_INSTALLATION_ID": "198567243",
+        "GITHUB_APP_SLUG": "grepurpl",
     })
     assert config is not None
-    assert config.allowed_repositories == ()
+    assert config.app_slug == "grepurpl"
 
 
 def test_partial_app_environment_fails_closed() -> None:
