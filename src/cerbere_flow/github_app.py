@@ -212,7 +212,8 @@ def check_installation_repository(
 
 def installation_url(config: GitHubAppConfig, state: str) -> str:
     """Build the GitHub App installation/configuration URL with a one-time state."""
-    return f"https://github.com/apps/{config.app_slug}/installations/new?state={quote(state, safe='')}"
+    query_state = quote(state, safe="")
+    return f"https://github.com/apps/{config.app_slug}/installations/new?state={query_state}"
 
 
 def public_check_result(result: dict[str, Any]) -> dict[str, Any]:
