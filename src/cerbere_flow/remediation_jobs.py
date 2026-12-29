@@ -118,7 +118,8 @@ class RemediationJobStore:
                 """,
                 (Jsonb(result, dumps=lambda value: json.dumps(value, ensure_ascii=False)), job_id),
             )
-        if updated.rowcount != 1:
+            rowcount = updated.rowcount
+        if rowcount != 1:
             raise ValueError("Remediation job is not running")
 
     def fail(self, job_id: UUID, error: str) -> None:
