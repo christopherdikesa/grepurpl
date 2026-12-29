@@ -9,9 +9,9 @@ Four roles, deliberately separate:
 | Remediation worker | `grepurpl-remediation-worker --rules rules/semgrep.yml` | Fetches repositories, verifies dependency patches and opens draft PRs |
 | PostgreSQL | managed instance, UTF-8 | Shared state |
 
-Run the worker on a separate host or container with no inbound listener. Give it only the database DSN, an optional read-only GITHUB_TOKEN, and the Trivy cache. Do not pass OIDC secrets, API signing keys, IP salts, cloud credentials or customer environment variables.
+Run both workers as separate background processes with no inbound listener. The audit worker needs the database DSN, optional read-only GITHUB_TOKEN and Trivy cache; it must not receive GitHub App write credentials. The remediation worker additionally needs GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY and GITHUB_APP_SLUG so it can mint short-lived installation tokens and open draft PRs. Do not pass OIDC secrets, API signing keys, IP salts, cloud credentials or customer environment variables to either worker. Keep the remediation worker isolated because it has repository write authority.
 
-The supplied Compose worker applies a read-only root filesystem, non-root user, dropped Linux capabilities, no-new-privileges, PID/memory/CPU/file-descriptor limits, and bounded noexec temporary filesystems. These controls reduce impact; they do not create a complete hostile-code sandbox. For production, additionally use a dedicated rootless runtime or microVM/gVisor, seccomp plus AppArmor/SELinux, process-tree and wall-clock enforcement, encrypted ephemeral workspaces, and a host firewall that restricts egress to the database and explicitly required source/registry endpoints. Do not mount the Docker socket. The current worker performs static analysis only and does not execute repository code.
+The supplied Compose audit worker applies a read-only root filesystem, non-root user, dropped Linux capabilities, no-new-privileges, PID/memory/CPU/file-descriptor limits, and bounded noexec temporary filesystems. These controls reduce impact; they do not create a complete hostile-code sandbox. For production, additionally use a dedicated rootless runtime or microVM/gVisor, seccomp plus AppArmor/SELinux, process-tree and wall-clock enforcement, encrypted ephemeral workspaces, and a host firewall that restricts egress to the database and explicitly required source/registry endpoints. Do not mount the Docker socket. The current worker performs static analysis only and does not execute repository code.
 
 The Compose file is for local development: database and API ports bind to loopback. Do not deploy its development credentials to a public host.
 
@@ -28,8 +28,8 @@ The Compose file is for local development: database and API ports bind to loopba
 | `CERBERE_UPLOAD_DIR` | API | Enables ZIP upload; must be shared with the worker (mode `0700`) |
 | `CERBERE_CORS_ORIGINS` | API | Comma-separated explicit origins (`*` is refused) |
 | `GITHUB_TOKEN` | worker | Optional, read-only token that raises the GitHub API rate limit |
-| `GITHUB_APP_ID` | API | Numeric GitHub App ID used to sign App JWTs |
-| `GITHUB_APP_PRIVATE_KEY` | API | GitHub App private key PEM; store as a secret and encode newlines as `\\n` if required by the host |
+| `GITHUB_APP_ID` | API, remediation worker | Numeric GitHub App ID used to sign App JWTs |
+| `GITHUB_APP_PRIVATE_KEY` | API, remediation worker | GitHub App private key PEM; store as a secret and encode newlines as `\\n` if required by the host |
 | `GITHUB_APP_SLUG` | API, remediation worker | GitHub App slug used to resolve installations |
 | `GREPURPL_RULES_PATH` | remediation worker | Path to the checked-in remediation ruleset |
 | `GREPURPL_FRONTEND_URL` | API | HTTPS frontend origin used after GitHub's installation callback |
