@@ -368,7 +368,7 @@ function Dashboard() {
     const jobId = queued.data.job_id;
     setFlash("Remediation queued. GrePurpl is preparing and verifying the patch…");
     for (let attempt = 0; attempt < 180; attempt += 1) {
-      await new Promise((resolve) => window.setTimeout(resolve, 2000));
+      await new Promise<void>((resolve) => window.setTimeout(() => resolve(), 2000));
       const status = await api<{
         status: "queued" | "running" | "completed" | "failed";
         error?: string | null;
