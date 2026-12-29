@@ -134,7 +134,9 @@ class RemediationJobStore:
                 (message, job_id),
             )
 
-    def recover_stale(self, *, older_than_seconds: int = 1800, max_attempts: int = 3) -> tuple[int, int]:
+    def recover_stale(
+        self, *, older_than_seconds: int = 1800, max_attempts: int = 3
+    ) -> tuple[int, int]:
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
             with connection.transaction():
                 failed = connection.execute(
