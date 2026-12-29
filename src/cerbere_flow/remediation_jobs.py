@@ -23,16 +23,31 @@ class RemediationJobStore:
         owner = _owner(actor_id)
         job_id = uuid4()
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
-            row = connection.execute(
-                """
-                INSERT INTO remediation_jobs (id, audit_id, actor_id, status)
-                VALUES (%s, %s, %s, 'queued')
-                ON CONFLICT (audit_id) WHERE status IN ('queued', 'running')
-                DO UPDATE SET updated_at = now()
-                RETURNING id, status, created_at
-                """,
-                (job_id, audit_id, owner),
-            ).fetchone()
+            with connection.transaction():
+                connection.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext(%s))",
+                    (f"remediation:{owner}:{audit_id}",),
+                )
+                existing = connection.execute(
+                    """
+                    SELECT id, status, created_at FROM remediation_jobs
+                    WHERE audit_id = %s AND actor_id = %s
+                      AND status IN ('queued', 'running', 'completed')
+                    ORDER BY created_at DESC LIMIT 1
+                    """,
+                    (audit_id, owner),
+                ).fetchone()
+                if existing is not None:
+                    row = existing
+                else:
+                    row = connection.execute(
+                        """
+                        INSERT INTO remediation_jobs (id, audit_id, actor_id, status)
+                        VALUES (%s, %s, %s, 'queued')
+                        RETURNING id, status, created_at
+                        """,
+                        (job_id, audit_id, owner),
+                    ).fetchone()
         assert row is not None
         return self._public(row)
 
