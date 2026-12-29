@@ -11,7 +11,7 @@ from cerbere_flow.github_app import GitHubAppConfig
 
 class JobsFake:
     def __init__(self) -> None:
-        self.job = {"id": uuid4(), "audit_id": uuid4(), "actor_id": "tenant-a"}
+        self.job: dict[str, Any] | None = {"id": uuid4(), "audit_id": uuid4(), "actor_id": "tenant-a"}
         self.completed: dict[str, Any] | None = None
         self.failed: str | None = None
 
