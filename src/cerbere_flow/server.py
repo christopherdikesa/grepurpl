@@ -257,8 +257,10 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
                     status_code=409,
                     detail={
                         "code": "github_app_installation_required",
-                        "message": (\n                            "Install or configure the GrePurpl GitHub App for this repository, " 
-                            "then retry."\n                        ),
+                        "message": (
+                            "Install or configure the GrePurpl GitHub App for this repository, "
+                            "then retry."
+                        ),
                         "install_url": installation_url(github_app_config, state),
                     },
                 )
