@@ -95,7 +95,7 @@ def test_installation_token_checks_repo_and_is_never_public() -> None:
 def test_invalid_repository_format_is_rejected(repository: str) -> None:
     config, _ = make_config()
     with pytest.raises(ValueError, match="owner/name"):
-        check_installation_repository(config, repository)
+        check_installation_repository(config, repository, 198567243)
 
 
 def test_missing_app_environment_is_disabled() -> None:
