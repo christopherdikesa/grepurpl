@@ -405,17 +405,12 @@ function Dashboard() {
       return;
     }
     setPrBusy(auditId);
-    const result = await api<{
-      pull_request_url: string;
-      pull_request_number: number;
-      branch: string;
-      draft: boolean;
-    }>(`/v1/audits/${auditId}/remediation/pr`, { method: "POST" });
-    const detail = (result.data as { detail?: unknown } | null)?.detail;
-    if (result.ok && result.data?.pull_request_url) {
-      setPrLinks((current) => ({ ...current, [auditId]: result.data!.pull_request_url }));
-      setFlash(`Draft pull request #${result.data.pull_request_number} created. Review it on GitHub before merging.`);
-    } else {
+    const queued = await api<{ job_id: string; status: string }>(
+      `/v1/audits/${auditId}/remediation/pr`,
+      { method: "POST" },
+    );
+    const detail = (queued.data as { detail?: unknown } | null)?.detail;
+    if (!queued.ok || !queued.data?.job_id) {
       if (
         detail && typeof detail === "object" &&
         "code" in detail && detail.code === "github_app_installation_required" &&
@@ -429,11 +424,56 @@ function Dashboard() {
         ? detail
         : detail && typeof detail === "object" && "message" in detail
           ? String(detail.message)
-          : result.status === 0
+          : queued.status === 0
             ? "The API could not be reached."
-            : `Pull request creation failed (${result.status}).`;
+            : `Could not queue remediation (${queued.status}).`;
       setFlash(message);
+      setPrBusy(null);
+      return;
     }
+
+    const jobId = queued.data.job_id;
+    setFlash("Remediation queued. GrePurpl is preparing and verifying the patch…");
+    for (let attempt = 0; attempt < 180; attempt += 1) {
+      await new Promise<void>((resolve) => window.setTimeout(() => resolve(), 2000));
+      const status = await api<{
+        status: "queued" | "running" | "completed" | "failed";
+        error?: string | null;
+        result?: {
+          pull_request_url: string;
+          pull_request_number: number;
+          branch: string;
+          draft: boolean;
+          verified_fixes: Array<{ package: string; from_version: string; to_version: string; file: string }>;
+        } | null;
+      }>(`/v1/remediation/jobs/${jobId}`);
+      if (!status.ok || !status.data) {
+        if (status.status === 404) {
+          setFlash("Remediation job not found. Refresh the dashboard and retry if needed.");
+          setPrBusy(null);
+          return;
+        }
+        setFlash("Remediation is still running. Reopen this audit later to check its result.");
+        setPrBusy(null);
+        return;
+      }
+      if (status.data.status === "completed" && status.data.result?.pull_request_url) {
+        const result = status.data.result;
+        setPrLinks((current) => ({ ...current, [auditId]: result.pull_request_url }));
+        setFlash(`Draft pull request #${result.pull_request_number} created. Review it on GitHub before merging.`);
+        setPrBusy(null);
+        return;
+      }
+      if (status.data.status === "failed") {
+        setFlash(status.data.error || "Remediation failed. Run a new audit before retrying.");
+        setPrBusy(null);
+        return;
+      }
+      setFlash(status.data.status === "queued"
+        ? "Remediation queued. Waiting for a worker…"
+        : "Preparing verified patch. Re-auditing changes before creating the Draft PR…");
+    }
+    setFlash("Remediation is taking longer than expected. It continues in the background; check this audit again shortly.");
     setPrBusy(null);
   }
 

@@ -52,6 +52,33 @@ badge SVG, its verification page, and the public-key endpoint; these expose summ
 | GET | `/v1/audits` | List the actor's audits, newest first (keyset pagination) |
 | GET | `/v1/audits/{id}` | Report when completed; `202` + state while queued/running; state + error when failed |
 | GET | `/v1/audits/{id}/findings` | Normalized findings, ordered critical to info |
+| POST | `/v1/audits/{id}/remediation/pr` | Queue verified GitHub dependency remediation; returns `202` and a job ID |
+| GET | `/v1/remediation/jobs/{job_id}` | Actor-scoped remediation job status and final Draft PR result |
+
+### Creating a verified GitHub draft PR
+
+The audited repository must be covered by the GrePurpl GitHub App installation. The API checks
+installation presence, queues a durable remediation job, and immediately returns:
+
+```http
+POST /v1/audits/{audit_id}/remediation/pr
+202 Accepted
+{"job_id":"...","status":"queued"}
+```
+
+Poll `GET /v1/remediation/jobs/{job_id}` with the same authenticated account. The job moves
+through `queued`, `running`, then `completed` or `failed`. A completed job contains the
+draft PR URL, number, branch and verified dependency changes. A failed job returns a bounded
+error message. The endpoint returns `404` if the job does not belong to the authenticated
+actor. The API does not hold the HTTP request open while the repository is fetched, re-audited
+and patched. A separate `grepurpl-remediation-worker` performs that work. The worker rechecks
+the repository commit and GitHub App write permissions before it makes any changes.
+
+Only independently verified dependency updates are written to a deterministic `cerbere/*`
+branch. Existing branches and draft PRs are reused after an interrupted attempt. GrePurpl never
+merges automatically. The queue allows at most three active remediation jobs per actor; excess
+submissions return `429`. Apply migration 007 and deploy the remediation worker before enabling
+this endpoint.
 
 ### Submitting a repository
 
@@ -117,8 +144,8 @@ Badge and ownership-verification endpoints still need gateway-level rate limits 
 
 ## Deliberate limits
 
-Not yet implemented: GitHub App installation flow, user/session management, webhooks and
-scheduled re-scans, and per-IP rate limiting (put the API behind a gateway that provides it).
+Not yet implemented: user/session management, webhooks, scheduled re-scans and per-IP rate
+limiting (put the API behind a gateway that provides it).
 The worker must run on a separate host from the API. See [Deployment](DEPLOYMENT.md).
 
 ## Local development

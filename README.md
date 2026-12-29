@@ -181,13 +181,15 @@ psql "$CERBERE_DATABASE_URL" \
   -f migrations/003_public_scans_schedules_inbox.sql \
   -f migrations/004_domain_audits.sql \
   -f migrations/005_ownership_badges.sql \
-  -f migrations/006_github_app_installations.sql
+  -f migrations/006_github_app_installations.sql \
+  -f migrations/007_remediation_jobs.sql
 ```
 
 Start the worker and API as separate processes:
 
 ```bash
 cerbere-worker --rules rules/semgrep.yml
+grepurpl-remediation-worker --rules rules/semgrep.yml
 uvicorn --factory cerbere_flow.server:create_app_from_env
 ```
 
@@ -202,7 +204,7 @@ curl -X POST "$API/v1/audits" \
 curl "$API/v1/audits/$ID" -H "Authorization: Bearer $TOKEN"
 ```
 
-For local development, `docker compose up --build` starts PostgreSQL, API, worker and scheduler. It uses development credentials and is **not a production deployment template**.
+For local development, `docker compose up --build` starts PostgreSQL, API, worker and scheduler. It uses development credentials and is **not a production deployment template**. To run the GitHub remediation worker locally, set `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` and `GITHUB_APP_SLUG`, apply migration 007, then run `docker compose --profile github-remediation up --build`.
 
 ## Domain ownership and public audit badges
 
