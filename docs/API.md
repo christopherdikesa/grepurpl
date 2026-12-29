@@ -52,7 +52,8 @@ badge SVG, its verification page, and the public-key endpoint; these expose summ
 | GET | `/v1/audits` | List the actor's audits, newest first (keyset pagination) |
 | GET | `/v1/audits/{id}` | Report when completed; `202` + state while queued/running; state + error when failed |
 | GET | `/v1/audits/{id}/findings` | Normalized findings, ordered critical to info |
-| POST | `/v1/audits/{id}/remediation/pr` | Queue verified GitHub dependency remediation; returns `202` and a job ID |\n| GET | `/v1/remediation/jobs/{job_id}` | Actor-scoped remediation job status and final Draft PR result |
+| POST | `/v1/audits/{id}/remediation/pr` | Queue verified GitHub dependency remediation; returns `202` and a job ID |
+| GET | `/v1/remediation/jobs/{job_id}` | Actor-scoped remediation job status and final Draft PR result |
 
 ### Creating a verified GitHub draft PR
 
