@@ -156,10 +156,15 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
             repository = parse_public_github_url(source["source_ref"])
             access = check_installation_repository(github_app_config, repository.full_name)
             permissions = access.get("permissions") or {}
-            if permissions.get("contents") != "write" or permissions.get("pull_requests") != "write":
+            has_contents_write = permissions.get("contents") == "write"
+            has_pull_requests_write = permissions.get("pull_requests") == "write"
+            if not (has_contents_write and has_pull_requests_write):
                 raise HTTPException(
                     status_code=403,
-                    detail="The GitHub App needs Contents: write and Pull requests: write on this repository",
+                    detail=(
+                        "The GitHub App needs Contents: write and Pull requests: "
+                        "write on this repository"
+                    ),
                 )
             token = access["_installation_token"]
             rules_path = Path(env.get("GREPURPL_RULES_PATH", "rules/semgrep.yml"))
