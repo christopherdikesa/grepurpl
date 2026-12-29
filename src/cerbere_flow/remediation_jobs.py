@@ -10,7 +10,10 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from cerbere_flow.jobs import QuotaExceeded
 from cerbere_flow.storage import _owner
+
+MAX_ACTIVE_REMEDIATION_JOBS = 3
 
 
 class RemediationJobStore:
@@ -26,7 +29,7 @@ class RemediationJobStore:
             with connection.transaction():
                 connection.execute(
                     "SELECT pg_advisory_xact_lock(hashtext(%s))",
-                    (f"remediation:{owner}:{audit_id}",),
+                    (f"remediation:{owner}",),
                 )
                 existing = connection.execute(
                     """
@@ -39,6 +42,13 @@ class RemediationJobStore:
                 if existing is not None and existing["status"] != "failed":
                     row = existing
                 else:
+                    active = connection.execute(
+                        "SELECT count(*) AS n FROM remediation_jobs "
+                        "WHERE actor_id = %s AND status IN ('queued', 'running')",
+                        (owner,),
+                    ).fetchone()
+                    if active and int(active["n"]) >= MAX_ACTIVE_REMEDIATION_JOBS:
+                        raise QuotaExceeded
                     row = connection.execute(
                         """
                         INSERT INTO remediation_jobs (id, audit_id, actor_id, status)
