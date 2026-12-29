@@ -2,7 +2,7 @@
 
 Safety properties enforced here:
 - refuses anything that is not ``ready_for_pr``;
-- only ever writes to a new ``cerbere/...`` branch, never to the base branch;
+- writes only to a deterministic ``cerbere/...`` branch, never to the base branch;
 - aborts if a file changed on the base branch since it was audited;
 - the PR is a draft and is never merged by Cerbere.
 
