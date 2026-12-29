@@ -370,6 +370,8 @@ function Dashboard() {
     setPrBusy(null);
   }
 
+  // The resume action is intentionally one-shot and guarded by resumedGitHubSetup.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     const setup = params.get("github_installation");
     const auditId = params.get("audit_id");
