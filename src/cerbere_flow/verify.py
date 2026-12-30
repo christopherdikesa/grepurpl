@@ -109,7 +109,10 @@ def compare_reports(
     }:
         return _not_comparable("The two audits ran different sets of engines.")
     for name, report in (("before", before), ("after", after)):
-        failed = [str(e.get("engine")) for e in _engines(report) if e.get("status") != "success"]
+        failed = [
+            f"{e.get('engine')} [{e.get('status')}: {str(e.get('error') or 'no detail')[:250]}]"
+            for e in _engines(report) if e.get("status") != "success"
+        ]
         if failed or not _engines(report):
             # An engine that failed after the fix would look like a perfect fix.
             return _not_comparable(
