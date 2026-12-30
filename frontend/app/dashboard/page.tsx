@@ -751,12 +751,12 @@ function Dashboard() {
                 setFlash("GitHub installation settings opened. Uninstall GrePurpl there, then return here; the connection status refreshes automatically.");
               }}>Uninstall GitHub App</button>
             : <button className="b" disabled={demo} onClick={() => void connectGitHub("install")}>Install GitHub App</button>}
-          <button className="b ghost" disabled={demo || !github?.installed} onClick={() => void connectGitHub("authorize")}>Sync repositories</button>
+          <button className="b ghost" disabled={demo || !github?.configured} onClick={() => void connectGitHub("authorize")}>Sync / detect existing installation</button>
           <button className="b ghost" disabled={demo} onClick={() => void loadGitHub()}>Refresh status</button>
         </div>
         <p role="status">{github?.installed
           ? `GitHub App installed · ${github.installation_count} installation(s) · ${github.repositories.length} accessible repositories.`
-          : "GitHub App is not connected yet. Install it and select the repositories GrePurpl can access."}</p>
+          : "GrePurpl has not linked a GitHub installation to this account yet. Install the App, or use “Sync / detect existing installation” if you already installed it."}</p>
         {github?.repositories.length ? <ul className="rows">{github.repositories.slice(0, 8).map((r) => <li key={r.full_name} className="line between"><span><b>{r.full_name}</b><small>{r.private ? "private" : "public"}{r.can_push ? "" : " · read only"}</small></span><button className="b ghost" onClick={() => void scanRepository(r.full_name)}>Scan</button></li>)}</ul> : null}
       </>}
       <small>For organization installations, an organization owner may need to manage or remove the App from the organization’s GitHub settings.</small>
