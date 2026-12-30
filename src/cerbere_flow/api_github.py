@@ -4,12 +4,11 @@ from __future__ import annotations
 import hashlib
 import secrets
 from collections.abc import Callable, Mapping
-from urllib.parse import quote
+from typing import Any, Literal
+from urllib.parse import quote, urlencode, urlsplit
+from uuid import UUID
 
 import httpx
-from typing import Any, Literal
-from urllib.parse import urlencode, urlsplit
-from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse
