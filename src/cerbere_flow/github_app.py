@@ -253,62 +253,6 @@ def check_installation_repository(
 
 
 
-def list_installation_repositories(
-    config: GitHubAppConfig,
-    installation_id: int,
-    *,
-    client: httpx.Client | None = None,
-) -> list[dict[str, Any]]:
-    """List repositories granted to one validated installation, without user OAuth."""
-    if installation_id <= 0:
-        raise ValueError("Installation ID must be positive")
-    session, own_client = _client(client)
-    try:
-        token_data = _json(
-            session.post(
-                f"{API}/app/installations/{installation_id}/access_tokens",
-                headers=_headers(create_app_jwt(config)),
-            ),
-            "creating an installation token",
-            expected=(201,),
-        )
-        token = token_data.get("token")
-        if not isinstance(token, str) or not token:
-            raise RuntimeError("GitHub returned an incomplete installation token response")
-        headers = _headers(token)
-        repositories: list[dict[str, Any]] = []
-        for page in range(1, 101):
-            payload = _json(
-                session.get(
-                    f"{API}/installation/repositories",
-                    headers=headers,
-                    params={"per_page": 100, "page": page},
-                ),
-                "listing installation repositories",
-                expected=(200,),
-            )
-            batch = payload.get("repositories") or []
-            for item in batch:
-                if not isinstance(item, dict) or not isinstance(item.get("full_name"), str):
-                    continue
-                permissions = item.get("permissions")
-                permissions = permissions if isinstance(permissions, dict) else {}
-                repositories.append({
-                    "installation_id": installation_id,
-                    "full_name": item["full_name"],
-                    "private": bool(item.get("private")),
-                    "default_branch": item.get("default_branch"),
-                    "can_push": bool(permissions.get("push")),
-                })
-            if len(batch) < 100:
-                break
-        return repositories
-    except httpx.HTTPError as exc:
-        raise RuntimeError(f"GitHub App request failed ({exc.__class__.__name__})") from exc
-    finally:
-        if own_client:
-            session.close()
-
 def installation_url(config: GitHubAppConfig, state: str) -> str:
     """Build the GitHub App installation/configuration URL with a one-time state."""
     query_state = quote(state, safe="")
