@@ -506,16 +506,42 @@ function Dashboard() {
     setPrBusy(null);
   }
 
-  // Return from GitHub: finish the connection once, then resume the pull request if one was waiting.
+  // GitHub App setup callbacks are already verified and synchronized by the API.
+  // OAuth callbacks remain supported for the explicit "Sync repositories" action.
   useEffect(() => {
-    if (!ready || demo || githubReturn.current || params.get("gh_return") !== "1") return;
+    const installStatus = params.get("gh_install");
+    const isOAuthReturn = params.get("gh_return") === "1";
+    if (!ready || demo || githubReturn.current || (!installStatus && !isOAuthReturn)) return;
     githubReturn.current = true;
+
+    if (installStatus) {
+      const count = Number(params.get("gh_count") || "0");
+      const account = params.get("gh_account");
+      const auditId = params.get("gh_audit");
+      const error = params.get("gh_error");
+      router.replace("/dashboard?v=github");
+      void (async () => {
+        await loadGitHub();
+        if (installStatus !== "success") {
+          setFlash(error === "state_expired"
+            ? "GitHub installation was not linked to this session. Click Install GitHub App again to securely connect it."
+            : "GitHub installation could not be verified. Check the GitHub App setup URL and retry.");
+          return;
+        }
+        setFlash(`GrePurpl connected to GitHub${account ? ` (${account})` : ""}: ${count} repositories synchronized.`);
+        if (auditId) {
+          router.replace("/dashboard?v=verify");
+          await createDraftPr(auditId, true);
+        }
+      })();
+      return;
+    }
+
     const code = params.get("gh_code");
     const state = params.get("gh_state");
     router.replace("/dashboard?v=github");
     void (async () => {
-      // Installation without an authorization code: ask GitHub to confirm who is connecting.
-      if (!code || !state) return connectGitHub("authorize");
+      if (!code || !state) return setFlash("GitHub authorization was incomplete. Click Sync repositories and retry.");
       const result = await api<{ repositories: number; audit_id: string | null }>("/v1/github/complete", { method: "POST", body: JSON.stringify({ code, state }) });
       const detail = (result.data as { detail?: unknown } | null)?.detail;
       if (!result.ok || !result.data) return setFlash(typeof detail === "string" ? detail : "GitHub connection failed. Please retry.");
