@@ -32,11 +32,18 @@ class PullRequestResult:
     url: str
     number: int
     branch: str
+    draft: bool = True
 
 
 def _json(response: httpx.Response, what: str, *, ok: tuple[int, ...] = (200, 201)) -> Any:
     if response.status_code not in ok:
-        raise RuntimeError(f"GitHub API returned HTTP {response.status_code} while {what}")
+        try:
+            reason = f": {response.json()['message']}"
+        except (ValueError, KeyError, TypeError):
+            reason = ""
+        raise RuntimeError(
+            f"GitHub API returned HTTP {response.status_code} while {what}{reason}"
+        )
     return response.json()
 
 
@@ -140,23 +147,30 @@ def open_pull_request(
                 url=existing_pull["html_url"],
                 number=existing_pull["number"],
                 branch=branch,
+                draft=bool(existing_pull.get("draft", True)),
             )
 
-        pull = _json(
-            session.post(
-                f"{repo}/pulls",
-                headers=headers,
-                json={
-                    "title": "fix(security): upgrade vulnerable dependencies",
-                    "head": branch,
-                    "base": base,
-                    "body": build_pull_request_body(outcome),
-                    "draft": True,
-                },
-            ),
-            "opening the pull request",
+        request = {
+            "title": "fix(security): upgrade vulnerable dependencies",
+            "head": branch,
+            "base": base,
+            "body": build_pull_request_body(outcome),
+            "draft": True,
+        }
+        response = session.post(f"{repo}/pulls", headers=headers, json=request)
+        # Some plans refuse drafts on private repositories. A normal PR is still never merged.
+        if response.status_code == 422 and "draft pull requests are not supported" in (
+            response.text.lower()
+        ):
+            request["draft"] = False
+            response = session.post(f"{repo}/pulls", headers=headers, json=request)
+        pull = _json(response, "opening the pull request")
+        return PullRequestResult(
+            url=pull["html_url"],
+            number=pull["number"],
+            branch=branch,
+            draft=bool(request["draft"]),
         )
-        return PullRequestResult(url=pull["html_url"], number=pull["number"], branch=branch)
     except httpx.HTTPError as exc:
         raise RuntimeError(f"GitHub API request failed: {exc.__class__.__name__}") from exc
     finally:

@@ -8,7 +8,7 @@ import BranchedMenu from "../../landing/rb/BranchedMenu";
 import { agentImg } from "@/lib/agents";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
-import { SAMPLE, type Agent, type Audit, type Detail, type Diff, type Finding, type Message, type Report, type Schedule } from "./data";
+import { SAMPLE, type Agent, type Audit, type Detail, type Diff, type Finding, type Message, type Repo, type Report, type Schedule } from "./data";
 import { Explorer, Overview, Palette, rowsOf, SEV } from "./pro";
 import { clearScan, loadScan } from "@/lib/publicScan";
 import ScanArena from "./ScanArena";
@@ -132,12 +132,9 @@ function Dashboard() {
   const [flash, setFlash] = useState("");
   const [prBusy, setPrBusy] = useState<string | null>(null);
   const [prFor, setPrFor] = useState("");
-  const resumedGitHubSetup = useRef(false);
   const [prLinks, setPrLinks] = useState<Record<string, string>>({});
-  const [githubCheck, setGithubCheck] = useState<{
-    status: "idle" | "checking" | "connected" | "error";
-    message: string;
-  }>({ status: "idle", message: "" });
+  const [github, setGithub] = useState<{ configured: boolean; repositories: Repo[] } | null>(null);
+  const githubReturn = useRef(false);
   const [projects, setProjects] = useState<Detail[]>(demo ? SAMPLE.projects : []);
   const [query, setQuery] = useState("");
   const [palette, setPalette] = useState(false);
@@ -361,46 +358,26 @@ function Dashboard() {
     return r.ok;
   }
 
-  async function checkGitHubApp() {
-    if (demo) {
-      setGithubCheck({ status: "error", message: "Sign in and connect the API before checking GitHub." });
-      return;
-    }
-    setGithubCheck({ status: "checking", message: "Checking the GrePurpl GitHub App installation…" });
-    const result = await api<{
-      repository: string;
-      default_branch?: string | null;
-      permissions: { contents?: string | null; pull_requests?: string | null };
-    }>("/v1/github/app/check", {
-      method: "POST",
-      body: JSON.stringify({ repository_url: "https://github.com/christopherdikesa/grepurpl" }),
-    });
+  const loadGitHub = useCallback(async () => {
+    if (!safeSupabase()) return;
+    const result = await api<{ configured: boolean; repositories: Repo[] }>("/v1/github");
+    if (result.ok && result.data) setGithub(result.data);
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => void loadGitHub(), 0);
+    return () => window.clearTimeout(timer);
+  }, [ready, loadGitHub]);
+
+  async function connectGitHub(mode: "install" | "authorize") {
+    if (demo) return setFlash("Preview mode: connect the API to use this action.");
+    const result = await api<{ url: string }>("/v1/github/connect", { method: "POST", body: JSON.stringify({ mode }) });
+    if (result.ok && result.data?.url) return window.location.assign(result.data.url);
     const detail = (result.data as { detail?: unknown } | null)?.detail;
-    if (result.ok && result.data) {
-      const permissions = result.data.permissions;
-      setGithubCheck({
-        status: "connected",
-        message: `Connected to ${result.data.repository}. Contents: ${permissions.contents ?? "unknown"} · Pull requests: ${permissions.pull_requests ?? "unknown"}.`,
-      });
-    } else {
-      const validationMessage = Array.isArray(detail)
-        ? detail.map((item) => {
-            if (!item || typeof item !== "object") return String(item);
-            const issue = item as { loc?: unknown[]; msg?: unknown };
-            const location = Array.isArray(issue.loc) ? issue.loc.map(String).join(".") : "request";
-            return `${location}: ${String(issue.msg ?? "Invalid value")}`;
-          }).join("; ")
-        : detail && typeof detail === "object"
-          ? JSON.stringify(detail)
-          : typeof detail === "string" ? detail : "";
-      const message = result.status === 0
-        ? "The API could not be reached."
-        : validationMessage || `GitHub connection check failed (${result.status}).`;
-      setGithubCheck({ status: "error", message });
-    }
+    setFlash(typeof detail === "string" ? detail : "Could not reach GitHub. Please retry.");
   }
 
-  async function createDraftPr(auditId: string) {
+  async function createDraftPr(auditId: string, resumed = false) {
     if (demo) {
       setFlash("Sign in and connect the API before creating a pull request.");
       return;
@@ -414,7 +391,7 @@ function Dashboard() {
     const detail = (queued.data as { detail?: unknown } | null)?.detail;
     if (!queued.ok || !queued.data?.job_id) {
       if (
-        detail && typeof detail === "object" &&
+        !resumed && detail && typeof detail === "object" &&
         "code" in detail && detail.code === "github_app_installation_required" &&
         "install_url" in detail && typeof detail.install_url === "string"
       ) {
@@ -437,6 +414,7 @@ function Dashboard() {
     const jobId = queued.data.job_id;
     setFlash("Remediation queued. GrePurpl is preparing and verifying the patch…");
     let failures = 0;
+    let waiting = 0;
     for (let attempt = 0; attempt < 450; attempt += 1) {
       await new Promise<void>((resolve) => window.setTimeout(() => resolve(), 2000));
       const status = await api<{
@@ -475,24 +453,41 @@ function Dashboard() {
         setPrBusy(null);
         return;
       }
+      waiting = status.data.status === "queued" ? waiting + 1 : 0;
       setFlash(status.data.status === "queued"
-        ? "Remediation queued. Waiting for a worker…"
+        ? waiting > 60
+          ? "Still waiting for the remediation worker. Check that the “GrePurpl Remediation Worker” workflow is running in GitHub Actions."
+          : "Remediation queued. Waiting for a worker…"
         : "Preparing verified patch. Re-auditing changes before creating the Draft PR…");
     }
     setFlash("Remediation is taking longer than expected. It continues in the background; check this audit again shortly.");
     setPrBusy(null);
   }
 
-  // The resume action is intentionally one-shot and guarded by resumedGitHubSetup.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Return from GitHub: finish the connection once, then resume the pull request if one was waiting.
   useEffect(() => {
-    const setup = params.get("github_installation");
-    const auditId = params.get("audit_id");
-    if (setup !== "success" || !auditId || resumedGitHubSetup.current) return;
-    resumedGitHubSetup.current = true;
-    void createDraftPr(auditId);
-    router.replace("/dashboard?v=verify");
-  }, [params, router]);
+    if (!ready || demo || githubReturn.current || params.get("gh_return") !== "1") return;
+    githubReturn.current = true;
+    const code = params.get("gh_code");
+    const state = params.get("gh_state");
+    router.replace("/dashboard?v=github");
+    void (async () => {
+      // Installation without an authorization code: ask GitHub to confirm who is connecting.
+      if (!code || !state) return connectGitHub("authorize");
+      const result = await api<{ repositories: number; audit_id: string | null }>("/v1/github/complete", { method: "POST", body: JSON.stringify({ code, state }) });
+      const detail = (result.data as { detail?: unknown } | null)?.detail;
+      if (!result.ok || !result.data) return setFlash(typeof detail === "string" ? detail : "GitHub connection failed. Please retry.");
+      await loadGitHub();
+      if (result.data.audit_id) {
+        router.replace("/dashboard?v=verify");
+        await createDraftPr(result.data.audit_id, true);
+      } else {
+        setFlash(result.data.repositories ? `GitHub connected: ${result.data.repositories} repositories.` : "No repository yet. Install the GitHub App on your account, then sync.");
+      }
+    })();
+    // One-shot, guarded by githubReturn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, params]);
 
   async function startScan(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -526,6 +521,11 @@ function Dashboard() {
     if (ok) router.push("/dashboard?v=audits");
   }
 
+  async function scanRepository(fullName: string, engines: string[] = ENGINES.map(([engine]) => engine)) {
+    if (!engines.length) return setFlash("Choose at least one check.");
+    if (await act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(fullName), engines }) }, "Scan queued. It appears below as it runs.")) router.push("/dashboard?v=audits");
+  }
+
   async function upload(file: File, engines: string[]) {
     if (!engines.length) return setFlash("Choose at least one check.");
     if (file.size > 50_000_000) return setFlash("This archive is over the 50 MB limit.");
@@ -551,7 +551,7 @@ function Dashboard() {
 
   const latest = detail && detail.id === openId ? detail : null;
 
-  const scanForm = <ScanForm engines={ENGINES} onSubmit={startScan} onUpload={upload} />;
+  const scanForm = <ScanForm engines={ENGINES} onSubmit={startScan} onUpload={upload} repositories={github?.repositories ?? []} onPick={scanRepository} onConnect={github?.configured ? () => go("github") : undefined} />;
 
   const list = (rows: Audit[], allowRescan = false) => rows.length === 0 ? <p>No scan yet.</p> : (
     <ul className="rows">{rows.map((a) => {
@@ -692,8 +692,12 @@ function Dashboard() {
   views.evidence = <section className="panel"><h2>Exportable evidence</h2><p>Export the stored report, findings and before/after comparison for an individual audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{a.audit_id} · {date(a.created_at)}</small></span><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>Download evidence</button></li>)}</ul> : <p>No completed audit evidence is available yet.</p>}</section>;
   views["team-access"] = <section className="panel"><h2>Team and access</h2><p>Current authenticated identity and session controls.</p><p><b>{email || "Authenticated user"}</b></p><p>Multi-member invitations and role-based workspace membership are not enabled by the current identity schema. This page will not claim to manage seats it cannot enforce.</p><button className="b ghost" onClick={signOut}>Sign out</button></section>;
   views.billing = <section className="panel"><h2>Billing and plan</h2><p>Billing is not connected to a payment provider in this deployment. No subscription, invoice or payment status is fabricated.</p><Link className="b" href="/pricing">View available plans</Link></section>;
-  views.github = <section className="panel"><h2>GitHub</h2><p>GrePurpl resolves the GitHub App installation from each repository owner. Scanning a public repository does not require installation.</p><p>When you request a draft PR, GrePurpl checks access and redirects you to GitHub only if installation or repository access must be configured.</p><div className="line"><button className="b" disabled={githubCheck.status === "checking" || demo} onClick={() => void checkGitHubApp()}>{githubCheck.status === "checking" ? "Checking…" : "Test pilot repository connection"}</button></div>{githubCheck.message && <p role="status" data-status={githubCheck.status}>{githubCheck.message}</p>}<p>Installation permissions are checked again before every remediation. GrePurpl never merges automatically.</p><Link href="/docs">GitHub setup guide</Link></section>;
-  views["github-actions"] = <section className="panel"><h2>GitHub Actions</h2><p>Run GrePurpl security checks in your pull request workflow.</p><pre>{"jobs:\\n  grepurpl:\\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre><Link href="/docs">Workflow setup guide</Link></section>;
+  views.github = <section className="panel"><h2>GitHub</h2><p>Install the GitHub App once, then scan your repositories and receive fixes as draft pull requests. You review and merge them yourself.</p>
+    {github && !github.configured ? <p role="status">GitHub connection is not configured on this server yet.</p> : <>
+      <div className="line"><button className="b" disabled={demo} onClick={() => void connectGitHub("install")}>Install GitHub App</button><button className="b ghost" disabled={demo} onClick={() => void connectGitHub("authorize")}>Sync repositories</button></div>
+      {github?.repositories.length ? <ul className="rows">{github.repositories.map((r) => <li key={r.full_name} className="line between"><span><b>{r.full_name}</b><small>{r.private ? "private" : "public"}{r.can_push ? "" : " · read only"}</small></span><button className="b ghost" onClick={() => void scanRepository(r.full_name)}>Scan</button></li>)}</ul> : <p>No connected repository yet.</p>}</>}
+    <Link href="/docs">GitHub setup guide</Link></section>;
+  views["github-actions"] = <section className="panel"><h2>GitHub Actions</h2><p>Run GrePurpl security checks in your pull request workflow.</p><pre>{"jobs:\n  grepurpl:\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre><Link href="/docs">Workflow setup guide</Link></section>;
   views.mcp = <section className="panel"><h2>MCP</h2><p>Connect your local coding agent to GrePurpl.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">MCP setup guide</Link></section>;
   views.repositories = <section className="panel"><h2>Connected repositories</h2><p>Repositories with scans are listed in Projects. Dedicated connection management is not implemented yet.</p><button className="b" onClick={() => go("audits")}>Open projects</button></section>;
   const current = view === "audit" ? "audits" : view;

@@ -1,0 +1,206 @@
+"""GitHub App connection, repository list and draft-PR remediation routes."""
+from __future__ import annotations
+
+import hashlib
+import secrets
+from collections.abc import Callable, Mapping
+from typing import Any, Literal
+from urllib.parse import urlencode, urlsplit
+from uuid import UUID
+
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
+
+from cerbere_flow.github_app import (
+    GitHubAppConfig,
+    authorize_url,
+    check_installation_repository,
+    get_repository_installation,
+    installation_url,
+    list_user_repositories,
+    public_check_result,
+)
+from cerbere_flow.jobs import QuotaExceeded
+from cerbere_flow.repository import parse_public_github_url
+
+
+class GitHubAppCheckRequest(BaseModel):
+    repository_url: str = Field(min_length=1, max_length=2048)
+
+
+class GitHubConnectRequest(BaseModel):
+    mode: Literal["install", "authorize"] = "install"
+
+
+class GitHubCompleteRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=256)
+    state: str = Field(min_length=32, max_length=256)
+
+
+def _hash(state: str) -> str:
+    return hashlib.sha256(state.encode("utf-8")).hexdigest()
+
+
+def register_github_routes(
+    app: FastAPI,
+    actor_dependency: Callable[..., str],
+    *,
+    config: GitHubAppConfig | None,
+    installations: Any,
+    jobs: Any,
+    audits: Any,
+    env: Mapping[str, str],
+) -> None:
+    def signed_in(actor_id: str = Depends(actor_dependency)) -> str:
+        owner = actor_id.strip()
+        if not owner:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        return owner
+
+    def configured() -> GitHubAppConfig:
+        if config is None:
+            raise HTTPException(status_code=503, detail="GitHub App is not configured")
+        return config
+
+    def connectable() -> GitHubAppConfig:
+        app_config = configured()
+        if not app_config.can_connect_users:
+            raise HTTPException(
+                status_code=503,
+                detail="Set GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET on the API.",
+            )
+        return app_config
+
+    def new_url(mode: str, actor_id: str, audit_id: UUID | None = None) -> str:
+        app_config = connectable()
+        state = secrets.token_urlsafe(32)
+        installations.create_state(_hash(state), actor_id, audit_id)
+        build = installation_url if mode == "install" else authorize_url
+        return build(app_config, state)
+
+    @app.get("/v1/github")
+    def github_status(actor_id: str = Depends(signed_in)) -> dict[str, object]:
+        if config is None or not config.can_connect_users:
+            return {"configured": False, "repositories": []}
+        return {"configured": True, "repositories": installations.list_repositories(actor_id)}
+
+    @app.post("/v1/github/connect")
+    def github_connect(
+        body: GitHubConnectRequest, actor_id: str = Depends(signed_in)
+    ) -> dict[str, str]:
+        return {"url": new_url(body.mode, actor_id)}
+
+    @app.get("/v1/github/app/callback")
+    def github_app_callback(
+        code: str | None = Query(default=None, max_length=256),
+        state: str | None = Query(default=None, max_length=256),
+    ) -> RedirectResponse:
+        """Send the browser back to the dashboard.
+
+        Nothing is linked here: the signed-in dashboard must complete the connection,
+        so a link prepared by someone else cannot attach your repositories to them.
+        """
+        frontend = env.get("GREPURPL_FRONTEND_URL", "").strip().rstrip("/")
+        parsed = urlsplit(frontend)
+        if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1"}:
+            raise HTTPException(status_code=503, detail="GREPURPL_FRONTEND_URL is not configured")
+        query = {"v": "github", "gh_return": "1"}
+        if code and state:
+            query |= {"gh_code": code, "gh_state": state}
+        return RedirectResponse(f"{frontend}/dashboard?{urlencode(query)}", status_code=303)
+
+    @app.post("/v1/github/complete")
+    def github_complete(
+        body: GitHubCompleteRequest, actor_id: str = Depends(signed_in)
+    ) -> dict[str, object]:
+        app_config = connectable()
+        pending = installations.consume_state(_hash(body.state), actor_id)
+        if pending is None:
+            raise HTTPException(status_code=400, detail="This GitHub link expired. Connect again.")
+        try:
+            repositories = list_user_repositories(app_config, body.code)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        installations.replace_repositories(actor_id, repositories)
+        audit_id = pending.get("audit_id")
+        return {
+            "repositories": len(repositories),
+            "audit_id": str(audit_id) if audit_id else None,
+        }
+
+    @app.post("/v1/github/app/check")
+    def check_github_app(
+        body: GitHubAppCheckRequest, actor_id: str = Depends(signed_in)
+    ) -> dict[str, object]:
+        app_config = configured()
+        try:
+            repository = parse_public_github_url(body.repository_url)
+            linked = installations.find_repository(actor_id, repository.full_name)
+            if linked is None:
+                raise HTTPException(status_code=404, detail="Connect this repository first.")
+            result = check_installation_repository(
+                app_config, repository.full_name, int(linked["installation_id"])
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return public_check_result(result)
+
+    @app.post("/v1/audits/{audit_id}/remediation/pr", status_code=202)
+    def propose_remediation_pr(
+        audit_id: UUID, actor_id: str = Depends(signed_in)
+    ) -> dict[str, object]:
+        """Queue verified remediation; the dedicated worker creates the draft PR."""
+        app_config = configured()
+        source = audits.get_remediation_source(audit_id, actor_id=actor_id)
+        if source is None:
+            raise HTTPException(status_code=404, detail="Completed audit not found")
+        if source.get("source_kind") != "github" or not isinstance(source.get("source_ref"), str):
+            raise HTTPException(
+                status_code=422,
+                detail="Automatic pull requests are available only for GitHub repository audits",
+            )
+        try:
+            repository = parse_public_github_url(source["source_ref"])
+            linked = installations.find_repository(actor_id, repository.full_name)
+            if linked is None:
+                installed = get_repository_installation(app_config, repository.full_name)
+                mode = "install" if installed is None else "authorize"
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "github_app_installation_required",
+                        "message": (
+                            "Connect GitHub and give GrePurpl access to "
+                            f"{repository.full_name}, then retry."
+                        ),
+                        "install_url": new_url(mode, actor_id, audit_id),
+                    },
+                )
+            if not linked["can_push"]:
+                raise HTTPException(
+                    status_code=403,
+                    detail="You need write access to this repository to open a pull request.",
+                )
+            job = jobs.enqueue(audit_id=audit_id, actor_id=actor_id)
+        except QuotaExceeded as exc:
+            raise HTTPException(
+                status_code=429, detail="You already have three active remediation jobs."
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return {"job_id": job["job_id"], "status": job["status"]}
+
+    @app.get("/v1/remediation/jobs/{job_id}")
+    def get_remediation_job(
+        job_id: UUID, actor_id: str = Depends(signed_in)
+    ) -> dict[str, object]:
+        """Return an actor-scoped remediation job status and its final result."""
+        job = jobs.get(job_id, actor_id=actor_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Remediation job not found")
+        return dict(job)

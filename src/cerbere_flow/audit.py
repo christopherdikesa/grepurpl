@@ -384,10 +384,15 @@ def audit_repository_and_domain(
     rules_path: Path,
     workspace_parent: Path | None = None,
     engines: tuple[str, ...] = ALL_ENGINES,
+    token: str | None = None,
 ) -> AuditReport:
     """Run source and external-surface assessments as one correlated report."""
     code_report = audit_public_repository(
-        repository_url, rules_path=rules_path, workspace_parent=workspace_parent, engines=engines
+        repository_url,
+        rules_path=rules_path,
+        workspace_parent=workspace_parent,
+        engines=engines,
+        token=token,
     )
     domain_report = audit_domain(domain_url)
     combined_engines = code_report.engines + domain_report.engines
@@ -437,13 +442,16 @@ def audit_public_repository(
     rules_path: Path,
     workspace_parent: Path | None = None,
     engines: tuple[str, ...] = ALL_ENGINES,
+    token: str | None = None,
 ) -> AuditReport:
-    """Run static-only checks on a public GitHub repository snapshot."""
+    """Run static-only checks on a GitHub snapshot; private ones need a read token."""
     repository = parse_public_github_url(url)
     rules, digest = _validated_rules(rules_path)
     with tempfile.TemporaryDirectory(dir=workspace_parent) as temporary:
         workspace = Path(temporary) / "source"
-        retrieved = fetch_public_repository(repository, workspace)
+        retrieved = fetch_public_repository(
+            repository, workspace, token=token, allow_private=token is not None
+        )
         return _assess(
             source_kind="github",
             workspace=workspace,

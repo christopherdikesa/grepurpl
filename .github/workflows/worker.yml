@@ -57,11 +57,18 @@ jobs:
         env:
           CERBERE_DATABASE_URL: ${{ secrets.CERBERE_DATABASE_URL }}
           GITHUB_TOKEN: ${{ secrets.SCAN_GITHUB_TOKEN }}
+          # Needed to scan private repositories that users connected through the App.
+          GITHUB_APP_ID: ${{ secrets.GRE_PURPL_APP_ID }}
+          GITHUB_APP_PRIVATE_KEY: ${{ secrets.GRE_PURPL_APP_PRIVATE_KEY }}
+          GITHUB_APP_SLUG: ${{ secrets.GRE_PURPL_APP_SLUG }}
         run: |
           docker run --rm \
             --entrypoint cerbere-worker \
             -e CERBERE_DATABASE_URL \
             -e GITHUB_TOKEN \
+            -e GITHUB_APP_ID \
+            -e GITHUB_APP_PRIVATE_KEY \
+            -e GITHUB_APP_SLUG \
             grepurpl-worker:latest \
             --rules rules/semgrep.yml \
             --once

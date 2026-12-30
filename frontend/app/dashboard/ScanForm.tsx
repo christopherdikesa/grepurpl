@@ -8,9 +8,13 @@ type Props = {
   engines: string[][];
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   onUpload: (file: File, engines: string[]) => void;
+  repositories: { full_name: string; private: boolean }[];
+  onPick: (fullName: string, engines: string[]) => void;
+  onConnect?: () => void;
 };
 
-export default function ScanForm({ engines, onSubmit, onUpload }: Props) {
+export default function ScanForm({ engines, onSubmit, onUpload, repositories, onPick, onConnect }: Props) {
+  const [filter, setFilter] = useState("");
   const all = engines.map(([id]) => id);
   const [target, setTarget] = useState("repository");
   const [alsoDomain, setAlsoDomain] = useState(false);
@@ -30,6 +34,27 @@ export default function ScanForm({ engines, onSubmit, onUpload }: Props) {
         <h2>Start a security assessment</h2>
         <p>Inspect a codebase or assess the public web surface of a domain.</p>
       </div>
+      {isRepo && onConnect && (
+        <div className="scan-block">
+          {repositories.length ? (
+            <>
+              <label className="scan-field">Your GitHub repositories
+                <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search a repository" />
+              </label>
+              <ul className="rows" style={{ maxHeight: 240, overflowY: "auto" }}>
+                {repositories.filter((r) => r.full_name.toLowerCase().includes(filter.toLowerCase())).map((r) => (
+                  <li key={r.full_name} className="line between">
+                    <span><b>{r.full_name}</b><small>{r.private ? "private" : "public"}</small></span>
+                    <button type="button" className="b ghost" onClick={() => onPick(r.full_name, selected)}>Scan</button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <div className="line between"><span>Pick a repository without copying its link.</span><button type="button" className="b ghost" onClick={onConnect}>Connect GitHub</button></div>
+          )}
+        </div>
+      )}
       <form onSubmit={onSubmit}>
         <div className="scan-block">
           <div className="scan-main">

@@ -1,4 +1,4 @@
-"""Private persistence for one-time GitHub App setup callbacks and installations."""
+"""Which GitHub repositories each signed-in user has proven access to."""
 from __future__ import annotations
 
 from typing import Any
@@ -7,63 +7,78 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import dict_row
 
+# Access is re-proven through GitHub after this delay, so removed members lose it.
+_FRESH = "synced_at > now() - interval '7 days'"
+
 
 class GitHubInstallationStore:
-    """Store actor-scoped installation mappings and short-lived callback state."""
+    """Actor-scoped repository access and one-time connection states."""
 
     def __init__(self, dsn: str) -> None:
         self._dsn = dsn
 
-    def create_pending_setup(
-        self,
-        *,
-        state_hash: str,
-        actor_id: str,
-        repository: str,
-        audit_id: str,
-    ) -> None:
-        owner, name = repository.split("/", 1)
+    def create_state(self, state_hash: str, actor_id: str, audit_id: UUID | None) -> None:
         with psycopg.connect(self._dsn) as connection:
+            connection.execute("DELETE FROM github_connect_states WHERE expires_at < now()")
             connection.execute(
                 """
-                INSERT INTO github_app_setup_states
-                    (state_hash, actor_id, repository_owner, repository_name, audit_id, expires_at)
-                VALUES (%s, %s, %s, %s, %s, now() + interval '15 minutes')
+                INSERT INTO github_connect_states (state_hash, actor_id, audit_id, expires_at)
+                VALUES (%s, %s, %s, now() + interval '15 minutes')
                 """,
-                (state_hash, actor_id, owner, name, UUID(audit_id)),
+                (state_hash, actor_id, audit_id),
             )
 
-    def consume_pending_setup(self, state_hash: str) -> dict[str, Any] | None:
-        """Atomically consume a valid, unexpired callback state exactly once."""
+    def consume_state(self, state_hash: str, actor_id: str) -> dict[str, Any] | None:
+        """Single use, and only by the user who started the connection."""
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
             row = connection.execute(
                 """
-                DELETE FROM github_app_setup_states
-                WHERE state_hash = %s AND expires_at > now()
-                RETURNING actor_id, repository_owner, repository_name, audit_id
+                DELETE FROM github_connect_states
+                WHERE state_hash = %s AND actor_id = %s AND expires_at > now()
+                RETURNING audit_id
                 """,
-                (state_hash,),
+                (state_hash, actor_id),
             ).fetchone()
-        return dict(row) if row is not None else None
+        return None if row is None else dict(row)
 
-    def save_installation(
-        self,
-        *,
-        actor_id: str,
-        account_login: str,
-        account_id: int,
-        installation_id: int,
-    ) -> None:
-        with psycopg.connect(self._dsn) as connection:
+    def replace_repositories(self, actor_id: str, repositories: list[dict[str, Any]]) -> None:
+        with psycopg.connect(self._dsn) as connection, connection.transaction():
             connection.execute(
-                """
-                INSERT INTO github_app_installations
-                    (actor_id, account_login, account_id, installation_id, updated_at)
-                VALUES (%s, %s, %s, %s, now())
-                ON CONFLICT (actor_id, account_login) DO UPDATE SET
-                    account_id = EXCLUDED.account_id,
-                    installation_id = EXCLUDED.installation_id,
-                    updated_at = now()
-                """,
-                (actor_id, account_login, account_id, installation_id),
+                "DELETE FROM github_user_repositories WHERE actor_id = %s", (actor_id,)
             )
+            for repo in repositories:
+                connection.execute(
+                    """
+                    INSERT INTO github_user_repositories
+                        (actor_id, full_name, installation_id, private, default_branch, can_push)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (actor_id, full_name) DO NOTHING
+                    """,
+                    (
+                        actor_id,
+                        repo["full_name"],
+                        repo["installation_id"],
+                        repo["private"],
+                        repo["default_branch"],
+                        repo["can_push"],
+                    ),
+                )
+
+    def list_repositories(self, actor_id: str) -> list[dict[str, Any]]:
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            rows = connection.execute(
+                "SELECT full_name, private, default_branch, can_push "
+                f"FROM github_user_repositories WHERE actor_id = %s AND {_FRESH} "
+                "ORDER BY lower(full_name)",
+                (actor_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def find_repository(self, actor_id: str, full_name: str) -> dict[str, Any] | None:
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            row = connection.execute(
+                "SELECT installation_id, private, can_push FROM github_user_repositories "
+                f"WHERE actor_id = %s AND lower(full_name) = lower(%s) AND {_FRESH}",
+                (actor_id, full_name),
+            ).fetchone()
+        return None if row is None else dict(row)

@@ -86,7 +86,8 @@ def setup_worker(monkeypatch, tmp_path: Path, *, ready: bool = True):
     monkeypatch.setattr(
         worker, "open_pull_request",
         lambda *args, **kwargs: SimpleNamespace(
-            url="https://github.com/octo/demo/pull/12", number=12, branch="cerbere/fix-demo"
+            url="https://github.com/octo/demo/pull/12", number=12,
+            branch="cerbere/fix-demo", draft=True
         ),
     )
     return jobs, audits, rules

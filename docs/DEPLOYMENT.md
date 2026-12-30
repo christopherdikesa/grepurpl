@@ -78,3 +78,16 @@ disabled until the complete Phase 1 deployment gates in
 ## Domain ownership and badge deployment gates
 
 The API and worker must be able to reach `cloudflare-dns.com` over HTTPS, verified public domains over HTTPS, `api.github.com`, and `raw.githubusercontent.com`. The worker must retain its existing host-level egress restrictions; never treat DNS preflight as an SSRF boundary. Validate both TXT and `/.well-known/` challenges against a real PostgreSQL instance, including ownership loss between queueing and worker execution. The dashboard does not yet provide the ownership flow. Put shared rate limits on `/v1/ownership/verify`, `/v1/badges`, `/v1/badges/{id}` and `/v1/badges/{id}.svg` before public launch. Configure both signing-key paths and publish the matching public key out of band as well as through the API endpoint.
+
+## Connecting GitHub (repository picker and draft PRs)
+
+1. Apply `migrations/008_github_user_repositories.sql`.
+2. In the GitHub App settings:
+   - Callback URL and Setup URL: `https://YOUR-API/v1/github/app/callback`. If "Request user authorization (OAuth) during installation" is enabled, only the Callback URL applies.
+   - Generate a client secret.
+   - Repository permissions: Contents read and write, Pull requests read and write, Metadata read.
+3. On the API set `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` and `GREPURPL_FRONTEND_URL`.
+4. Optional, to start workers at once instead of waiting for cron: `GREPURPL_ACTIONS_TOKEN` (fine-grained token, Actions read and write on this repository only) and `GREPURPL_ACTIONS_REPOSITORY=owner/name`.
+5. To scan private repositories the audit worker also receives `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` and `GITHUB_APP_SLUG`. This replaces the earlier rule that it holds no App credentials: it only requests read-only, single-repository tokens, but the private key itself is powerful. Remove those three variables to keep the worker public-only.
+
+Repository access expires after 7 days; "Sync repositories" renews it.

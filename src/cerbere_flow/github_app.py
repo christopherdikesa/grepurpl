@@ -21,6 +21,13 @@ class GitHubAppConfig:
     app_id: str
     private_key: str
     app_slug: str
+    # OAuth credentials of the same GitHub App: they prove which GitHub user is connecting.
+    client_id: str = ""
+    client_secret: str = ""
+
+    @property
+    def can_connect_users(self) -> bool:
+        return bool(self.client_id and self.client_secret)
 
     @classmethod
     def from_env(cls, environ: dict[str, str]) -> GitHubAppConfig | None:
@@ -35,7 +42,13 @@ class GitHubAppConfig:
             )
         if not app_slug.replace("-", "").isalnum():
             raise RuntimeError("GITHUB_APP_SLUG must be a valid GitHub App slug")
-        return cls(app_id=app_id, private_key=private_key, app_slug=app_slug)
+        return cls(
+            app_id=app_id,
+            private_key=private_key,
+            app_slug=app_slug,
+            client_id=environ.get("GITHUB_APP_CLIENT_ID", "").strip(),
+            client_secret=environ.get("GITHUB_APP_CLIENT_SECRET", "").strip(),
+        )
 
 
 def create_app_jwt(config: GitHubAppConfig, *, now: int | None = None) -> str:
@@ -219,3 +232,110 @@ def installation_url(config: GitHubAppConfig, state: str) -> str:
 def public_check_result(result: dict[str, Any]) -> dict[str, Any]:
     """Strip the short-lived installation token before a response is serialized."""
     return {key: value for key, value in result.items() if not key.startswith("_")}
+
+
+def authorize_url(config: GitHubAppConfig, state: str) -> str:
+    """URL where a GitHub user proves their identity to this App."""
+    return (
+        "https://github.com/login/oauth/authorize"
+        f"?client_id={quote(config.client_id, safe='')}&state={quote(state, safe='')}"
+    )
+
+
+def list_user_repositories(
+    config: GitHubAppConfig, code: str, *, client: httpx.Client | None = None
+) -> list[dict[str, Any]]:
+    """Exchange a one-time OAuth code and list what this GitHub user can really access.
+
+    Only repositories that are both in an installation of this App and visible to the
+    user are returned. The user token is used here and then discarded.
+    """
+    session, own_client = _client(client)
+    try:
+        exchanged = _json(
+            session.post(
+                "https://github.com/login/oauth/access_token",
+                headers={"Accept": "application/json"},
+                data={
+                    "client_id": config.client_id,
+                    "client_secret": config.client_secret,
+                    "code": code,
+                },
+            ),
+            "authorizing the GitHub user",
+            expected=(200,),
+        )
+        token = exchanged.get("access_token")
+        if not isinstance(token, str) or not token:
+            raise RuntimeError("GitHub refused the authorization. Connect GitHub again.")
+        headers = _headers(token)
+
+        def pages(url: str, key: str, action: str) -> list[dict[str, Any]]:
+            items: list[dict[str, Any]] = []
+            for page in range(1, 11):
+                payload = _json(
+                    session.get(url, headers=headers, params={"per_page": 100, "page": page}),
+                    action,
+                    expected=(200,),
+                )
+                batch = payload.get(key) or []
+                items.extend(batch)
+                if len(batch) < 100:
+                    break
+            return items
+
+        found: list[dict[str, Any]] = []
+        installations = pages(f"{API}/user/installations", "installations", "listing installations")
+        for installation in installations:
+            installation_id = int(installation["id"])
+            for repo in pages(
+                f"{API}/user/installations/{installation_id}/repositories",
+                "repositories",
+                "listing repositories",
+            ):
+                found.append(
+                    {
+                        "installation_id": installation_id,
+                        "full_name": str(repo["full_name"]),
+                        "private": bool(repo.get("private")),
+                        "default_branch": repo.get("default_branch"),
+                        "can_push": bool((repo.get("permissions") or {}).get("push")),
+                    }
+                )
+        return found
+    except httpx.HTTPError as exc:
+        raise RuntimeError(f"GitHub App request failed ({exc.__class__.__name__})") from exc
+    finally:
+        if own_client:
+            session.close()
+
+
+def read_only_token(
+    config: GitHubAppConfig,
+    repository: str,
+    installation_id: int,
+    *,
+    client: httpx.Client | None = None,
+) -> str:
+    """Mint a token limited to reading the contents of one repository."""
+    _, name = _split_repository(repository)
+    session, own_client = _client(client)
+    try:
+        data = _json(
+            session.post(
+                f"{API}/app/installations/{installation_id}/access_tokens",
+                headers=_headers(create_app_jwt(config)),
+                json={"repositories": [name], "permissions": {"contents": "read"}},
+            ),
+            "exchanging the installation token",
+            expected=(201,),
+        )
+        token = data.get("token")
+        if not isinstance(token, str) or not token:
+            raise RuntimeError("GitHub returned an incomplete installation token response")
+        return token
+    except httpx.HTTPError as exc:
+        raise RuntimeError(f"GitHub App request failed ({exc.__class__.__name__})") from exc
+    finally:
+        if own_client:
+            session.close()
