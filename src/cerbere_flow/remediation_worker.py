@@ -125,7 +125,11 @@ def process_next_job(
         LOGGER.info("remediation job %s completed for audit %s", job_id, audit_id)
     except Exception as exc:
         LOGGER.exception("remediation job %s failed for audit %s", job_id, audit_id)
-        jobs.fail(job_id, _error(exc))
+        message = _error(exc)
+        jobs.fail(job_id, message)
+        # Shown as a red annotation on the GitHub Actions run.
+        flat = " ".join(message.split()).replace("%", "%25")
+        print(f"::error title=Remediation failed::{flat}", flush=True)
     finally:
         heartbeat_stop.set()
         heartbeat_thread.join(timeout=2)
