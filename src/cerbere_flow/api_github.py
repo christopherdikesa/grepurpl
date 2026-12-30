@@ -20,7 +20,9 @@ from cerbere_flow.github_app import (
     get_repository_installation,
     installation_is_active,
     installation_url,
+    list_installation_repositories,
     list_user_repositories,
+    get_installation,
     public_check_result,
 )
 from cerbere_flow.jobs import QuotaExceeded
@@ -75,7 +77,12 @@ def register_github_routes(
         return app_config
 
     def new_url(mode: str, actor_id: str, audit_id: UUID | None = None) -> str:
-        app_config = connectable()
+        app_config = configured()
+        if mode == "authorize" and not app_config.can_connect_users:
+            raise HTTPException(
+                status_code=503,
+                detail="Set GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET on the API.",
+            )
         state = secrets.token_urlsafe(32)
         installations.create_state(_hash(state), actor_id, audit_id)
         build = installation_url if mode == "install" else authorize_url
@@ -83,7 +90,7 @@ def register_github_routes(
 
     @app.get("/v1/github")
     def github_status(actor_id: str = Depends(signed_in)) -> dict[str, object]:
-        if config is None or not config.can_connect_users:
+        if config is None:
             return {
                 "configured": False,
                 "installed": False,
@@ -239,21 +246,47 @@ def register_github_routes(
 
     @app.get("/v1/github/app/callback")
     def github_app_callback(
+        installation_id: int | None = Query(default=None, gt=0),
+        setup_action: str | None = Query(default=None, max_length=32),
         code: str | None = Query(default=None, max_length=256),
         state: str | None = Query(default=None, max_length=256),
     ) -> RedirectResponse:
-        """Send the browser back to the dashboard.
-
-        Nothing is linked here: the signed-in dashboard must complete the connection,
-        so a link prepared by someone else cannot attach your repositories to them.
-        """
+        """Complete GitHub App installation callbacks and preserve the OAuth callback."""
         frontend = env.get("GREPURPL_FRONTEND_URL", "").strip().rstrip("/")
         parsed = urlsplit(frontend)
         if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1"}:
             raise HTTPException(status_code=503, detail="GREPURPL_FRONTEND_URL is not configured")
-        query = {"v": "github", "gh_return": "1"}
-        if code and state:
-            query |= {"gh_code": code, "gh_state": state}
+
+        query: dict[str, str] = {"v": "github"}
+        if installation_id is not None:
+            if config is None or not state:
+                query.update({"gh_install": "error", "gh_error": "missing_state"})
+            else:
+                pending = installations.consume_state_for_callback(_hash(state))
+                if pending is None:
+                    query.update({"gh_install": "error", "gh_error": "state_expired"})
+                else:
+                    try:
+                        # Never trust the callback's installation ID without checking its owner App.
+                        installation = get_installation(config, installation_id)
+                        repositories = list_installation_repositories(config, installation_id)
+                        installations.merge_installation_repositories(
+                            str(pending["actor_id"]), installation_id, repositories
+                        )
+                        query.update({
+                            "gh_install": "success",
+                            "gh_count": str(len(repositories)),
+                            "gh_account": str((installation.get("account") or {}).get("login", "")),
+                        })
+                        if pending.get("audit_id"):
+                            query["gh_audit"] = str(pending["audit_id"])
+                    except (RuntimeError, ValueError, KeyError):
+                        query.update({"gh_install": "error", "gh_error": "verification_failed"})
+        elif code and state:
+            # OAuth callback retained for users who explicitly choose Sync repositories.
+            query.update({"gh_return": "1", "gh_code": code, "gh_state": state})
+        else:
+            query.update({"gh_install": "error", "gh_error": "missing_callback_parameters"})
         return RedirectResponse(f"{frontend}/dashboard?{urlencode(query)}", status_code=303)
 
     @app.post("/v1/github/complete")
