@@ -396,11 +396,10 @@ function Dashboard() {
       );
       if (cancelled) return;
       if (result.ok && result.data) setGithubActivity(result.data);
-      else setFlash(
-        typeof (result.data as { detail?: unknown } | null)?.detail === "string"
-          ? String((result.data as { detail: string }).detail)
-          : "Could not load GitHub activity for this repository.",
-      );
+      else {
+        const detail = (result.data as unknown as { detail?: unknown } | null)?.detail;
+        setFlash(typeof detail === "string" ? detail : "Could not load GitHub activity for this repository.");
+      }
       setGithubActivityLoading(false);
     };
     void loadActivity();
