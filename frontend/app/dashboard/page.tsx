@@ -133,7 +133,16 @@ function Dashboard() {
   const [prBusy, setPrBusy] = useState<string | null>(null);
   const [prFor, setPrFor] = useState("");
   const [prLinks, setPrLinks] = useState<Record<string, string>>({});
-  const [github, setGithub] = useState<{ configured: boolean; repositories: Repo[] } | null>(null);
+  const [github, setGithub] = useState<{ configured: boolean; installed: boolean; installation_count: number; uninstall_url: string | null; repositories: Repo[] } | null>(null);
+  const [githubActivityRepo, setGithubActivityRepo] = useState("");
+  const [githubActivity, setGithubActivity] = useState<{
+    repository: string;
+    pull_requests: Array<{ number: number; title: string; url: string; state: string; draft: boolean; updated_at: string; head_sha: string }>;
+    workflow_runs: Array<{ id: number; name: string; display_title: string; url: string; status: string; conclusion: string | null; event: string; updated_at: string; head_branch: string }>;
+    ci_available: boolean;
+    ci_message: string | null;
+  } | null>(null);
+  const [githubActivityLoading, setGithubActivityLoading] = useState(false);
   const githubReturn = useRef(false);
   const [projects, setProjects] = useState<Detail[]>(demo ? SAMPLE.projects : []);
   const [query, setQuery] = useState("");
@@ -360,14 +369,47 @@ function Dashboard() {
 
   const loadGitHub = useCallback(async () => {
     if (!safeSupabase()) return;
-    const result = await api<{ configured: boolean; repositories: Repo[] }>("/v1/github");
-    if (result.ok && result.data) setGithub(result.data);
+    const result = await api<{ configured: boolean; installed: boolean; installation_count: number; uninstall_url: string | null; repositories: Repo[] }>("/v1/github");
+    if (result.ok && result.data) {
+      setGithub(result.data);
+      setGithubActivityRepo((current) => current || result.data?.repositories[0]?.full_name || "");
+    }
   }, []);
   useEffect(() => {
     if (!ready) return;
     const timer = window.setTimeout(() => void loadGitHub(), 0);
-    return () => window.clearTimeout(timer);
+    const onFocus = () => void loadGitHub();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", onFocus);
+    };
   }, [ready, loadGitHub]);
+
+  useEffect(() => {
+    if (view !== "github-actions" || !githubActivityRepo || !safeSupabase()) return;
+    let cancelled = false;
+    const loadActivity = async () => {
+      setGithubActivityLoading(true);
+      const result = await api<NonNullable<typeof githubActivity>>(
+        `/v1/github/activity?repository_name=${encodeURIComponent(githubActivityRepo)}`,
+      );
+      if (cancelled) return;
+      if (result.ok && result.data) setGithubActivity(result.data);
+      else setFlash(
+        typeof (result.data as { detail?: unknown } | null)?.detail === "string"
+          ? String((result.data as { detail: string }).detail)
+          : "Could not load GitHub activity for this repository.",
+      );
+      setGithubActivityLoading(false);
+    };
+    void loadActivity();
+    const timer = window.setInterval(() => void loadActivity(), 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [view, githubActivityRepo]);
 
   async function connectGitHub(mode: "install" | "authorize") {
     if (demo) return setFlash("Preview mode: connect the API to use this action.");
@@ -692,14 +734,74 @@ function Dashboard() {
   views.evidence = <section className="panel"><h2>Exportable evidence</h2><p>Export the stored report, findings and before/after comparison for an individual audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{a.audit_id} · {date(a.created_at)}</small></span><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>Download evidence</button></li>)}</ul> : <p>No completed audit evidence is available yet.</p>}</section>;
   views["team-access"] = <section className="panel"><h2>Team and access</h2><p>Current authenticated identity and session controls.</p><p><b>{email || "Authenticated user"}</b></p><p>Multi-member invitations and role-based workspace membership are not enabled by the current identity schema. This page will not claim to manage seats it cannot enforce.</p><button className="b ghost" onClick={signOut}>Sign out</button></section>;
   views.billing = <section className="panel"><h2>Billing and plan</h2><p>Billing is not connected to a payment provider in this deployment. No subscription, invoice or payment status is fabricated.</p><Link className="b" href="/pricing">View available plans</Link></section>;
-  views.github = <section className="panel"><h2>GitHub</h2><p>Install the GitHub App once, then scan your repositories and receive fixes as draft pull requests. You review and merge them yourself.</p>
-    {github && !github.configured ? <p role="status">GitHub connection is not configured on this server yet.</p> : <>
-      <div className="line"><button className="b" disabled={demo} onClick={() => void connectGitHub("install")}>Install GitHub App</button><button className="b ghost" disabled={demo} onClick={() => void connectGitHub("authorize")}>Sync repositories</button></div>
-      {github?.repositories.length ? <ul className="rows">{github.repositories.map((r) => <li key={r.full_name} className="line between"><span><b>{r.full_name}</b><small>{r.private ? "private" : "public"}{r.can_push ? "" : " · read only"}</small></span><button className="b ghost" onClick={() => void scanRepository(r.full_name)}>Scan</button></li>)}</ul> : <p>No connected repository yet.</p>}</>}
-    <Link href="/docs">GitHub setup guide</Link></section>;
-  views["github-actions"] = <section className="panel"><h2>GitHub Actions</h2><p>Run GrePurpl security checks in your pull request workflow.</p><pre>{"jobs:\n  grepurpl:\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre><Link href="/docs">Workflow setup guide</Link></section>;
+  views.github = <>
+    <section className="panel"><h2>GitHub</h2><p>Install the GrePurpl GitHub App to authorize repository access. GitHub sends you back here; GrePurpl then synchronizes the repositories available to that installation.</p>
+      {github && !github.configured ? <p role="status">GitHub App connection is not configured on this server. Set the GitHub App and OAuth credentials in the API environment.</p> : <>
+        <div className="line">
+          {github?.installed
+            ? <button className="b ghost" disabled={demo} onClick={() => {
+                const url = github.uninstall_url || "https://github.com/settings/installations";
+                window.open(url, "_blank", "noopener,noreferrer");
+                setFlash("GitHub installation settings opened. Uninstall GrePurpl there, then return here; the connection status refreshes automatically.");
+              }}>Uninstall GitHub App</button>
+            : <button className="b" disabled={demo} onClick={() => void connectGitHub("install")}>Install GitHub App</button>}
+          <button className="b ghost" disabled={demo || !github?.installed} onClick={() => void connectGitHub("authorize")}>Sync repositories</button>
+          <button className="b ghost" disabled={demo} onClick={() => void loadGitHub()}>Refresh status</button>
+        </div>
+        <p role="status">{github?.installed
+          ? `GitHub App installed · ${github.installation_count} installation(s) · ${github.repositories.length} accessible repositories.`
+          : "GitHub App is not connected yet. Install it and select the repositories GrePurpl can access."}</p>
+        {github?.repositories.length ? <ul className="rows">{github.repositories.slice(0, 8).map((r) => <li key={r.full_name} className="line between"><span><b>{r.full_name}</b><small>{r.private ? "private" : "public"}{r.can_push ? "" : " · read only"}</small></span><button className="b ghost" onClick={() => void scanRepository(r.full_name)}>Scan</button></li>)}</ul> : null}
+      </>}
+      <small>For organization installations, an organization owner may need to manage or remove the App from the organization’s GitHub settings.</small>
+      <Link href="/docs">GitHub setup guide</Link>
+    </section>
+  </>;
+  views["github-actions"] = <>
+    <section className="panel"><h2>GitHub Actions</h2><p>Recent pull requests and CI workflow runs for connected repositories. This view refreshes every 15 seconds while open.</p>
+      {github?.repositories.length ? <>
+        <label className="repo-activity-select">Repository
+          <select value={githubActivityRepo} onChange={(event) => { setGithubActivityRepo(event.target.value); setGithubActivity(null); }}>
+            {github.repositories.map((repository) => <option key={repository.full_name} value={repository.full_name}>{repository.full_name}</option>)}
+          </select>
+        </label>
+        <div className="line">
+          <a className="b ghost" href={`https://github.com/${githubActivityRepo}/pulls`} target="_blank" rel="noreferrer">Open pull requests</a>
+          <a className="b ghost" href={`https://github.com/${githubActivityRepo}/actions`} target="_blank" rel="noreferrer">Open GitHub Actions</a>
+        </div>
+        {githubActivityLoading && !githubActivity ? <p>Loading GitHub activity…</p> : null}
+        {githubActivity && <>
+          <h3>Pull requests</h3>
+          {githubActivity.pull_requests.length ? <ul className="rows">{githubActivity.pull_requests.map((pr) => <li key={pr.number} className="line between">
+            <span><b>#{pr.number} · {pr.title}</b><small>{pr.draft ? "Draft" : pr.state} · updated {date(pr.updated_at)}</small></span>
+            <a href={pr.url} target="_blank" rel="noreferrer">Open PR</a>
+          </li>)}</ul> : <p>No pull requests found.</p>}
+          <h3>CI / workflow runs</h3>
+          {!githubActivity.ci_available ? <p role="status">{githubActivity.ci_message || "CI status is not available for this installation."}</p>
+            : githubActivity.workflow_runs.length ? <ul className="rows">{githubActivity.workflow_runs.map((run) => <li key={run.id} className="line between">
+              <span><b>{run.display_title || run.name}</b><small>{run.name} · {run.event} · {run.head_branch} · {date(run.updated_at)}</small></span>
+              <span className={`st ${run.conclusion === "success" ? "completed" : run.conclusion === "failure" ? "failed" : ""}`}>{run.status === "completed" ? run.conclusion || "completed" : run.status}</span>
+              <a href={run.url} target="_blank" rel="noreferrer">Logs</a>
+            </li>)}</ul> : <p>No workflow runs found.</p>}
+        </>}
+      </> : <p>Install GitHub App and sync repositories to see pull requests and CI activity.</p>}
+      <p>For live CI status, the GrePurpl GitHub App needs the <b>Actions: read</b> permission. Updates are polled every 15 seconds; this is not a server-sent event stream.</p>
+      <Link href="/docs">Workflow setup guide</Link>
+    </section>
+    <section className="panel"><h2>GrePurpl security workflow</h2><p>Run GrePurpl security checks in your pull request workflow.</p><pre>{"jobs:\n  grepurpl:\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre></section>
+  </>;
   views.mcp = <section className="panel"><h2>MCP</h2><p>Connect your local coding agent to GrePurpl.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">MCP setup guide</Link></section>;
-  views.repositories = <section className="panel"><h2>Connected repositories</h2><p>Repositories with scans are listed in Projects. Dedicated connection management is not implemented yet.</p><button className="b" onClick={() => go("audits")}>Open projects</button></section>;
+  views.repositories = <section className="panel"><h2>Scanned repositories</h2><p>All repositories currently accessible to the installed GrePurpl GitHub App. Repositories without a previous audit are included too.</p>
+    {!github?.installed ? <><p>Install the GitHub App and sync repositories to populate this list.</p><button className="b" onClick={() => go("github")}>Connect GitHub</button></>
+      : github.repositories.length ? <ul className="rows">{github.repositories.filter((repository) => repository.full_name.toLowerCase().includes(query.toLowerCase())).map((repository) => {
+        const latestAudit = [...audits].filter((audit) => audit.repository.toLowerCase() === repository.full_name.toLowerCase()).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+        return <li key={repository.full_name} className="line between">
+          <span><b>{repository.full_name}</b><small>{repository.private ? "Private" : "Public"} · {repository.can_push ? "write access" : "read only"} · {latestAudit ? `last scan ${date(latestAudit.created_at)} · ${latestAudit.status}` : "not scanned yet"}</small></span>
+          <span className="line"><button className="b ghost" onClick={() => { setGithubActivityRepo(repository.full_name); go("github-actions"); }}>Activity</button><button className="b" disabled={!repository.can_push} onClick={() => void scanRepository(repository.full_name)}>Scan</button></span>
+        </li>;
+      })}</ul> : <p>No repositories are accessible. Check the repositories selected in GitHub App settings, then sync again.</p>}
+    <div className="line"><input aria-label="Filter repositories" placeholder="Filter repositories…" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="b ghost" disabled={!github?.installed} onClick={() => void connectGitHub("authorize")}>Sync repositories</button></div>
+  </section>;
   const current = view === "audit" ? "audits" : view;
 
   return (
