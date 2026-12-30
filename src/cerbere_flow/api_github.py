@@ -170,6 +170,7 @@ def register_github_routes(
                         "url": item.get("html_url"),
                         "state": item.get("state"),
                         "draft": bool(item.get("draft")),
+                        "merged": bool(item.get("merged_at")),
                         "updated_at": item.get("updated_at"),
                         "head_sha": (item.get("head") or {}).get("sha"),
                     }
