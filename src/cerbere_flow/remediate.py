@@ -29,6 +29,9 @@ from cerbere_flow.verify import RemediationReport, compare_reports
 
 AuditFn = Callable[[Path], dict[str, Any]]
 
+# Only these scanners report the dependency findings that a version bump can change.
+DEPENDENCY_ENGINES = ("trivy", "osv")
+
 
 @dataclass(frozen=True, slots=True)
 class RemediationOutcome:
@@ -72,6 +75,7 @@ def remediate_directory(
         # Same JSON shape as a stored or CLI-written report (tuples become lists).
         return dict(json.loads(json.dumps(report_to_dict(report), default=str)))
 
+    engines = tuple(e for e in engines if e in DEPENDENCY_ENGINES) or DEPENDENCY_ENGINES
     run_audit = audit_fn or default_audit
     with tempfile.TemporaryDirectory(dir=workspace_parent) as temporary:
         work = Path(temporary) / "work"
@@ -91,7 +95,9 @@ def remediate_directory(
         apply_changes(work, proposal.changes)
         after = run_audit(work)
 
-    comparison = compare_reports(before, after)
+    # Whole-repository coverage is not required: both runs scan the same source with the
+    # same dependency engines, and every engine must still succeed in both runs.
+    comparison = compare_reports(before, after, require_full_coverage=False)
     remaining = _fingerprints(after)
     verified = tuple(
         fix
