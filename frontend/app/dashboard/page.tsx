@@ -434,7 +434,8 @@ function Dashboard() {
 
     const jobId = queued.data.job_id;
     setFlash("Remediation queued. GrePurpl is preparing and verifying the patch…");
-    for (let attempt = 0; attempt < 180; attempt += 1) {
+    let failures = 0;
+    for (let attempt = 0; attempt < 450; attempt += 1) {
       await new Promise<void>((resolve) => window.setTimeout(() => resolve(), 2000));
       const status = await api<{
         status: "queued" | "running" | "completed" | "failed";
@@ -453,10 +454,13 @@ function Dashboard() {
           setPrBusy(null);
           return;
         }
-        setFlash("Remediation is still running. Reopen this audit later to check its result.");
+        failures += 1;
+        if (failures < 5) continue;
+        setFlash("Remediation is still running. Click Create draft PR again to check its result.");
         setPrBusy(null);
         return;
       }
+      failures = 0;
       if (status.data.status === "completed" && status.data.result?.pull_request_url) {
         const result = status.data.result;
         setPrLinks((current) => ({ ...current, [auditId]: result.pull_request_url }));
@@ -577,17 +581,17 @@ function Dashboard() {
     const done = p.diff?.previous_audit_id ? p.diff.resolved?.length ?? 0 : 0;
     return (
       <section key={p.id} className="panel">
-        <div className="line between"><h2>{repo}</h2><em className={done ? "st completed" : ""}>{done ? `${done} resolved by rescan` : "Not verified yet"}</em></div>
+        <div className="line between"><h2>{repo}</h2><em className={done ? "st completed" : ""}>{done ? `${done} resolved by rescan` : p.diff?.previous_audit_id ? "Rescanned: nothing resolved" : "Not verified yet"}</em></div>
         <ol className="story">
           <li className="on"><b>Detected</b><p>{p.findings.length} open finding(s).</p><button className="b ghost" onClick={() => go("audit", p.id)}>See the evidence</button></li>
           <li className={fixes.length ? "on" : ""}><b>Proposed fix</b>
             {fixes.length ? <><pre>{fixes.map((f) => `+ ${f.package} — fixed version available   # ${f.evidence.file_path}`).join("\n")}</pre><p>Automatic remediation currently supports exact pins in Python requirements*.txt files. To get a reviewable diff locally:</p><pre>{command}</pre><div className="line"><button className="b ghost" onClick={() => copy(command)}>Copy command</button>{canCreatePr && (prLinks[p.id] ? <a className="b" href={prLinks[p.id]} target="_blank" rel="noreferrer">Open draft PR</a> : <button className="b" disabled={prBusy === p.id || demo} onClick={() => void createDraftPr(p.id)}>{prBusy === p.id ? "Preparing verified patch…" : "Create draft PR"}</button>)}</div>{canCreatePr && <small>GrePurpl re-audits the patched repository before opening a draft PR. Nothing is merged automatically.</small>}{unsupportedFixes.length > 0 && <p>{unsupportedFixes.length} other dependency finding(s) have a published fix, but their manifest or lockfile cannot yet be changed safely by GrePurpl.</p>}</>
               : source === "domain" ? <p>Domain-only findings require changes in the website or hosting configuration. Connect the corresponding source repository to enable code-level remediation.</p>
               : unsupportedFixes.length ? <p>{unsupportedFixes.length} dependency finding(s) have a published fix, but automatic remediation does not yet support their manifest or lockfile. No PR will be created for these findings.</p> : <p>No supported dependency upgrade to propose. Fix the code, or hand a finding to your coding agent.</p>}</li>
-          <li><b>Rescan</b><p>After merging your fix, run the same checks again.</p>
+          <li><b>Verify</b><p>{prLinks[p.id] ? "Merge the draft PR on GitHub first, then verify: the scan reads your default branch." : "After merging your fix, run the same checks again."}</p>
             {source.includes("zip") ? <button className="b ghost" onClick={() => go("scan")}>Upload the fixed .zip</button>
               : source === "domain" ? <button className="b" onClick={() => act("/v1/domain-audits", { method: "POST", body: JSON.stringify({ domain_url: `https://${repo}`, authorization_confirmed: true }) }, "Domain rescan queued.")}>Rescan domain</button>
-              : <button className="b" onClick={() => act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(repo) }) }, "Rescan queued.")}>Rescan now</button>}</li>
+              : <button className="b" onClick={() => act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(repo) }) }, "Verification scan queued.")}>{prLinks[p.id] ? "I merged it, verify" : "Verify"}</button>}</li>
           <li className={done ? "on" : ""}><b>Proof</b>{p.diff?.previous_audit_id ? <div className="delta"><span><strong>{done}</strong>resolved</span><span><strong>{p.diff.unchanged ?? 0}</strong>still there</span><span><strong>{p.diff.new?.length ?? 0}</strong>new</span></div> : <p>Appears after a second comparable scan.</p>}</li>
         </ol>
       </section>
