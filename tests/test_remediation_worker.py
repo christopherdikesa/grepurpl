@@ -125,7 +125,7 @@ def test_remediation_worker_never_opens_pr_when_reaudit_is_not_safe(
     assert called["pr"] is False
 
 
-def test_remediation_worker_rejects_repository_changed_after_audit(
+def test_remediation_worker_accepts_newer_repository_commit_and_verifies_current_snapshot(
     monkeypatch, tmp_path: Path
 ) -> None:
     jobs, audits, rules = setup_worker(monkeypatch, tmp_path)
@@ -133,9 +133,10 @@ def test_remediation_worker_rejects_repository_changed_after_audit(
         worker, "fetch_public_repository",
         lambda *args, **kwargs: SimpleNamespace(commit_sha="new-commit"),
     )
-    worker.process_next_job(
+    handled = worker.process_next_job(
         jobs, audits, github=GitHubAppConfig("123", "private-key", "grepurpl"),
         rules_path=rules, workspace_parent=tmp_path,
     )
-    assert jobs.completed is None
-    assert jobs.failed == "Repository changed after this audit. Run a new audit before remediation."
+    assert handled is True
+    assert jobs.completed is not None
+    assert jobs.failed is None
