@@ -86,7 +86,7 @@ def process_next_job(
         with tempfile.TemporaryDirectory(dir=workspace_parent) as temporary:
             root = Path(temporary)
             checkout = root / "repository"
-            retrieved = fetch_public_repository(
+            fetch_public_repository(
                 repository, checkout, token=token, allow_private=True
             )
             # Work from the repository's current default-branch snapshot. The remediation
