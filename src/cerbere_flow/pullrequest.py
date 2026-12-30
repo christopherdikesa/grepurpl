@@ -1,7 +1,7 @@
-"""Open a draft pull request with a verified remediation, through the GitHub REST API.
+"""Open a draft pull request with fixes derived from a completed audit, through GitHub.
 
 Safety properties enforced here:
-- refuses anything that is not ``ready_for_pr``;
+- refuses empty or unsafe remediation proposals;
 - writes only to a deterministic ``cerbere/...`` branch, never to the base branch;
 - aborts if a file changed on the base branch since it was audited;
 - the PR is a draft and is never merged by Cerbere.
@@ -56,7 +56,7 @@ def open_pull_request(
     client: httpx.Client | None = None,
 ) -> PullRequestResult:
     if not outcome.ready_for_pr:
-        raise ValueError("Refusing to open a pull request for an unverified remediation")
+        raise ValueError("Refusing to open a pull request without an applicable remediation")
     if not token.strip():
         raise ValueError("A GitHub token is required")
 
