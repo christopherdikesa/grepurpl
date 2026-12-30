@@ -67,7 +67,7 @@ class GitHubInstallationStore:
     def list_repositories(self, actor_id: str) -> list[dict[str, Any]]:
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
             rows = connection.execute(
-                "SELECT full_name, private, default_branch, can_push "
+                "SELECT full_name, installation_id, private, default_branch, can_push "
                 f"FROM github_user_repositories WHERE actor_id = %s AND {_FRESH} "
                 "ORDER BY lower(full_name)",
                 (actor_id,),
