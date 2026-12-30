@@ -9,7 +9,6 @@ from urllib.parse import quote, urlencode, urlsplit
 from uuid import UUID
 
 import httpx
-
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
