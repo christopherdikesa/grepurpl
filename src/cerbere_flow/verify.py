@@ -87,7 +87,10 @@ def _not_comparable(reason: str, *caveats: str) -> RemediationReport:
 
 
 def compare_reports(
-    before: Mapping[str, object], after: Mapping[str, object]
+    before: Mapping[str, object],
+    after: Mapping[str, object],
+    *,
+    require_full_coverage: bool = True,
 ) -> RemediationReport:
     """Compare two ``report_to_dict`` outputs. Never raises for incomparable reports."""
     for name, report in (("before", before), ("after", after)):
@@ -172,7 +175,7 @@ def compare_reports(
         score = report.get("score")
         schema_version = report.get("schema_version")
         score_status = score.get("score_status") if isinstance(score, Mapping) else None
-        if score_status == "incomplete_coverage":
+        if score_status == "incomplete_coverage" and require_full_coverage:
             return _not_comparable(
                 f"The '{name}' audit has incomplete coverage; remediation cannot be verified."
             )
