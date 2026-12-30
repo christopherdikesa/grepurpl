@@ -111,6 +111,19 @@ def test_github_status_reports_installation_state(monkeypatch: pytest.MonkeyPatc
     assert response.json()["repositories"][0]["full_name"] == "octo/demo"
 
 
+def test_github_status_clears_uninstalled_app_repositories(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api_github, "installation_is_active", lambda *_args, **_kwargs: False)
+    store = Store()
+    store.repos["owner"] = [repo()]
+    response = make(store).get("/v1/github", headers={"x-user": "owner"})
+    assert response.status_code == 200
+    assert response.json()["installed"] is False
+    assert response.json()["repositories"] == []
+    assert store.repos["owner"] == []
+
+
 def test_github_activity_returns_pull_requests_and_workflow_runs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
