@@ -197,7 +197,14 @@ def plan_dependency_fixes(findings: Iterable[Mapping[str, Any]], root: Path) -> 
                 major_upgrade=bool(current and new and new.major != current.major),
                 finding_ids=ids,
                 fingerprints=tuple(
-                    sorted(str(f) for i in items if (f := _field(i, "evidence", "fingerprint")))
+                    sorted(
+                        str(f)
+                        for i in items
+                        if choose_fixed_version(
+                            i.get("installed_version"), i.get("fixed_versions") or ()
+                        )
+                        and (f := _field(i, "evidence", "fingerprint"))
+                    )
                 ),
             )
         )
