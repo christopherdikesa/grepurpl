@@ -132,13 +132,14 @@ def test_github_activity_returns_pull_requests_and_workflow_runs(
             }]})
         return httpx.Response(404, json={"message": "Not Found"})
 
+    api = make(store)
     client = httpx.Client(transport=httpx.MockTransport(handler))
     monkeypatch.setattr(
         api_github, "check_installation_repository",
         lambda *_args, **_kwargs: {"_installation_token": "app-token"},
     )
     monkeypatch.setattr(api_github.httpx, "Client", lambda *_args, **_kwargs: client)
-    response = make(store).get(
+    response = api.get(
         "/v1/github/activity?repository_name=octo%2Fdemo", headers={"x-user": "owner"}
     )
     assert response.status_code == 200
