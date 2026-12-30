@@ -42,6 +42,19 @@ class AuditsFake:
             "engines": ["semgrep"],
         }
 
+    def list_findings(self, audit_id: Any, *, actor_id: str) -> list[dict[str, Any]]:
+        return [{
+            "finding_id": "demo-vuln",
+            "package": "demo",
+            "installed_version": "1.0",
+            "fixed_versions": ["1.1"],
+            "evidence": {
+                "source": "trivy",
+                "file_path": "requirements.txt",
+                "fingerprint": "demo-fingerprint",
+            },
+        }]
+
 
 def setup_worker(monkeypatch, tmp_path: Path, *, ready: bool = True):
     jobs = JobsFake()
@@ -66,11 +79,11 @@ def setup_worker(monkeypatch, tmp_path: Path, *, ready: bool = True):
         ),
     )
     monkeypatch.setattr(
-        worker, "remediate_directory",
+        worker, "remediate_findings_directory",
         lambda *args, **kwargs: SimpleNamespace(
             ready_for_pr=ready,
             reasons_not_ready=("not safe",) if not ready else (),
-            verified_fixes=(
+            proposal=SimpleNamespace(applied=(
                 (
                     SimpleNamespace(
                         package="demo",
@@ -80,7 +93,7 @@ def setup_worker(monkeypatch, tmp_path: Path, *, ready: bool = True):
                     ),
                 )
                 if ready else ()
-            ),
+            )),
         ),
     )
     monkeypatch.setattr(
@@ -104,10 +117,10 @@ def test_remediation_worker_completes_verified_draft_pr(monkeypatch, tmp_path: P
     assert jobs.completed is not None
     assert jobs.completed["pull_request_url"] == "https://github.com/octo/demo/pull/12"
     assert jobs.completed["draft"] is True
-    assert jobs.completed["verified_fixes"][0]["package"] == "demo"
+    assert jobs.completed["applied_fixes"][0]["package"] == "demo"
 
 
-def test_remediation_worker_never_opens_pr_when_reaudit_is_not_safe(
+def test_remediation_worker_never_opens_pr_when_no_fix_is_available(
     monkeypatch, tmp_path: Path
 ) -> None:
     jobs, audits, rules = setup_worker(monkeypatch, tmp_path, ready=False)
@@ -125,7 +138,7 @@ def test_remediation_worker_never_opens_pr_when_reaudit_is_not_safe(
     assert called["pr"] is False
 
 
-def test_remediation_worker_accepts_newer_repository_commit_and_verifies_current_snapshot(
+def test_remediation_worker_reuses_original_findings_for_newer_repository_snapshot(
     monkeypatch, tmp_path: Path
 ) -> None:
     jobs, audits, rules = setup_worker(monkeypatch, tmp_path)

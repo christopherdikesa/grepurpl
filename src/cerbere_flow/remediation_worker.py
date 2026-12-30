@@ -14,7 +14,6 @@ import threading
 import time
 from pathlib import Path
 
-from cerbere_flow.audit import ALL_ENGINES
 from cerbere_flow.github import fetch_public_repository
 from cerbere_flow.github_app import (
     GitHubAppConfig,
@@ -23,7 +22,7 @@ from cerbere_flow.github_app import (
 )
 from cerbere_flow.platform_store import PostgresPlatformStore
 from cerbere_flow.pullrequest import open_pull_request
-from cerbere_flow.remediate import remediate_directory
+from cerbere_flow.remediate import remediate_findings_directory
 from cerbere_flow.remediation_jobs import RemediationJobStore
 from cerbere_flow.repository import GitHubRepository, parse_public_github_url
 
@@ -80,22 +79,17 @@ def process_next_job(
         if permissions.get("contents") != "write" or permissions.get("pull_requests") != "write":
             raise ValueError("GitHub App requires Contents: write and Pull requests: write")
         token = access["_installation_token"]
-        if not rules_path.is_file():
-            raise RuntimeError("GrePurpl remediation rules are not available on this server")
-        engines = tuple(source.get("engines") or ALL_ENGINES)
         with tempfile.TemporaryDirectory(dir=workspace_parent) as temporary:
             root = Path(temporary)
             checkout = root / "repository"
             fetch_public_repository(
                 repository, checkout, token=token, allow_private=True
             )
-            # Work from the repository's current default-branch snapshot. The remediation
-            # pipeline independently checks current findings, applies fixes in isolation,
-            # and verifies the patched copy before any draft PR is opened. A newer commit
-            # alone is not a reason to reject the user's remediation request.
-            outcome = remediate_directory(
-                checkout, rules_path=rules_path, engines=engines, workspace_parent=root
-            )
+            # Reuse findings from the completed audit. Never launch another scanner run.
+            findings = audits.list_findings(audit_id, actor_id=actor_id)
+            if findings is None:
+                raise ValueError("Original audit findings are no longer available")
+            outcome = remediate_findings_directory(checkout, findings)
             if not outcome.ready_for_pr:
                 reasons = "; ".join(outcome.reasons_not_ready) or (
                     "No safe verified fix is available"
@@ -111,15 +105,16 @@ def process_next_job(
                 "pull_request_number": pull.number,
                 "branch": pull.branch,
                 "draft": pull.draft,
-                "verified_fixes": [
+                "applied_fixes": [
                     {
                         "package": fix.package,
                         "from_version": fix.from_version,
                         "to_version": fix.to_version,
                         "file": fix.file,
                     }
-                    for fix in outcome.verified_fixes
+                    for fix in outcome.proposal.applied
                 ],
+                "post_fix_audit": "not_run",
             },
         )
         LOGGER.info("remediation job %s completed for audit %s", job_id, audit_id)
