@@ -60,6 +60,7 @@ const MENU = [
 ];
 const PAGES = MENU.flatMap((m) => m.children);
 const ENGINES = [["semgrep", "Semgrep", "SAST · code patterns"], ["trivy", "Trivy", "SCA · vulnerable dependencies"], ["osv", "OSV-Scanner", "SCA · offline dependency advisories"], ["gitleaks", "Gitleaks", "Secrets · exposed secrets"], ["hardening", "Hardening", "Infra · CI/CD and configuration"], ["checkov", "Checkov", "IaC · policy checks"], ["zizmor", "Zizmor", "CI · GitHub Actions security"]];
+const DEFAULT_REPOSITORY_ENGINES = ["semgrep", "trivy", "gitleaks"];
 const repoUrl = (r: string) => r.startsWith("http") ? r : `https://github.com/${r}`;
 const GITHUB = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/;
 const PENDING = (a: Audit) => !["completed", "failed"].includes(a.status);
@@ -562,7 +563,7 @@ function Dashboard() {
     if (ok) router.push("/dashboard?v=audits");
   }
 
-  async function scanRepository(fullName: string, engines: string[] = ENGINES.map(([engine]) => engine)) {
+  async function scanRepository(fullName: string, engines: string[] = DEFAULT_REPOSITORY_ENGINES) {
     if (!engines.length) return setFlash("Choose at least one check.");
     if (await act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(fullName), engines }) }, "Scan queued. It appears below as it runs.")) router.push("/dashboard?v=audits");
   }
