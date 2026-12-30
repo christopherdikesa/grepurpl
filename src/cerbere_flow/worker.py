@@ -2,7 +2,9 @@
 
 The worker is the only component that fetches or extracts customer source. It never
 executes that source. Run it on a host separate from the API, with no credentials
-other than the database DSN (and optionally a read-only GITHUB_TOKEN).
+other than the database DSN (and optionally a read-only GITHUB_TOKEN). To scan private
+repositories, also give it the three GITHUB_APP_* settings; it only mints tokens that
+read the contents of one repository connected by the job's owner.
 
     CERBERE_DATABASE_URL=postgresql://... cerbere-worker --rules rules/semgrep.yml
 """
@@ -17,6 +19,7 @@ import signal
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 from uuid import UUID
@@ -29,8 +32,11 @@ from cerbere_flow.audit import (
     audit_repository_and_domain,
     audit_zip_archive,
 )
+from cerbere_flow.github_app import GitHubAppConfig, read_only_token
+from cerbere_flow.github_installation_store import GitHubInstallationStore
 from cerbere_flow.jobs import AuditJob
 from cerbere_flow.platform_store import PostgresPlatformStore
+from cerbere_flow.repository import parse_public_github_url
 
 LOGGER = logging.getLogger("cerbere.worker")
 
@@ -53,7 +59,33 @@ def public_error(exc: Exception) -> str:
     return f"Internal error while auditing ({exc.__class__.__name__})"
 
 
-def _run_audit(job: AuditJob, rules_path: Path, workspace_parent: Path | None) -> AuditReport:
+TokenResolver = Callable[[str, str], str | None]
+
+
+def private_repository_token(dsn: str, github: GitHubAppConfig) -> TokenResolver:
+    """Read-only token for a private repository the job's owner connected through GitHub."""
+    store = GitHubInstallationStore(dsn)
+
+    def resolve(actor_id: str, url: str) -> str | None:
+        repository = parse_public_github_url(url)
+        linked = store.find_repository(actor_id, repository.full_name)
+        if linked is None or not linked["private"]:
+            return None
+        return read_only_token(github, repository.full_name, int(linked["installation_id"]))
+
+    return resolve
+
+
+def _run_audit(
+    job: AuditJob,
+    rules_path: Path,
+    workspace_parent: Path | None,
+    resolve_token: TokenResolver | None = None,
+) -> AuditReport:
+    def access(url: str) -> dict[str, str]:
+        token = resolve_token(job.actor_id, url) if resolve_token else None
+        return {"token": token} if token else {}
+
     if job.source_kind == "github":
         if not job.source_ref:
             raise ValueError("Queued GitHub audit has no repository URL")
@@ -62,6 +94,7 @@ def _run_audit(job: AuditJob, rules_path: Path, workspace_parent: Path | None) -
             rules_path=rules_path,
             workspace_parent=workspace_parent,
             engines=job.engines,
+            **access(job.source_ref),
         )
     if job.source_kind == "github_domain":
         if not job.source_ref:
@@ -82,6 +115,7 @@ def _run_audit(job: AuditJob, rules_path: Path, workspace_parent: Path | None) -
             rules_path=rules_path,
             workspace_parent=workspace_parent,
             engines=job.engines,
+            **access(repository_url),
         )
     if job.source_kind == "domain":
         if not job.source_ref:
@@ -119,7 +153,11 @@ def _require_ownership(store: JobStore, job: AuditJob) -> None:
 
 
 def process_next_job(
-    store: JobStore, *, rules_path: Path, workspace_parent: Path | None = None
+    store: JobStore,
+    *,
+    rules_path: Path,
+    workspace_parent: Path | None = None,
+    resolve_token: TokenResolver | None = None,
 ) -> bool:
     """Run at most one queued job. Returns False when the queue is empty."""
     job = store.claim_next_job()
@@ -127,7 +165,7 @@ def process_next_job(
         return False
     try:
         _require_ownership(store, job)
-        report = _run_audit(job, rules_path, workspace_parent)
+        report = _run_audit(job, rules_path, workspace_parent, resolve_token)
         store.complete_job(job.audit_id, report)
         LOGGER.info("audit %s completed", job.audit_id)
     except Exception as exc:  # a single bad job must never kill the worker
@@ -152,6 +190,7 @@ def run_worker(
     stale_after_seconds: int = 1800,
     once: bool = False,
     stop: threading.Event | None = None,
+    resolve_token: TokenResolver | None = None,
 ) -> int:
     """Process jobs until stopped (or until the queue is empty with once=True).
 
@@ -173,7 +212,10 @@ def run_worker(
             last_recovery = time.monotonic()
         try:
             handled = process_next_job(
-                store, rules_path=rules_path, workspace_parent=workspace_parent
+                store,
+                rules_path=rules_path,
+                workspace_parent=workspace_parent,
+                resolve_token=resolve_token,
             )
         except Exception:
             LOGGER.exception("worker iteration failed")
@@ -209,6 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
+    github = GitHubAppConfig.from_env(dict(os.environ))
     processed = run_worker(
         PostgresPlatformStore(dsn),
         rules_path=args.rules,
@@ -217,6 +260,7 @@ def main(argv: list[str] | None = None) -> int:
         stale_after_seconds=args.stale_after,
         once=args.once,
         stop=stop,
+        resolve_token=private_repository_token(dsn, github) if github else None,
     )
     LOGGER.info("worker stopped after %s job(s)", processed)
     return 0

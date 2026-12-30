@@ -110,7 +110,7 @@ def process_next_job(
                 "pull_request_url": pull.url,
                 "pull_request_number": pull.number,
                 "branch": pull.branch,
-                "draft": True,
+                "draft": pull.draft,
                 "verified_fixes": [
                     {
                         "package": fix.package,

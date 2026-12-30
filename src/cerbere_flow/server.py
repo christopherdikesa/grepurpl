@@ -8,43 +8,29 @@ CERBERE_UPLOAD_DIR (enables ZIP upload), CERBERE_CORS_ORIGINS (comma-separated),
 GREPURPL_IP_SALT (enables anonymous public scans), GREPURPL_TRUST_PROXY=1 and
 GREPURPL_TRUSTED_PROXY_CIDRS (behind explicitly trusted proxies), and the
 GitHub App settings GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY,
-GITHUB_APP_SLUG, GREPURPL_FRONTEND_URL.
+GITHUB_APP_SLUG, GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, GREPURPL_FRONTEND_URL.
+Optional, to start workers immediately: GREPURPL_ACTIONS_TOKEN, GREPURPL_ACTIONS_REPOSITORY.
 """
 
 from __future__ import annotations
 
-import hashlib
 import ipaddress
 import os
-import secrets
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from urllib.parse import urlsplit
-from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Query
-from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, Request, Response
+from starlette.background import BackgroundTask
 
 from cerbere_flow.api import create_app
+from cerbere_flow.api_github import register_github_routes
 from cerbere_flow.auth import create_oidc_actor_dependency
-from cerbere_flow.github_app import (
-    GitHubAppConfig,
-    check_installation_repository,
-    get_installation,
-    get_repository_installation,
-    installation_url,
-    public_check_result,
-)
+from cerbere_flow.dispatch import dispatch_workflow, workflow_for
+from cerbere_flow.github_app import GitHubAppConfig
 from cerbere_flow.github_installation_store import GitHubInstallationStore
-from cerbere_flow.jobs import QuotaExceeded
 from cerbere_flow.platform_store import PostgresPlatformStore
 from cerbere_flow.remediation_jobs import RemediationJobStore
-from cerbere_flow.repository import parse_public_github_url
-
-
-class GitHubAppCheckRequest(BaseModel):
-    repository_url: str = Field(min_length=1, max_length=2048)
 
 
 def _required(environ: Mapping[str, str], name: str) -> str:
@@ -114,186 +100,24 @@ def create_app_from_env(environ: Mapping[str, str] | None = None) -> FastAPI:
             if value.strip()
         ),
     )
-    github_app_config = GitHubAppConfig.from_env(dict(env))
-    app_store = platform_store
-    github_installation_store = GitHubInstallationStore(_required(env, "CERBERE_DATABASE_URL"))
-    remediation_job_store = RemediationJobStore(_required(env, "CERBERE_DATABASE_URL"))
+    register_github_routes(
+        app,
+        actor_dependency,
+        config=GitHubAppConfig.from_env(dict(env)),
+        installations=GitHubInstallationStore(_required(env, "CERBERE_DATABASE_URL")),
+        jobs=RemediationJobStore(_required(env, "CERBERE_DATABASE_URL")),
+        audits=platform_store,
+        env=env,
+    )
 
-    @app.post("/v1/github/app/check")
-    def check_github_app(
-        body: GitHubAppCheckRequest,
-        actor_id: str = Depends(actor_dependency),
-    ) -> dict[str, object]:
-        # The OIDC dependency establishes the caller identity; never accept actor IDs
-        # from request data. Installation tokens remain inside this backend.
-        if not actor_id.strip():
-            raise HTTPException(status_code=401, detail="Authentication required")
-        if github_app_config is None:
-            raise HTTPException(status_code=503, detail="GitHub App is not configured")
-        try:
-            repository = parse_public_github_url(body.repository_url)
-            installation = get_repository_installation(github_app_config, repository.full_name)
-            if installation is None:
-                raise HTTPException(
-                    status_code=404,
-                    detail="GrePurpl is not installed for this repository owner.",
-                )
-            account = installation["account"]
-            github_installation_store.save_installation(
-                actor_id=actor_id,
-                account_login=account["login"],
-                account_id=int(account["id"]),
-                installation_id=int(installation["id"]),
-            )
-            result = check_installation_repository(
-                github_app_config, repository.full_name, int(installation["id"])
-            )
-        except HTTPException:
-            raise
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        except RuntimeError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
-        return public_check_result(result)
-
-    @app.get("/v1/github/app/callback")
-    def github_app_callback(
-        installation_id: int | None = Query(default=None, gt=0),
-        setup_action: str = Query(default=""),
-        state: str = Query(min_length=32, max_length=256),
-    ) -> RedirectResponse:
-        """Validate GitHub's setup callback and bind the installation to its initiating user."""
-        if github_app_config is None:
-            raise HTTPException(status_code=503, detail="GitHub App is not configured")
-        if installation_id is None or setup_action not in {"install", "update"}:
-            raise HTTPException(status_code=400, detail="GitHub installation was not completed")
-        state_hash = hashlib.sha256(state.encode("utf-8")).hexdigest()
-        pending = github_installation_store.consume_pending_setup(state_hash)
-        if pending is None:
-            raise HTTPException(status_code=400, detail="Installation state is invalid or expired")
-        try:
-            installation = get_installation(github_app_config, installation_id)
-            account = installation["account"]
-            expected_owner = str(pending["repository_owner"])
-            if account["login"].casefold() != expected_owner.casefold():
-                raise HTTPException(
-                    status_code=403,
-                    detail="The GitHub installation account does not own the audited repository.",
-                )
-            repository_name = str(pending["repository_name"])
-            repository_installation = get_repository_installation(
-                github_app_config, f"{expected_owner}/{repository_name}"
-            )
-            if (
-                repository_installation is None
-                or int(repository_installation["id"]) != installation_id
-            ):
-                raise HTTPException(
-                    status_code=403,
-                    detail=(
-                        "GrePurpl was installed, but this repository was not included. "
-                        "Add the repository to the installation and retry."
-                    ),
-                )
-            github_installation_store.save_installation(
-                actor_id=str(pending["actor_id"]),
-                account_login=account["login"],
-                account_id=int(account["id"]),
-                installation_id=installation_id,
-            )
-        except HTTPException:
-            raise
-        except (KeyError, TypeError, ValueError) as exc:
-            raise HTTPException(
-                status_code=400, detail="GitHub returned invalid installation data"
-            ) from exc
-        except RuntimeError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
-        frontend_url = env.get("GREPURPL_FRONTEND_URL", "").strip().rstrip("/")
-        if not frontend_url.startswith("https://"):
-            raise HTTPException(
-                status_code=503,
-                detail="GREPURPL_FRONTEND_URL must be configured with HTTPS",
-            )
-        return RedirectResponse(
-            url=(
-                f"{frontend_url}/dashboard?github_installation=success"
-                f"&audit_id={pending['audit_id']}"
-            ),
-            status_code=303,
-        )
-
-    @app.post("/v1/audits/{audit_id}/remediation/pr", status_code=202)
-    def propose_remediation_pr(
-        audit_id: UUID,
-        actor_id: str = Depends(actor_dependency),
-    ) -> dict[str, object]:
-        """Queue verified remediation; the dedicated worker creates the draft PR."""
-        if not actor_id.strip():
-            raise HTTPException(status_code=401, detail="Authentication required")
-        if github_app_config is None:
-            raise HTTPException(status_code=503, detail="GitHub App is not configured")
-        source = app_store.get_remediation_source(audit_id, actor_id=actor_id)
-        if source is None:
-            raise HTTPException(status_code=404, detail="Completed audit not found")
-        if source.get("source_kind") != "github" or not isinstance(source.get("source_ref"), str):
-            raise HTTPException(
-                status_code=422,
-                detail="Automatic pull requests are available only for GitHub repository audits",
-            )
-        try:
-            repository = parse_public_github_url(source["source_ref"])
-            installation = get_repository_installation(github_app_config, repository.full_name)
-            if installation is None:
-                state = secrets.token_urlsafe(32)
-                github_installation_store.create_pending_setup(
-                    state_hash=hashlib.sha256(state.encode("utf-8")).hexdigest(),
-                    actor_id=actor_id,
-                    repository=repository.full_name,
-                    audit_id=str(audit_id),
-                )
-                raise HTTPException(
-                    status_code=409,
-                    detail={
-                        "code": "github_app_installation_required",
-                        "message": (
-                            "Install or configure the GrePurpl GitHub App for this repository, "
-                            "then retry."
-                        ),
-                        "install_url": installation_url(github_app_config, state),
-                    },
-                )
-            account = installation["account"]
-            github_installation_store.save_installation(
-                actor_id=actor_id,
-                account_login=account["login"],
-                account_id=int(account["id"]),
-                installation_id=int(installation["id"]),
-            )
-            job = remediation_job_store.enqueue(audit_id=audit_id, actor_id=actor_id)
-            return {"job_id": job["job_id"], "status": job["status"]}
-        except HTTPException:
-            raise
-        except QuotaExceeded as exc:
-            raise HTTPException(
-                status_code=429, detail="You already have three active remediation jobs."
-            ) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        except RuntimeError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
-
-    @app.get("/v1/remediation/jobs/{job_id}")
-    def get_remediation_job(
-        job_id: UUID,
-        actor_id: str = Depends(actor_dependency),
-    ) -> dict[str, object]:
-        """Return an actor-scoped remediation job status and its final result."""
-        if not actor_id.strip():
-            raise HTTPException(status_code=401, detail="Authentication required")
-        job = remediation_job_store.get(job_id, actor_id=actor_id)
-        if job is None:
-            raise HTTPException(status_code=404, detail="Remediation job not found")
-        return job
+    @app.middleware("http")
+    async def start_worker(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        workflow = workflow_for(request.method, request.url.path)
+        if workflow and response.status_code == 202:
+            response.background = BackgroundTask(dispatch_workflow, env, workflow)
+        return response
 
     return app

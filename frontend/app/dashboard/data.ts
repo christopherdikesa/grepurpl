@@ -56,3 +56,4 @@ export const SAMPLE = {
   detail: projects[0],
   projects,
 };
+export type Repo = { full_name: string; private: boolean; default_branch: string | null; can_push: boolean };
