@@ -56,7 +56,9 @@ def open_pull_request(
     client: httpx.Client | None = None,
 ) -> PullRequestResult:
     if not outcome.ready_for_pr:
-        raise ValueError("Refusing to open a pull request for an unverified or inapplicable remediation")
+        raise ValueError(
+            "Refusing to open a pull request for an unverified or inapplicable remediation"
+        )
     if not token.strip():
         raise ValueError("A GitHub token is required")
 
