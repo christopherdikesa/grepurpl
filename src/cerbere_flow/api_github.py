@@ -19,8 +19,8 @@ from cerbere_flow.github_app import (
     authorize_url,
     check_installation_repository,
     get_repository_installation,
-    installation_url,
     installation_is_active,
+    installation_url,
     list_user_repositories,
     public_check_result,
 )
@@ -118,7 +118,9 @@ def register_github_routes(
             "installed": bool(installation_ids),
             "installation_count": len(installation_ids),
             "repositories": repositories,
-            "uninstall_url": "https://github.com/settings/installations" if installation_ids else None,
+            "uninstall_url": (
+                "https://github.com/settings/installations" if installation_ids else None
+            ),
         }
 
     @app.get("/v1/github/activity")
@@ -146,7 +148,10 @@ def register_github_routes(
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
         }
-        base = f"https://api.github.com/repos/{quote(repository.owner, safe='')}/{quote(repository.name, safe='')}"
+        base = (
+            f"https://api.github.com/repos/{quote(repository.owner, safe='')}/"
+            f"{quote(repository.name, safe='')}"
+        )
         try:
             with httpx.Client(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
                 pull_response = client.get(
@@ -206,7 +211,10 @@ def register_github_routes(
                 else:
                     workflow_runs = []
                     ci_available = False
-                    ci_message = f"GitHub Actions status is unavailable (HTTP {runs_response.status_code})."
+                    ci_message = (
+                        "GitHub Actions status is unavailable "
+                        f"(HTTP {runs_response.status_code})."
+                    )
         except httpx.HTTPError as exc:
             raise HTTPException(
                 status_code=502,
