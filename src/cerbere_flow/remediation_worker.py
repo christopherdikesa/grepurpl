@@ -14,6 +14,7 @@ import threading
 import time
 from pathlib import Path
 
+from cerbere_flow.audit import ALL_ENGINES
 from cerbere_flow.github import fetch_public_repository
 from cerbere_flow.github_app import (
     GitHubAppConfig,
@@ -81,7 +82,7 @@ def process_next_job(
         token = access["_installation_token"]
         if not rules_path.is_file():
             raise RuntimeError("GrePurpl remediation rules are not available on this server")
-        engines = tuple(source.get("engines") or ())
+        engines = tuple(source.get("engines") or ALL_ENGINES)
         with tempfile.TemporaryDirectory(dir=workspace_parent) as temporary:
             root = Path(temporary)
             checkout = root / "repository"
