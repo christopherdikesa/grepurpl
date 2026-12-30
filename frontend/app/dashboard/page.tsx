@@ -372,7 +372,7 @@ function Dashboard() {
     const result = await api<{ configured: boolean; installed: boolean; installation_count: number; uninstall_url: string | null; repositories: Repo[] }>("/v1/github");
     if (result.ok && result.data) {
       setGithub(result.data);
-      setGithubActivityRepo((current) => current || result.data?.repositories[0]?.full_name || "");
+      setGithubActivityRepo((current) => result.data?.repositories.some((repository) => repository.full_name === current) ? current : result.data?.repositories[0]?.full_name || "");
     }
   }, []);
   useEffect(() => {
