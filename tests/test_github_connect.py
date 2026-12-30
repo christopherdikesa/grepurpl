@@ -99,7 +99,8 @@ def test_only_the_starting_user_can_complete(monkeypatch: pytest.MonkeyPatch) ->
     assert "victim" not in store.repos
 
 
-def test_github_status_reports_installation_state() -> None:
+def test_github_status_reports_installation_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(api_github, "installation_is_active", lambda *_args, **_kwargs: True)
     store = Store()
     store.repos["owner"] = [repo()]
     response = make(store).get("/v1/github", headers={"x-user": "owner"})
