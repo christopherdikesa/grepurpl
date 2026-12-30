@@ -89,10 +89,10 @@ def process_next_job(
             retrieved = fetch_public_repository(
                 repository, checkout, token=token, allow_private=True
             )
-            if retrieved.commit_sha != source.get("commit_sha"):
-                raise ValueError(
-                    "Repository changed after this audit. Run a new audit before remediation."
-                )
+            # Work from the repository's current default-branch snapshot. The remediation
+            # pipeline independently checks current findings, applies fixes in isolation,
+            # and verifies the patched copy before any draft PR is opened. A newer commit
+            # alone is not a reason to reject the user's remediation request.
             outcome = remediate_directory(
                 checkout, rules_path=rules_path, engines=engines, workspace_parent=root
             )
