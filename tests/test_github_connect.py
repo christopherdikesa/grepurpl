@@ -99,6 +99,55 @@ def test_only_the_starting_user_can_complete(monkeypatch: pytest.MonkeyPatch) ->
     assert "victim" not in store.repos
 
 
+def test_github_status_reports_installation_state() -> None:
+    store = Store()
+    store.repos["owner"] = [repo()]
+    response = make(store).get("/v1/github", headers={"x-user": "owner"})
+    assert response.status_code == 200
+    assert response.json()["installed"] is True
+    assert response.json()["installation_count"] == 1
+    assert response.json()["uninstall_url"] == "https://github.com/settings/installations"
+    assert response.json()["repositories"][0]["full_name"] == "octo/demo"
+
+
+def test_github_activity_returns_pull_requests_and_workflow_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = Store()
+    store.repos["owner"] = [repo()]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/pulls"):
+            return httpx.Response(200, json=[{
+                "number": 12, "title": "Fix dependency", "html_url": "https://github.com/octo/demo/pull/12",
+                "state": "open", "draft": True, "updated_at": "2026-12-30T12:00:00Z",
+                "head": {"sha": "abc123"},
+            }])
+        if request.url.path.endswith("/actions/runs"):
+            return httpx.Response(200, json={"workflow_runs": [{
+                "id": 99, "name": "CI", "display_title": "Run tests",
+                "html_url": "https://github.com/octo/demo/actions/runs/99",
+                "status": "completed", "conclusion": "success", "event": "pull_request",
+                "updated_at": "2026-12-30T12:01:00Z", "head_branch": "fix/dependency",
+            }]})
+        return httpx.Response(404, json={"message": "Not Found"})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(
+        api_github, "check_installation_repository",
+        lambda *_args, **_kwargs: {"_installation_token": "app-token"},
+    )
+    monkeypatch.setattr(api_github.httpx, "Client", lambda *_args, **_kwargs: client)
+    response = make(store).get(
+        "/v1/github/activity?repository_name=octo%2Fdemo", headers={"x-user": "owner"}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pull_requests"][0]["number"] == 12
+    assert body["workflow_runs"][0]["conclusion"] == "success"
+    assert body["ci_available"] is True
+
+
 def test_callback_only_redirects_to_the_dashboard() -> None:
     response = make(Store()).get("/v1/github/app/callback?code=c&state=s", follow_redirects=False)
     assert response.status_code == 303
