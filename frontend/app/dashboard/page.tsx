@@ -138,7 +138,7 @@ function Dashboard() {
   const [githubActivityRepo, setGithubActivityRepo] = useState("");
   const [githubActivity, setGithubActivity] = useState<{
     repository: string;
-    pull_requests: Array<{ number: number; title: string; url: string; state: string; draft: boolean; updated_at: string; head_sha: string }>;
+    pull_requests: Array<{ number: number; title: string; url: string; state: string; draft: boolean; merged: boolean; updated_at: string; head_sha: string }>;
     workflow_runs: Array<{ id: number; name: string; display_title: string; url: string; status: string; conclusion: string | null; event: string; updated_at: string; head_branch: string }>;
     ci_available: boolean;
     ci_message: string | null;
@@ -773,7 +773,7 @@ function Dashboard() {
         {githubActivity && <>
           <h3>Pull requests</h3>
           {githubActivity.pull_requests.length ? <ul className="rows">{githubActivity.pull_requests.map((pr) => <li key={pr.number} className="line between">
-            <span><b>#{pr.number} · {pr.title}</b><small>{pr.draft ? "Draft" : pr.state} · updated {date(pr.updated_at)}</small></span>
+            <span><b>#{pr.number} · {pr.title}</b><small>{pr.merged ? "Merged" : pr.draft ? "Draft" : pr.state} · updated {date(pr.updated_at)}</small></span>
             <a href={pr.url} target="_blank" rel="noreferrer">Open PR</a>
           </li>)}</ul> : <p>No pull requests found.</p>}
           <h3>CI / workflow runs</h3>
