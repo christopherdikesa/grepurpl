@@ -21,6 +21,7 @@ from cerbere_flow.github_app import (
     check_installation_repository,
     get_repository_installation,
     installation_url,
+    installation_is_active,
     list_user_repositories,
     public_check_result,
 )
@@ -98,6 +99,21 @@ def register_github_routes(
             for repo in repositories
             if repo.get("installation_id") is not None
         })
+        active_ids: set[int] = set()
+        try:
+            active_ids = {
+                installation_id for installation_id in installation_ids
+                if installation_is_active(config, installation_id)
+            }
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        if active_ids != set(installation_ids):
+            repositories = [
+                repo for repo in repositories
+                if int(repo.get("installation_id") or 0) in active_ids
+            ]
+            installations.replace_repositories(actor_id, repositories)
+        installation_ids = sorted(active_ids)
         return {
             "configured": True,
             "installed": bool(installation_ids),
