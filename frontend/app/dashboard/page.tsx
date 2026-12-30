@@ -131,6 +131,7 @@ function Dashboard() {
   const detail = demo ? SAMPLE.projects.find((p) => p.id === params.get("id")) ?? SAMPLE.detail : loaded;
   const [flash, setFlash] = useState("");
   const [prBusy, setPrBusy] = useState<string | null>(null);
+  const [prFor, setPrFor] = useState("");
   const resumedGitHubSetup = useRef(false);
   const [prLinks, setPrLinks] = useState<Record<string, string>>({});
   const [githubCheck, setGithubCheck] = useState<{
@@ -405,6 +406,7 @@ function Dashboard() {
       return;
     }
     setPrBusy(auditId);
+    setPrFor(auditId);
     const queued = await api<{ job_id: string; status: string }>(
       `/v1/audits/${auditId}/remediation/pr`,
       { method: "POST" },
@@ -585,7 +587,7 @@ function Dashboard() {
         <ol className="story">
           <li className="on"><b>Detected</b><p>{p.findings.length} open finding(s).</p><button className="b ghost" onClick={() => go("audit", p.id)}>See the evidence</button></li>
           <li className={fixes.length ? "on" : ""}><b>Proposed fix</b>
-            {fixes.length ? <><pre>{fixes.map((f) => `+ ${f.package} — fixed version available   # ${f.evidence.file_path}`).join("\n")}</pre><p>Automatic remediation currently supports exact pins in Python requirements*.txt files. To get a reviewable diff locally:</p><pre>{command}</pre><div className="line"><button className="b ghost" onClick={() => copy(command)}>Copy command</button>{canCreatePr && (prLinks[p.id] ? <a className="b" href={prLinks[p.id]} target="_blank" rel="noreferrer">Open draft PR</a> : <button className="b" disabled={prBusy === p.id || demo} onClick={() => void createDraftPr(p.id)}>{prBusy === p.id ? "Preparing verified patch…" : "Create draft PR"}</button>)}</div>{canCreatePr && <small>GrePurpl re-audits the patched repository before opening a draft PR. Nothing is merged automatically.</small>}{unsupportedFixes.length > 0 && <p>{unsupportedFixes.length} other dependency finding(s) have a published fix, but their manifest or lockfile cannot yet be changed safely by GrePurpl.</p>}</>
+            {fixes.length ? <><pre>{fixes.map((f) => `+ ${f.package} — fixed version available   # ${f.evidence.file_path}`).join("\n")}</pre><p>Automatic remediation currently supports exact pins in Python requirements*.txt files. To get a reviewable diff locally:</p><pre>{command}</pre><div className="line"><button className="b ghost" onClick={() => copy(command)}>Copy command</button>{canCreatePr && (prLinks[p.id] ? <a className="b" href={prLinks[p.id]} target="_blank" rel="noreferrer">Open draft PR</a> : <button className="b" disabled={prBusy === p.id || demo} onClick={() => void createDraftPr(p.id)}>{prBusy === p.id ? "Preparing verified patch…" : "Create draft PR"}</button>)}</div>{prFor === p.id && flash && <p role="status"><strong>{flash}</strong></p>}{canCreatePr && <small>GrePurpl re-audits the patched repository before opening a draft PR. Nothing is merged automatically.</small>}{unsupportedFixes.length > 0 && <p>{unsupportedFixes.length} other dependency finding(s) have a published fix, but their manifest or lockfile cannot yet be changed safely by GrePurpl.</p>}</>
               : source === "domain" ? <p>Domain-only findings require changes in the website or hosting configuration. Connect the corresponding source repository to enable code-level remediation.</p>
               : unsupportedFixes.length ? <p>{unsupportedFixes.length} dependency finding(s) have a published fix, but automatic remediation does not yet support their manifest or lockfile. No PR will be created for these findings.</p> : <p>No supported dependency upgrade to propose. Fix the code, or hand a finding to your coding agent.</p>}</li>
           <li><b>Verify</b><p>{prLinks[p.id] ? "Merge the draft PR on GitHub first, then verify: the scan reads your default branch." : "After merging your fix, run the same checks again."}</p>
