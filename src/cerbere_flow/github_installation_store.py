@@ -41,47 +41,6 @@ class GitHubInstallationStore:
             ).fetchone()
         return None if row is None else dict(row)
 
-    def consume_state_for_callback(self, state_hash: str) -> dict[str, Any] | None:
-        """Consume a setup callback state and recover its initiating actor."""
-        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
-            row = connection.execute(
-                """
-                DELETE FROM github_connect_states
-                WHERE state_hash = %s AND expires_at > now()
-                RETURNING actor_id, audit_id
-                """,
-                (state_hash,),
-            ).fetchone()
-        return None if row is None else dict(row)
-
-    def merge_installation_repositories(
-        self, actor_id: str, installation_id: int, repositories: list[dict[str, Any]]
-    ) -> None:
-        """Refresh one installation without deleting the user's other installations."""
-        with psycopg.connect(self._dsn) as connection, connection.transaction():
-            connection.execute(
-                "DELETE FROM github_user_repositories WHERE actor_id = %s AND installation_id = %s",
-                (actor_id, installation_id),
-            )
-            for repo in repositories:
-                connection.execute(
-                    """
-                    INSERT INTO github_user_repositories
-                        (actor_id, full_name, installation_id, private, default_branch, can_push)
-                    VALUES (%s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (actor_id, full_name) DO UPDATE SET
-                        installation_id = EXCLUDED.installation_id,
-                        private = EXCLUDED.private,
-                        default_branch = EXCLUDED.default_branch,
-                        can_push = EXCLUDED.can_push,
-                        synced_at = now()
-                    """,
-                    (
-                        actor_id, repo["full_name"], installation_id, repo["private"],
-                        repo["default_branch"], repo["can_push"],
-                    ),
-                )
-
     def replace_repositories(self, actor_id: str, repositories: list[dict[str, Any]]) -> None:
         with psycopg.connect(self._dsn) as connection, connection.transaction():
             connection.execute(
