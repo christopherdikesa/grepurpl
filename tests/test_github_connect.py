@@ -32,6 +32,16 @@ class Store:
             return None
         return {"audit_id": self.states.pop(state_hash)[1]}
 
+    def consume_state_for_callback(self, state_hash: str) -> dict[str, Any] | None:
+        pending = self.states.pop(state_hash, None)
+        return None if pending is None else {"actor_id": pending[0], "audit_id": pending[1]}
+
+    def merge_installation_repositories(
+        self, actor_id: str, installation_id: int, repositories: list[dict[str, Any]]
+    ) -> None:
+        current = [r for r in self.repos.get(actor_id, []) if r["installation_id"] != installation_id]
+        self.repos[actor_id] = current + repositories
+
     def replace_repositories(self, actor_id: str, repositories: list[dict[str, Any]]) -> None:
         self.repos[actor_id] = repositories
 
@@ -167,6 +177,37 @@ def test_callback_only_redirects_to_the_dashboard() -> None:
     response = make(Store()).get("/v1/github/app/callback?code=c&state=s", follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"].startswith("https://app.example/dashboard?v=github")
+
+
+def test_installation_setup_callback_links_installation_to_starting_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    store = Store()
+    api = make(store)
+    install_url = api.post(
+        "/v1/github/connect", json={"mode": "install"}, headers={"x-user": "owner"}
+    ).json()["url"]
+    state = parse_qs(urlsplit(install_url).query)["state"][0]
+    monkeypatch.setattr(
+        api_github, "get_installation",
+        lambda _config, installation_id: {
+            "id": installation_id, "account": {"login": "owner"},
+        },
+    )
+    monkeypatch.setattr(
+        api_github, "list_installation_repositories",
+        lambda _config, installation_id: [repo()],
+    )
+    response = api.get(
+        f"/v1/github/app/callback?installation_id=5&setup_action=install&state={state}",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert "gh_install=success" in response.headers["location"]
+    assert store.repos["owner"][0]["full_name"] == "octo/demo"
+    assert store.consume_state_for_callback(__import__("hashlib").sha256(state.encode()).hexdigest()) is None
 
 
 def test_lists_only_what_the_github_user_can_access() -> None:
