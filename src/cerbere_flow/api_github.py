@@ -85,8 +85,128 @@ def register_github_routes(
     @app.get("/v1/github")
     def github_status(actor_id: str = Depends(signed_in)) -> dict[str, object]:
         if config is None or not config.can_connect_users:
-            return {"configured": False, "repositories": []}
-        return {"configured": True, "repositories": installations.list_repositories(actor_id)}
+            return {
+                "configured": False,
+                "installed": False,
+                "installation_count": 0,
+                "repositories": [],
+                "uninstall_url": None,
+            }
+        repositories = installations.list_repositories(actor_id)
+        installation_ids = sorted({
+            int(repo["installation_id"])
+            for repo in repositories
+            if repo.get("installation_id") is not None
+        })
+        return {
+            "configured": True,
+            "installed": bool(installation_ids),
+            "installation_count": len(installation_ids),
+            "repositories": repositories,
+            "uninstall_url": "https://github.com/settings/installations" if installation_ids else None,
+        }
+
+    @app.get("/v1/github/activity")
+    def github_activity(
+        repository_name: str = Query(min_length=3, max_length=200),
+        actor_id: str = Depends(signed_in),
+    ) -> dict[str, object]:
+        """Return recent PRs and Actions runs for one repository the user connected."""
+        app_config = configured()
+        try:
+            repository = parse_public_github_url(f"https://github.com/{repository_name}")
+            linked = installations.find_repository(actor_id, repository.full_name)
+            if linked is None:
+                raise HTTPException(status_code=404, detail="Connect this repository first.")
+            access = check_installation_repository(
+                app_config, repository.full_name, int(linked["installation_id"])
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        headers = {
+            "Authorization": f"Bearer {access['_installation_token']}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        base = f"https://api.github.com/repos/{quote(repository.owner, safe='')}/{quote(repository.name, safe='')}"
+        try:
+            with httpx.Client(timeout=httpx.Timeout(15.0, connect=5.0)) as client:
+                pull_response = client.get(
+                    f"{base}/pulls",
+                    headers=headers,
+                    params={"state": "all", "sort": "updated", "direction": "desc", "per_page": 10},
+                )
+                if pull_response.status_code != 200:
+                    raise RuntimeError(
+                        f"GitHub could not list pull requests (HTTP {pull_response.status_code})"
+                    )
+                pull_payload = pull_response.json()
+                pulls = [
+                    {
+                        "number": item.get("number"),
+                        "title": item.get("title"),
+                        "url": item.get("html_url"),
+                        "state": item.get("state"),
+                        "draft": bool(item.get("draft")),
+                        "updated_at": item.get("updated_at"),
+                        "head_sha": (item.get("head") or {}).get("sha"),
+                    }
+                    for item in pull_payload if isinstance(item, dict)
+                ]
+
+                runs_response = client.get(
+                    f"{base}/actions/runs",
+                    headers=headers,
+                    params={"per_page": 10},
+                )
+                if runs_response.status_code == 200:
+                    run_payload = runs_response.json()
+                    workflow_runs = [
+                        {
+                            "id": item.get("id"),
+                            "name": item.get("name"),
+                            "display_title": item.get("display_title"),
+                            "url": item.get("html_url"),
+                            "status": item.get("status"),
+                            "conclusion": item.get("conclusion"),
+                            "event": item.get("event"),
+                            "updated_at": item.get("updated_at"),
+                            "head_branch": item.get("head_branch"),
+                        }
+                        for item in run_payload.get("workflow_runs", [])
+                        if isinstance(item, dict)
+                    ]
+                    ci_available = True
+                    ci_message = None
+                elif runs_response.status_code in (403, 404):
+                    workflow_runs = []
+                    ci_available = False
+                    ci_message = (
+                        "Enable Actions: read in the GrePurpl GitHub App permissions, "
+                        "then approve the updated permissions on GitHub."
+                    )
+                else:
+                    workflow_runs = []
+                    ci_available = False
+                    ci_message = f"GitHub Actions status is unavailable (HTTP {runs_response.status_code})."
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"GitHub activity request failed ({exc.__class__.__name__})",
+            ) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+        return {
+            "repository": repository.full_name,
+            "pull_requests": pulls,
+            "workflow_runs": workflow_runs,
+            "ci_available": ci_available,
+            "ci_message": ci_message,
+        }
 
     @app.post("/v1/github/connect")
     def github_connect(
