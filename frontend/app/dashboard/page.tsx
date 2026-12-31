@@ -113,7 +113,6 @@ function DashboardSkeleton() {
 }
 
 
-type SecurityEventProject = Detail;
 function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: { projects: Detail[]; audits: Audit[]; loading: boolean; error: string; onOpenAudit: (id: string) => void }) {
   type FindingRow = Finding & { guidance?: { why_it_matters: string; how_to_fix: string }; audit_id: string; repository: string; created_at: string | null; lifecycle_status: "open" | "fixed" | "ignored"; ignore_reason?: string | null };
   const [tab, setTab] = useState<"findings" | "coverage" | "activity">("findings");
@@ -154,7 +153,10 @@ function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: {
     setFindingsLoading(false);
     return true;
   }, [page, severity, status, search, showExamples]);
-  useEffect(() => { void loadFindings(page); }, [loadFindings, page]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadFindings(page); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadFindings, page]);
   const latest = [...projects].sort((a,b) => (audits.find(x=>x.audit_id===b.id)?.created_at ?? "").localeCompare(audits.find(x=>x.audit_id===a.id)?.created_at ?? ""))[0];
   const latestCoverage = latest?.report.coverage;
   const failed = Number(latestCoverage?.failed_checks ?? 0), skipped = Number(latestCoverage?.skipped_checks ?? 0);
@@ -224,7 +226,7 @@ function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: {
     </>}
     {tab==="coverage" && <section className="se-panel"><h3>Scan coverage</h3>{coverageRows.length ? <table className="se-table"><thead><tr><th>Repository</th><th>Executed</th><th>Applicable</th><th>Failed</th><th>Skipped</th></tr></thead><tbody>{coverageRows.map(x=><tr key={x.id}><td>{x.repo}</td><td>{x.executed}</td><td>{x.applicable}</td><td>{x.failed}</td><td>{x.skipped}</td></tr>)}</tbody></table> : <p>Coverage metrics are not available in the loaded reports.</p>}</section>}
     {tab==="activity" && <section className="se-panel"><h3>Scan activity</h3>{activity.length ? <ul className="se-activity">{activity.map(a=><li key={a.audit_id}><span><b>{a.repository}</b><small>{a.created_at ? date(a.created_at) : "—"}</small></span><span className={"se-status "+a.status}>{a.status}</span><button onClick={()=>onOpenAudit(a.audit_id)}>Open report</button></li>)}</ul> : <p>No scan activity available.</p>}</section>}
-    {selected && <><button className="se-backdrop" aria-label="Close finding details" onClick={()=>setSelected(null)} /><aside className="se-detail" aria-label="Finding details"><button className="se-close" onClick={()=>setSelected(null)}>Close</button><span className={"se-severity "+selected.severity.toLowerCase()}>{selected.severity}</span><h2>{selected.title}</h2><p className="se-repo">{selected.repository}</p><code>{selected.evidence?.file_path ?? "—"}{selected.evidence?.start_line ? ":"+selected.evidence.start_line : ""}</code><p className="se-detail-meta">Detection evidence: {selected.status ?? "Unrated"}</p>{selected.description && <section><h3>Detection details</h3><p>{selected.description}</p></section>}{selected.guidance ? <><section><h3>Why it matters</h3><p>{selected.guidance.why_it_matters}</p></section><section><h3>How to fix it</h3><p>{selected.guidance.how_to_fix}</p></section></> : null}<section><h3>Finding status</h3><p>This is a workflow status you set; it does not change the scanner's evidence status or independently verify a fix.</p><div className="se-actions"><button disabled={actionBusy || selected.lifecycle_status==="fixed"} onClick={()=>void changeLifecycle("fixed")}>{actionBusy?"Saving…":"Mark as fixed"}</button>{selected.lifecycle_status!=="open" && <button disabled={actionBusy} onClick={()=>void changeLifecycle("open")}>Reopen</button>}</div>{selected.lifecycle_status!=="ignored" && <div className="se-ignore"><label htmlFor="se-ignore-reason">Reason for ignoring</label><textarea id="se-ignore-reason" value={ignoreReason} onChange={e=>setIgnoreReason(e.target.value)} placeholder="Explain why this finding is being ignored…" maxLength={1000}/><button disabled={actionBusy || !ignoreReason.trim()} onClick={()=>void changeLifecycle("ignored")}>Ignore with reason</button></div>}{selected.ignore_reason && <p className="se-ignore-saved"><b>Ignore reason:</b> {selected.ignore_reason}</p>}{actionError && <p className="se-load-error" role="alert">{actionError}</p>}</section></aside></>}
+    {selected && <><button className="se-backdrop" aria-label="Close finding details" onClick={()=>setSelected(null)} /><aside className="se-detail" aria-label="Finding details"><button className="se-close" onClick={()=>setSelected(null)}>Close</button><span className={"se-severity "+selected.severity.toLowerCase()}>{selected.severity}</span><h2>{selected.title}</h2><p className="se-repo">{selected.repository}</p><code>{selected.evidence?.file_path ?? "—"}{selected.evidence?.start_line ? ":"+selected.evidence.start_line : ""}</code><p className="se-detail-meta">Detection evidence: {selected.status ?? "Unrated"}</p>{selected.description && <section><h3>Detection details</h3><p>{selected.description}</p></section>}{selected.guidance ? <><section><h3>Why it matters</h3><p>{selected.guidance.why_it_matters}</p></section><section><h3>How to fix it</h3><p>{selected.guidance.how_to_fix}</p></section></> : null}<section><h3>Finding status</h3><p>This is a workflow status you set; it does not change the scanner&apos;s evidence status or independently verify a fix.</p><div className="se-actions"><button disabled={actionBusy || selected.lifecycle_status==="fixed"} onClick={()=>void changeLifecycle("fixed")}>{actionBusy?"Saving…":"Mark as fixed"}</button>{selected.lifecycle_status!=="open" && <button disabled={actionBusy} onClick={()=>void changeLifecycle("open")}>Reopen</button>}</div>{selected.lifecycle_status!=="ignored" && <div className="se-ignore"><label htmlFor="se-ignore-reason">Reason for ignoring</label><textarea id="se-ignore-reason" value={ignoreReason} onChange={e=>setIgnoreReason(e.target.value)} placeholder="Explain why this finding is being ignored…" maxLength={1000}/><button disabled={actionBusy || !ignoreReason.trim()} onClick={()=>void changeLifecycle("ignored")}>Ignore with reason</button></div>}{selected.ignore_reason && <p className="se-ignore-saved"><b>Ignore reason:</b> {selected.ignore_reason}</p>}{actionError && <p className="se-load-error" role="alert">{actionError}</p>}</section></aside></>}
   </div>;
 }
 
@@ -818,43 +820,6 @@ function Dashboard() {
   const completed = audits.filter((a) => a.status === "completed");
   const timeline = [...audits].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const severityCount = (level: string) => allRows.filter((f) => f.severity.toLowerCase() === level).length;
-  const eventRows = [
-    ...audits.map((a) => ({
-      id: `scan:${a.audit_id}`, at: a.created_at,
-      kind: a.status === "failed" ? "scan_failed" : a.status === "completed" ? "scan_completed" : "scan_running",
-      title: a.repository,
-      detail: a.status === "failed" ? "The scan could not be completed. Review the scan and retry." : a.status === "completed" ? "Security assessment completed." : "Security assessment is still running.",
-      state: a.status === "failed" ? "Failed" : a.status === "completed" ? "Completed" : "In progress",
-      category: "Scan",
-    })),
-    ...projects.flatMap((p) => (p.report.engines ?? []).flatMap((engine) => {
-      const status = String(engine.status ?? "").toLowerCase();
-      if (!["failed", "error", "skipped", "not_run", "unavailable", "timeout"].includes(status)) return [];
-      const failed = ["failed", "error", "timeout"].includes(status);
-      return [{
-        id: `engine:${p.id}:${engine.engine}`, at: audits.find((a) => a.audit_id === p.id)?.created_at ?? "",
-        kind: failed ? "check_failed" : "check_skipped", title: String(engine.engine).toUpperCase(),
-        detail: failed ? "This security check did not finish successfully. Other checks may still have completed." : "This security check was not run. The scan report records incomplete coverage.",
-        state: failed ? "Failed" : "Skipped", category: "Check",
-      }];
-    })),
-    ...projects.flatMap((p) => {
-      const skipped = Number(p.report.coverage?.skipped_checks ?? 0);
-      const failed = Number(p.report.coverage?.failed_checks ?? 0);
-      const at = audits.find((a) => a.audit_id === p.id)?.created_at ?? "";
-      return [
-        ...(skipped > 0 ? [{ id: `coverage-skipped:${p.id}`, at, kind: "checks_skipped", title: p.report.repository, detail: `${skipped} security check(s) were skipped. Coverage is incomplete.`, state: "Skipped", category: "Coverage" }] : []),
-        ...(failed > 0 ? [{ id: `coverage-failed:${p.id}`, at, kind: "checks_failed", title: p.report.repository, detail: `${failed} security check(s) failed to complete. Review coverage before relying on this report.`, state: "Failed", category: "Coverage" }] : []),
-      ];
-    }),
-    ...allRows.map((f) => ({
-      id: `finding:${f.auditId}:${f.title}`,
-      at: audits.find((a) => a.audit_id === f.auditId)?.created_at ?? "",
-      kind: "finding_detected", title: f.title,
-      detail: `${f.severity} · ${f.repo} · ${f.evidence.file_path}`,
-      state: "Open", category: "Finding",
-    })),
-  ].sort((a, b) => b.at.localeCompare(a.at));
   const exportAudit = async (id: string) => {
     const [report, findings, diff] = await Promise.all([
       api<Report>(`/v1/audits/${id}`), api<{ findings: Finding[] }>(`/v1/audits/${id}/findings`), api<Diff>(`/v1/audits/${id}/diff`)
