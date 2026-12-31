@@ -171,5 +171,6 @@ include a non-empty reason. Marking a finding fixed records a user workflow asse
 it does not claim that a re-audit verified the change. All reads and writes are scoped to the
 verified actor. The findings page also includes `guidance.why_it_matters` and
 `guidance.how_to_fix` only when the finding's exact rule ID has reviewed guidance in the
-built-in rule catalog. Unknown and third-party rules omit those fields rather than receiving
-generic or guessed advice. Apply migration `009_finding_lifecycle.sql` before enabling these endpoints.
+built-in rule catalog, or when dependency metadata includes a package and scanner-reported fixed
+versions. Unknown and third-party rules without sufficient package evidence omit those fields
+rather than receiving generic or guessed advice. Apply migration `009_finding_lifecycle.sql` before enabling these endpoints.
