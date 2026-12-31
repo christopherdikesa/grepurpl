@@ -11,15 +11,16 @@ const Code = ({ lines }) => (
   <pre className="code">{lines.map((l, i) => { const [c, t] = Array.isArray(l) ? l : ['', l]; return <span key={i} className={c}>{t || ' '}</span>; })}</pre>
 );
 
+// Paid tiers remain explicitly marked as planned while billing is inactive.
 const PLANS = [
-  ['Free', '$0', 'Secure your first projects.', ['5 scans and 5 fixes a day', 'Public repos without an account', 'Account for private repos and .zip', 'Security dashboard', 'Git connection and PRs, with quotas', 'Detailed results, limited history']],
-  ['Pro', '$15', 'Automate security on your own projects.', ['Everything in Free, higher quotas', 'Private repos and .zip', 'Automated pull requests', 'Daily re-finding', 'Auto-remediation within your permissions', 'Fix history and notifications']],
-  ['Team', '$95', 'Centralize security for the whole team.', ['Everything in Pro', 'Members, roles and permissions', 'Shared repos and pooled quotas', 'Concurrent analyses', 'Central dashboard and activity log']],
+  ['Free', '$0', 'Use the current public audit and local tooling.', ['Public repository scans without an account', 'Up to 5 scans per day for signed-in free users', 'Private repositories and .zip uploads require sign-in', 'Findings with scanner and code-location evidence', 'CLI and local MCP access', 'Before/after comparison when checks match']],
+  ['Pro', '$15', 'Proposed plan — not available during preview.', ['Planned: higher scan quotas', 'Planned: private-repository workflows', 'Planned: supported dependency-fix pull requests', 'Planned: scheduled re-scans', 'Planned: fix history and notifications']],
+  ['Team', '$95', 'Proposed plan — not available during preview.', ['Planned: team members and roles', 'Planned: shared repositories and pooled quotas', 'Planned: concurrent analyses', 'Planned: centralized activity view']],
 ];
 const ENTERPRISE = {
   price: 500,
-  pitch: 'Run grepurpl in your own infrastructure with controls for larger engineering organizations.',
-  features: ['Everything in Team', 'On-premise or private cloud', 'Dedicated parallel workers', 'Custom policies and workflows', 'Data retention and location control', 'Priority support and onboarding'],
+  pitch: 'For organizations that need private deployment and custom controls. Planned, not available during preview.',
+  features: ['Planned: private deployment', 'Planned: dedicated workers', 'Planned: custom policies and workflows', 'Planned: data-retention controls', 'Planned: priority support and onboarding'],
 };
 
 const FAQ = [
@@ -35,36 +36,30 @@ const FAQ = [
 ];
 
 export function Pricing() {
-  const [yearly, setYearly] = useState(false);
   const [asked, setAsked] = useState('');
   const dialog = useRef(null);
-  const ask = what => { if (what === 'Start for free') return location.assign('/login'); setAsked(what); dialog.current.showModal(); };
+  const ask = what => { if (what === 'Run a public scan') return location.assign('/#top'); setAsked(what); dialog.current.showModal(); };
   return (
     <section id="plans" className="mid">
       <h2>Detect, fix, verify. Start at $0.</h2>
-      <p>Provisional pricing. grepurpl is in preview, billing is not live, and some features are still being built.</p>
+      <p>Preview access only. Billing is not active; paid plans and their listed prices are indicative and cannot be purchased yet.</p>
       <div className="pricing-toolbar">
-        <div className="toggle" role="group" aria-label="Billing period">
-          <button aria-pressed={!yearly} onClick={() => setYearly(false)}>Monthly</button>
-          <button aria-pressed={yearly} onClick={() => setYearly(true)}>Yearly</button>
-        </div>
-        <div className="pricing-note"><strong>Save 2 months</strong> with yearly billing</div>
+        <div className="pricing-note">Current access is free during preview. Paid-plan features below are planned, not available today.</div>
       </div>
       <div className="prices">{PLANS.map(([n, price, pitch, list]) => {
-        const month = Number(price.replace(/[$+]/g, ''));
-        const shown = `$${(yearly ? month * 10 : month).toLocaleString('en-US')}`;
-        const period = n === 'Free' ? 'always' : yearly ? 'year' : 'month';
-        const cta = n === 'Free' ? 'Start for free' : 'Try free for 14 days';
+        const shown = price;
+        const period = n === 'Free' ? 'always' : 'month';
+        const cta = n === 'Free' ? 'Run a public scan' : 'Unavailable in preview';
         return (
           <PixelCard key={n} className={n === 'Pro' ? 'best' : ''} colors={['#f6f0ff', '#d3a6e8', '#a95fc5']} glowColor="#a95fc5" opacity={0.4} fade={0.7} radius={20} noFocus intro={false}>
             <div className="plan">
               <div className="plan-head">
                 <h3>{n}</h3>
-                <span className="billing-tag">{n === 'Free' ? 'FREE' : yearly ? 'YEARLY' : 'MONTHLY'}</span>
-                {n === 'Pro' && <span className="recommended">Recommended</span>}
+                <span className="billing-tag">{n === 'Free' ? 'AVAILABLE' : 'PLANNED'}</span>
+                {n === 'Pro' && <span className="recommended">Planned</span>}
               </div>
               <div className="price">{shown}<small>/{period}</small></div>
-              <div className="save">{yearly && month ? `You save $${(month * 2).toLocaleString('en-US')} a year` : '\u00a0'}</div>
+              <div className="save">{n === 'Free' ? 'Available during preview' : 'Not available yet'}</div>
               <p>{pitch}</p>
               <ul>{list.map(x => <li key={x}>{x}</li>)}</ul>
               <button className={n === 'Free' ? 'cta ghost' : 'cta'} onClick={() => ask(cta)}>{cta} <span aria-hidden="true">→</span></button>
@@ -76,7 +71,7 @@ export function Pricing() {
         <div className="enterprise-copy">
           <div className="enterprise-title"><h3>Enterprise</h3><span>CUSTOM</span></div>
           <p>{ENTERPRISE.pitch}</p>
-          <div className="enterprise-price">{`${(ENTERPRISE.price * (yearly ? 10 : 1)).toLocaleString('en-US')}+/${yearly ? 'year' : 'month'}`}<small>Custom pricing</small></div>
+          <div className="enterprise-price">{'$500+/month'}<small>Indicative only · not available yet</small></div>
         </div>
         <ul className="enterprise-features">{ENTERPRISE.features.map(x => <li key={x}>{x}</li>)}</ul>
         <button className="go" onClick={() => ask('Request a custom plan')}>Talk to us <span aria-hidden="true">→</span></button>
@@ -84,7 +79,7 @@ export function Pricing() {
       <Row><span className="have">Already have an account?</span><Login /></Row>
       <dialog ref={dialog}>
         <h3>Not open yet</h3>
-        <p>“{asked}” will be available when grepurpl leaves internal preview. Today you can run audits from the open source repository.</p>
+        <p>Paid plans are not available during the current preview. Today you can run public repository scans and use the open-source CLI and local MCP tooling.</p>
         <form method="dialog"><button className="login">Close</button> <a className="btn" href="https://github.com/christopherdikesa/grepurpl" target="_blank" rel="noreferrer">Open GitHub</a></form>
       </dialog>
     </section>
