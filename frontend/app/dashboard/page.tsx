@@ -133,7 +133,7 @@ function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: {
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const pageSize = 25;
-  const loadFindings = async (nextPage = page) => {
+  const loadFindings = useCallback(async (nextPage = page) => {
     setFindingsLoading(true);
     setFindingsError("");
     const params = new URLSearchParams({ limit: String(pageSize), offset: String(nextPage * pageSize), include_test_demo: String(showExamples) });
@@ -153,8 +153,8 @@ function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: {
     setCounts(response.data.counts ?? { open: 0, fixed: 0, ignored: 0 });
     setFindingsLoading(false);
     return true;
-  };
-  useEffect(() => { void loadFindings(page); }, [page, severity, status, search, showExamples]);
+  }, [page, severity, status, search, showExamples]);
+  useEffect(() => { void loadFindings(page); }, [loadFindings, page]);
   const latest = [...projects].sort((a,b) => (audits.find(x=>x.audit_id===b.id)?.created_at ?? "").localeCompare(audits.find(x=>x.audit_id===a.id)?.created_at ?? ""))[0];
   const latestCoverage = latest?.report.coverage;
   const failed = Number(latestCoverage?.failed_checks ?? 0), skipped = Number(latestCoverage?.skipped_checks ?? 0);
