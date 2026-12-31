@@ -169,4 +169,7 @@ statuses are `open`, `fixed` and `ignored`; scanner evidence status remains a se
 `{"status":"ignored","reason":"Accepted risk for this release"}`. An ignored finding must
 include a non-empty reason. Marking a finding fixed records a user workflow assertion only;
 it does not claim that a re-audit verified the change. All reads and writes are scoped to the
-verified actor. Apply migration `009_finding_lifecycle.sql` before enabling these endpoints.
+verified actor. The findings page also includes `guidance.why_it_matters` and
+`guidance.how_to_fix` only when the finding's exact rule ID has reviewed guidance in the
+built-in rule catalog. Unknown and third-party rules omit those fields rather than receiving
+generic or guessed advice. Apply migration `009_finding_lifecycle.sql` before enabling these endpoints.
