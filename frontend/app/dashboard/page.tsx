@@ -281,7 +281,7 @@ function Dashboard() {
         .catch((error) => console.warn("[GrePurpl] Inbox request failed:", error));
 
       try {
-        const a = await request<{ audits: Audit[] }>("/v1/audits?limit=50");
+        const a = await request<{ audits: Audit[] }>("/v1/audits?limit=100");
         if (a.ok && Array.isArray(a.data?.audits)) {
           setAudits(a.data.audits);
           setDashboardError("");
@@ -349,7 +349,7 @@ function Dashboard() {
           if (cancelled) return;
           if (result.ok || result.status === 404) clearScan();
           if (result.ok) {
-            const list = await withTimeout(api<{ audits: Audit[] }>("/v1/audits?limit=50"), 12000);
+            const list = await withTimeout(api<{ audits: Audit[] }>("/v1/audits?limit=100"), 12000);
             if (cancelled) return;
             const done = list.data?.audits?.some((x) => x.audit_id === claim && x.status === "completed");
             router.replace(done ? `/dashboard?v=audit&id=${claim}` : "/dashboard?v=audits");
@@ -421,7 +421,7 @@ function Dashboard() {
     return () => { cancelled = true; };
   }, [openId]);
 
-  const newest = Object.values(Object.fromEntries([...audits].filter((a) => a.status === "completed").sort((a, b) => a.created_at.localeCompare(b.created_at)).map((a) => [a.repository, a.audit_id]))).slice(-50).join(",");
+  const newest = Object.values(Object.fromEntries([...audits].filter((a) => a.status === "completed").sort((a, b) => a.created_at.localeCompare(b.created_at)).map((a) => [a.repository, a.audit_id]))).slice(-100).join(",");
   useEffect(() => {
     if (!newest || !safeSupabase()) return;
     (async () => {
