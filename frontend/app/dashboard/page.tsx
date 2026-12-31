@@ -154,6 +154,7 @@ function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: {
     return true;
   }, [page, severity, status, search, showExamples]);
   useEffect(() => {
+    // Defer the request until after the effect commits; loadFindings updates local state.
     const timer = window.setTimeout(() => { void loadFindings(page); }, 0);
     return () => window.clearTimeout(timer);
   }, [loadFindings, page]);
