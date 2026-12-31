@@ -151,3 +151,13 @@ body:has(.dash){overflow:hidden}
 @media(max-width:640px){.dash .security-events .se-toolbar>*{max-width:none!important;width:100%}.dash .security-events .se-incomplete{align-items:flex-start;flex-direction:column}.dash .security-events .se-activity li{align-items:flex-start;flex-wrap:wrap}}
 
 .dash .security-events .se-loading,.dash .security-events .se-load-error{padding:13px 15px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--mute);font-size:12px}.dash .security-events .se-load-error{border-color:#c66b6b;color:var(--ink)}
+
+.dash .security-events .se-detail-meta{margin-top:12px;color:var(--mute);font-size:11px}
+.dash .security-events .se-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.dash .security-events .se-actions button,.dash .security-events .se-ignore button{border:1px solid var(--line);border-radius:7px;padding:9px 11px;background:var(--field);color:var(--ink);font:600 12px inherit;cursor:pointer}
+.dash .security-events .se-actions button:first-child,.dash .security-events .se-ignore button{background:var(--accent);border-color:var(--accent);color:white}
+.dash .security-events .se-ignore{display:grid;gap:8px;margin-top:16px}
+.dash .security-events .se-ignore label{font-size:11px;color:var(--mute)}
+.dash .security-events .se-ignore textarea{min-height:88px;resize:vertical;padding:9px;border:1px solid var(--line);border-radius:7px;background:var(--field);color:var(--ink);font:12px inherit}
+.dash .security-events .se-ignore-saved{padding:10px;border:1px solid var(--line);border-radius:7px;background:var(--hover);overflow-wrap:anywhere}
+.dash .security-events .se-status.lifecycle-fixed{color:#3a9b76}.dash .security-events .se-status.lifecycle-ignored{color:#c18b32}.dash .security-events .se-status.lifecycle-open{color:#d66a60}
