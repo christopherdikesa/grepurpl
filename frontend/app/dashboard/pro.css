@@ -149,3 +149,5 @@ body:has(.dash){overflow:hidden}
 .dash .security-events .se-unavailable{margin-top:24px;padding:10px;border:1px dashed var(--line);border-radius:7px;color:var(--mute);font-size:11px}
 @media(max-width:1199px){.dash .security-events .se-detail{width:min(360px,92vw)}}
 @media(max-width:640px){.dash .security-events .se-toolbar>*{max-width:none!important;width:100%}.dash .security-events .se-incomplete{align-items:flex-start;flex-direction:column}.dash .security-events .se-activity li{align-items:flex-start;flex-wrap:wrap}}
+
+.dash .security-events .se-loading,.dash .security-events .se-load-error{padding:13px 15px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--mute);font-size:12px}.dash .security-events .se-load-error{border-color:#c66b6b;color:var(--ink)}
