@@ -162,7 +162,7 @@ class PostgresAuditStore:
     def list_findings_page(
         self, *, actor_id: str, limit: int = 25, offset: int = 0,
         severity: str | None = None, lifecycle_status: str | None = None,
-        query: str | None = None,
+        query: str | None = None, include_test_demo: bool = True,
     ) -> dict[str, Any]:
         """Return an actor-wide, filtered and paginated findings page with global totals."""
         owner = _owner(actor_id)
@@ -179,12 +179,13 @@ class PostgresAuditStore:
                 a.actor_id = %s
                 AND (%s::text IS NULL OR f.severity = %s)
                 AND (%s::text IS NULL OR COALESCE(s.status, 'open') = %s)
+                AND (%s OR COALESCE(f.payload->'evidence'->>'file_path', '') !~* '(^|/)(tests?|examples|benchmarks)(/|$)')
                 AND (%s = '' OR f.payload->>'title' ILIKE %s
                      OR COALESCE(f.payload->'evidence'->>'file_path', '') ILIKE %s
                      OR COALESCE(f.payload->'evidence'->>'rule_id', '') ILIKE %s)
             """
             params = (owner, severity, severity, lifecycle_status, lifecycle_status,
-                      term, pattern, pattern, pattern)
+                      include_test_demo, term, pattern, pattern, pattern)
             totals = connection.execute(
                 f"""
                 SELECT count(*) AS total,
