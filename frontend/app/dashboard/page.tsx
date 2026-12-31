@@ -129,7 +129,7 @@ function SecurityEventsView({ projects, audits, onOpenAudit }: { projects: Detai
   const latestCoverage = latest?.report.coverage;
   const failed = Number(latestCoverage?.failed_checks ?? 0), skipped = Number(latestCoverage?.skipped_checks ?? 0);
   const pathKind = (path: string) => /(^|\\/)tests?(\\/|$)/i.test(path) ? "Test file" : /(^|\\/)(examples|benchmarks)(\\/|$)/i.test(path) ? "Demo file" : "";
-  const severityRank = (value: string) => ({ critical: 0, high: 1, medium: 2, low: 3, info: 4 }[value.toLowerCase()] ?? 5);
+  const severityRank = (value: string) => (({ critical: 0, high: 1, medium: 2, low: 3, info: 4 } as Record<string, number>)[value.toLowerCase()] ?? 5);
   const filtered = rows.filter(({finding}) => {
     const path = finding.evidence?.file_path ?? "";
     if (!showExamples && pathKind(path)) return false;
