@@ -118,3 +118,10 @@
 .dash .repo-activity-select select{width:100%;min-width:0}
 .dash h3{margin:20px 0 8px;font-size:15px;font-family:'Bricolage Grotesque',sans-serif}
 .dash .rows a{white-space:nowrap}
+
+/* Customer-safe Security Events states */
+.dash .st.skipped{color:#e2b33c;border-color:#80651f;background:#80651f18}
+.dash .st.open{color:#ff9d5c}
+.dash .st.in-progress{color:var(--accent)}
+.dash .stats>.panel{min-width:0}
+.dash .stats>.panel strong{font-size:clamp(24px,3vw,34px);overflow-wrap:anywhere}
