@@ -156,6 +156,9 @@ function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: {
   });
   const resetPage = () => setPage(0);
   return <div className="security-events">
+    {error && <div className="se-load-error" role="alert">{error}</div>}
+    {loading && <div className="se-loading" aria-live="polite">Loading security events…</div>}
+    {!loading && !error && projects.length === 0 && audits.length === 0 && <div className="se-empty">No scan data is available yet. Start a scan to populate this view.</div>}
     {latest && (failed > 0 || skipped > 0) && <div className="se-incomplete"><div><b>This report is incomplete</b><span>{failed} failed checks · {skipped} skipped checks</span></div><button onClick={() => setTab("coverage")}>Review coverage</button></div>}
     <nav className="se-tabs" aria-label="Security event views">
       <button className={tab==="findings"?"active":""} onClick={()=>setTab("findings")}>Findings <span>{rows.length}</span></button>
