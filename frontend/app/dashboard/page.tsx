@@ -765,20 +765,7 @@ function Dashboard() {
   views.tasks = <section className="panel"><h2>Security work queue</h2><p>Actionable work derived from your latest completed audits. Each item links to its underlying evidence; no synthetic tasks are created.</p>{allRows.length ? <ul className="rows">{allRows.map((f) => <li key={`${f.auditId}:${f.title}`}><button onClick={() => go("audit", f.auditId)}><span><b>{f.title}</b><small>{f.repo} · {f.evidence.file_path}</small></span><em className={`st ${f.severity.toLowerCase()}`}>{f.severity}</em></button></li>)}</ul> : <p>No findings are waiting for action.</p>}</section>;
   views.approvals = <section className="panel"><h2>Fix review queue</h2><p>Dependency upgrades are suggestions, not applied changes. Review the package, target version and evidence before running the fixer.</p>{allRows.filter((f) => f.package && f.fixed_versions?.length).length ? <ul className="rows">{allRows.filter((f) => f.package && f.fixed_versions?.length).map((f) => <li key={`${f.auditId}:${f.title}`}><span><b>{f.package} → {f.fixed_versions?.[0]}</b><small>{f.title} · {f.repo} · {f.evidence.file_path}</small></span><button className="b ghost" onClick={() => { go("verify", f.auditId); }}>Review</button></li>)}</ul> : <p>No supported dependency upgrade proposals are available in the latest findings.</p>}</section>;
   views.alerts = <section className="panel"><h2>Alerts</h2><p>Browser alerts are delivered on this device when scan status changes. Slack, WhatsApp and webhook delivery require server-side provider credentials and are not represented as connected.</p><p>{alertConfigured ? `Configured events: ${alertEvents.join(", ")} · destination: ${alertChannel}` : "No alert preferences configured."}</p><button className="b" onClick={() => setAlertModal(true)}>Configure alerts</button></section>;
-  views["security-events"] = <><section className="stats">
-    {[
-      { label: "Events", value: eventRows.length },
-      { label: "Failed", value: eventRows.filter((e) => e.state === "Failed").length },
-      { label: "Skipped", value: eventRows.filter((e) => e.state === "Skipped").length },
-      { label: "Open findings", value: eventRows.filter((e) => e.category === "Finding").length },
-    ].map((item) => <div className="panel" key={item.label}><small>{item.label}</small><strong>{item.value}</strong></div>)}
-  </section><section className="panel"><h2>Security events</h2><p>Security findings, scan outcomes and check coverage. Internal diagnostics and raw error messages are not shown here.</p>
-    {eventRows.length ? <ul className="rows">{eventRows.map((e) => <li key={e.id} className="line between">
-      <span><b>{e.title}</b><small>{e.category} · {e.detail}</small></span>
-      <span className={`st ${String(e.state).toLowerCase().replace(/\s+/g, "-")}`}>{e.state}</span>
-      <time>{e.at ? date(e.at) : "—"}</time>
-    </li>)}</ul> : <p>No security events recorded yet. Scan activity and coverage results will appear here.</p>}
-  </section></>;
+  views["security-events"] = <SecurityEventsView projects={projects} audits={audits} onOpenAudit={(id) => go("audit", id)} />;
   views["scan-history"] = <section className="panel"><h2>Scan history</h2><p>Every scan submitted to this workspace, including failed and in-progress jobs.</p>{list(timeline)}</section>;
   views["security-reports"] = <section className="panel"><h2>Security reports</h2><p>Download the canonical report and normalized findings for any completed audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{date(a.created_at)} · {a.audit_id}</small></span><span className="line"><button className="b ghost" onClick={() => void exportPdfAudit(a.audit_id)}>PDF</button><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>JSON</button></span></li>)}</ul> : <p>Reports appear after an audit completes.</p>}</section>;
   views["risk-trends"] = <section className="panel"><h2>Risk trends</h2><p>Finding severity across completed scans currently loaded for this workspace. This is a scan-level snapshot, not a prediction.</p>{SEV.map((s) => <div key={s} className="line between"><span>{s}</span><span>{severityCount(s)}</span></div>)}<p>{completed.length} completed scans · {allRows.length} findings in the latest project snapshots.</p></section>;
