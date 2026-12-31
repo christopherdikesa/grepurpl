@@ -115,6 +115,7 @@ function DashboardSkeleton() {
 
 type SecurityEventProject = Detail;
 function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: { projects: Detail[]; audits: Audit[]; loading: boolean; error: string; onOpenAudit: (id: string) => void }) {
+  type FindingRow = Finding & { audit_id: string; repository: string; created_at: string | null; lifecycle_status: "open" | "fixed" | "ignored"; ignore_reason?: string | null };
   const [tab, setTab] = useState<"findings" | "coverage" | "activity">("findings");
   const [search, setSearch] = useState("");
   const [severity, setSeverity] = useState("all");
@@ -122,70 +123,108 @@ function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: {
   const [group, setGroup] = useState(false);
   const [showExamples, setShowExamples] = useState(true);
   const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<{ finding: Finding; auditId: string; repo: string } | null>(null);
-  const pageSize = 12;
-  const rows = projects.flatMap((project) => project.findings.map((finding) => ({ finding, auditId: project.id, repo: project.report.repository })));
+  const [findingRows, setFindingRows] = useState<FindingRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState({ open: 0, fixed: 0, ignored: 0 });
+  const [findingsLoading, setFindingsLoading] = useState(false);
+  const [findingsError, setFindingsError] = useState("");
+  const [selected, setSelected] = useState<FindingRow | null>(null);
+  const [ignoreReason, setIgnoreReason] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const pageSize = 25;
+  const loadFindings = async (nextPage = page) => {
+    setFindingsLoading(true);
+    setFindingsError("");
+    const params = new URLSearchParams({ limit: String(pageSize), offset: String(nextPage * pageSize), include_test_demo: String(showExamples) });
+    if (severity !== "all") params.set("severity", severity);
+    if (status !== "all") params.set("status", status);
+    if (search.trim()) params.set("q", search.trim());
+    const response = await api<{ findings: FindingRow[]; total: number; counts: { open: number; fixed: number; ignored: number } }>(`/v1/findings?${params.toString()}`);
+    if (!response.ok || !response.data) {
+      setFindingsError(response.status === 404 ? "Findings API is not available on the deployed backend yet." : "Could not load findings. Check the API deployment and database migration.");
+      setFindingRows([]);
+      setTotal(0);
+      setFindingsLoading(false);
+      return false;
+    }
+    setFindingRows(response.data.findings ?? []);
+    setTotal(response.data.total ?? 0);
+    setCounts(response.data.counts ?? { open: 0, fixed: 0, ignored: 0 });
+    setFindingsLoading(false);
+    return true;
+  };
+  useEffect(() => { void loadFindings(page); }, [page, severity, status, search, showExamples]);
   const latest = [...projects].sort((a,b) => (audits.find(x=>x.audit_id===b.id)?.created_at ?? "").localeCompare(audits.find(x=>x.audit_id===a.id)?.created_at ?? ""))[0];
   const latestCoverage = latest?.report.coverage;
   const failed = Number(latestCoverage?.failed_checks ?? 0), skipped = Number(latestCoverage?.skipped_checks ?? 0);
   const pathKind = (path: string) => { const parts = path.split(String.fromCharCode(92)).join("/").toLowerCase().split("/"); return parts.includes("test") || parts.includes("tests") ? "Test file" : parts.some(part => ["examples", "benchmarks"].includes(part)) ? "Demo file" : ""; };
   const severityRank = (value: string) => (({ critical: 0, high: 1, medium: 2, low: 3, info: 4 } as Record<string, number>)[value.toLowerCase()] ?? 5);
-  const filtered = rows.filter(({finding}) => {
-    const path = finding.evidence?.file_path ?? "";
-    if (!showExamples && pathKind(path)) return false;
-    if (severity !== "all" && finding.severity.toLowerCase() !== severity) return false;
-    if (status !== "all" && (finding.status ?? "unknown").toLowerCase() !== status) return false;
-    const q = search.trim().toLowerCase();
-    return !q || [finding.title, path, finding.evidence?.rule_id ?? ""].some(v => String(v).toLowerCase().includes(q));
-  }).sort((a,b) => severityRank(a.finding.severity)-severityRank(b.finding.severity) || a.finding.title.localeCompare(b.finding.title));
-  const grouped = group ? filtered.reduce((acc, row) => {
-    const rule = row.finding.evidence?.rule_id;
-    if (!rule) { acc.push(row); return acc; }
-    const key = row.auditId + "|" + rule + "|" + (row.finding.evidence?.file_path ?? "");
-    const existing = acc.find(x => (x as any).__key === key) as any;
-    if (existing) existing.__count += 1;
+  const grouped = group ? findingRows.reduce((acc, row) => {
+    const rule = row.evidence?.rule_id;
+    if (!rule) { acc.push({ ...row, __count: 1 } as FindingRow & { __count: number }); return acc; }
+    const key = row.audit_id + "|" + rule + "|" + (row.evidence?.file_path ?? "");
+    const existing = acc.find(x => (x as FindingRow & { __key?: string }).__key === key) as (FindingRow & { __count?: number; __key?: string }) | undefined;
+    if (existing) existing.__count = (existing.__count ?? 1) + 1;
     else acc.push(Object.assign({}, row, { __key: key, __count: 1 }));
     return acc;
-  }, [] as Array<{finding: Finding; auditId: string; repo: string; __key?: string; __count?: number}>) : filtered;
-  const pageCount = Math.max(1, Math.ceil(grouped.length / pageSize));
-  const visible = grouped.slice(page * pageSize, (page + 1) * pageSize);
+  }, [] as Array<FindingRow & { __count?: number; __key?: string }>) : findingRows;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const activity = audits.slice().sort((a,b)=>b.created_at.localeCompare(a.created_at));
   const coverageRows = projects.flatMap(p => {
-    const c=p.report.coverage;
-    return c ? [{id:p.id,repo:p.report.repository,failed:Number(c.failed_checks ?? 0),skipped:Number(c.skipped_checks ?? 0),executed:Number(c.executed_checks ?? 0),applicable:Number(c.applicable_checks ?? 0)}] : [];
+    const coverage=p.report.coverage;
+    return coverage ? [{id:p.id,repo:p.report.repository,failed:Number(coverage.failed_checks ?? 0),skipped:Number(coverage.skipped_checks ?? 0),executed:Number(coverage.executed_checks ?? 0),applicable:Number(coverage.applicable_checks ?? 0)}] : [];
   });
-  const resetPage = () => setPage(0);
+  const changeLifecycle = async (nextStatus: "open" | "fixed" | "ignored") => {
+    if (!selected) return;
+    if (nextStatus === "ignored" && !ignoreReason.trim()) { setActionError("Provide a reason before ignoring this finding."); return; }
+    setActionBusy(true);
+    setActionError("");
+    const response = await api<{ lifecycle_status: "open" | "fixed" | "ignored"; ignore_reason?: string | null }>(`/v1/audits/${selected.audit_id}/findings/${encodeURIComponent(selected.finding_id ?? "")}/lifecycle`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: nextStatus, reason: nextStatus === "ignored" ? ignoreReason.trim() : null }),
+    });
+    if (!response.ok || !response.data) {
+      setActionError(response.status === 404 ? "This finding could not be found. Refresh the page." : "The status change could not be saved.");
+      setActionBusy(false);
+      return;
+    }
+    setSelected({ ...selected, lifecycle_status: response.data.lifecycle_status, ignore_reason: response.data.ignore_reason ?? null });
+    setIgnoreReason("");
+    await loadFindings(page);
+    setActionBusy(false);
+  };
   return <div className="security-events">
     {error && <div className="se-load-error" role="alert">{error}</div>}
     {loading && <div className="se-loading" aria-live="polite">Loading security events…</div>}
-    {!loading && !error && projects.length === 0 && audits.length === 0 && <div className="se-empty">No scan data is available yet. Start a scan to populate this view.</div>}
     {latest && (failed > 0 || skipped > 0) && <div className="se-incomplete"><div><b>This report is incomplete</b><span>{failed} failed checks · {skipped} skipped checks</span></div><button onClick={() => setTab("coverage")}>Review coverage</button></div>}
     <nav className="se-tabs" aria-label="Security event views">
-      <button className={tab==="findings"?"active":""} onClick={()=>setTab("findings")}>Findings <span>{rows.length}</span></button>
+      <button className={tab==="findings"?"active":""} onClick={()=>setTab("findings")}>Findings <span>{counts.open}</span></button>
       <button className={tab==="coverage"?"active":""} onClick={()=>setTab("coverage")}>Coverage</button>
       <button className={tab==="activity"?"active":""} onClick={()=>setTab("activity")}>Scan activity</button>
     </nav>
     {tab==="findings" && <>
       <div className="se-toolbar">
-        <input aria-label="Search findings" placeholder="Search rule or file…" value={search} onChange={e=>{setSearch(e.target.value);resetPage();}} />
-        <select aria-label="Severity" value={severity} onChange={e=>{setSeverity(e.target.value);resetPage();}}><option value="all">All severities</option>{["critical","high","medium","low","info"].map(x=><option key={x} value={x}>{x[0].toUpperCase()+x.slice(1)}</option>)}</select>
-        <select aria-label="Status" value={status} onChange={e=>{setStatus(e.target.value);resetPage();}}><option value="all">All statuses</option>{Array.from(new Set(rows.map(x=>x.finding.status ?? "unknown"))).map(x=><option key={x} value={x.toLowerCase()}>{x}</option>)}</select>
-        <label><input type="checkbox" checked={group} onChange={e=>{setGroup(e.target.checked);resetPage();}} /> Group by rule</label>
-        <label><input type="checkbox" checked={showExamples} onChange={e=>{setShowExamples(e.target.checked);resetPage();}} /> Show test and demo files</label>
+        <input aria-label="Search findings" placeholder="Search rule or file…" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} />
+        <select aria-label="Severity" value={severity} onChange={e=>{setSeverity(e.target.value);setPage(0);}}><option value="all">All severities</option>{["critical","high","medium","low","info","unknown"].map(x=><option key={x} value={x}>{x==="unknown"?"Unrated":x[0].toUpperCase()+x.slice(1)}</option>)}</select>
+        <select aria-label="Lifecycle status" value={status} onChange={e=>{setStatus(e.target.value);setPage(0);}}><option value="all">All statuses</option>{["open","fixed","ignored"].map(x=><option key={x} value={x}>{x[0].toUpperCase()+x.slice(1)}</option>)}</select>
+        <label><input type="checkbox" checked={group} onChange={e=>setGroup(e.target.checked)} /> Group by rule</label>
+        <label><input type="checkbox" checked={showExamples} onChange={e=>{setShowExamples(e.target.checked);setPage(0);}} /> Show test and demo files</label>
       </div>
+      {findingsError && <div className="se-load-error" role="alert">{findingsError}</div>}
       <div className="se-table-wrap"><table className="se-table"><thead><tr><th>Severity</th><th>Finding</th><th>Location</th><th>Status</th></tr></thead><tbody>
-        {visible.map((row,i)=>{const f=row.finding; const path=f.evidence?.file_path ?? "—"; const kind=pathKind(path); return <tr key={row.auditId+":"+String(f.finding_id ?? i)} onClick={()=>setSelected({finding:f,auditId:row.auditId,repo:row.repo})} tabIndex={0} onKeyDown={e=>{if(e.key==="Enter")setSelected({finding:f,auditId:row.auditId,repo:row.repo});}}>
-          <td><span className={"se-severity "+(f.severity.toLowerCase()==="unknown"?"unrated":f.severity.toLowerCase())}>{f.severity.toLowerCase()==="unknown"?"Unrated":f.severity}</span></td>
-          <td><b>{f.title}</b>{(row as any).__count>1 && <small className="se-count">×{(row as any).__count}</small>}</td>
+        {grouped.sort((a,b)=>severityRank(a.severity)-severityRank(b.severity) || a.title.localeCompare(b.title)).map((row,i)=>{const path=row.evidence?.file_path ?? "—"; const kind=pathKind(path); return <tr key={row.audit_id+":"+String(row.finding_id ?? i)} onClick={()=>{setSelected(row);setActionError("");setIgnoreReason(row.ignore_reason ?? "");}} tabIndex={0} onKeyDown={e=>{if(e.key==="Enter")setSelected(row);}}>
+          <td><span className={"se-severity "+(row.severity.toLowerCase()==="unknown"?"unrated":row.severity.toLowerCase())}>{row.severity.toLowerCase()==="unknown"?"Unrated":row.severity}</span></td>
+          <td><b>{row.title}</b>{(row as FindingRow & {__count?:number}).__count>1 && <small className="se-count">×{(row as FindingRow & {__count?:number}).__count}</small>}</td>
           <td><code>{path}</code>{kind && <small className="se-file-kind">{kind}</small>}</td>
-          <td><span className="se-status">{f.status ?? "Unrated"}</span></td>
+          <td><span className={"se-status lifecycle-"+row.lifecycle_status}>{row.lifecycle_status}</span></td>
         </tr>;})}
-      </tbody></table>{!visible.length && <div className="se-empty">{rows.length ? "No findings match these filters." : "No findings are available in the loaded scan reports."}</div>}</div>
-      <footer className="se-pagination"><span>{grouped.length} findings · Page {page+1} of {pageCount}</span><div><button disabled={page===0} onClick={()=>setPage(x=>Math.max(0,x-1))}>Previous</button><button disabled={page+1>=pageCount} onClick={()=>setPage(x=>Math.min(pageCount-1,x+1))}>Next</button></div></footer>
+      </tbody></table>{findingsLoading && <div className="se-empty">Loading findings…</div>}{!findingsLoading && !grouped.length && <div className="se-empty">{findingsError || "No findings match these filters."}</div>}</div>
+      <footer className="se-pagination"><span>{total} findings · Page {page+1} of {pageCount} · {counts.open} open / {counts.fixed} fixed / {counts.ignored} ignored</span><div><button disabled={page===0 || findingsLoading} onClick={()=>setPage(x=>Math.max(0,x-1))}>Previous</button><button disabled={page+1>=pageCount || findingsLoading} onClick={()=>setPage(x=>Math.min(pageCount-1,x+1))}>Next</button></div></footer>
     </>}
     {tab==="coverage" && <section className="se-panel"><h3>Scan coverage</h3>{coverageRows.length ? <table className="se-table"><thead><tr><th>Repository</th><th>Executed</th><th>Applicable</th><th>Failed</th><th>Skipped</th></tr></thead><tbody>{coverageRows.map(x=><tr key={x.id}><td>{x.repo}</td><td>{x.executed}</td><td>{x.applicable}</td><td>{x.failed}</td><td>{x.skipped}</td></tr>)}</tbody></table> : <p>Coverage metrics are not available in the loaded reports.</p>}</section>}
     {tab==="activity" && <section className="se-panel"><h3>Scan activity</h3>{activity.length ? <ul className="se-activity">{activity.map(a=><li key={a.audit_id}><span><b>{a.repository}</b><small>{a.created_at ? date(a.created_at) : "—"}</small></span><span className={"se-status "+a.status}>{a.status}</span><button onClick={()=>onOpenAudit(a.audit_id)}>Open report</button></li>)}</ul> : <p>No scan activity available.</p>}</section>}
-    {selected && <><button className="se-backdrop" aria-label="Close finding details" onClick={()=>setSelected(null)} /><aside className="se-detail" aria-label="Finding details"><button className="se-close" onClick={()=>setSelected(null)}>Close</button><span className={"se-severity "+selected.finding.severity.toLowerCase()}>{selected.finding.severity}</span><h2>{selected.finding.title}</h2><p className="se-repo">{selected.repo}</p><code>{selected.finding.evidence?.file_path ?? "—"}{selected.finding.evidence?.start_line ? ":"+selected.finding.evidence.start_line : ""}</code><p className="se-unavailable">Remediation actions are not available for this finding in the current API.</p></aside></>}
+    {selected && <><button className="se-backdrop" aria-label="Close finding details" onClick={()=>setSelected(null)} /><aside className="se-detail" aria-label="Finding details"><button className="se-close" onClick={()=>setSelected(null)}>Close</button><span className={"se-severity "+selected.severity.toLowerCase()}>{selected.severity}</span><h2>{selected.title}</h2><p className="se-repo">{selected.repository}</p><code>{selected.evidence?.file_path ?? "—"}{selected.evidence?.start_line ? ":"+selected.evidence.start_line : ""}</code><p className="se-detail-meta">Detection evidence: {selected.status ?? "Unrated"}</p>{selected.description && <section><h3>Detection details</h3><p>{selected.description}</p></section>}<section><h3>Finding status</h3><p>This is a workflow status you set; it does not change the scanner's evidence status or independently verify a fix.</p><div className="se-actions"><button disabled={actionBusy || selected.lifecycle_status==="fixed"} onClick={()=>void changeLifecycle("fixed")}>{actionBusy?"Saving…":"Mark as fixed"}</button>{selected.lifecycle_status!=="open" && <button disabled={actionBusy} onClick={()=>void changeLifecycle("open")}>Reopen</button>}</div>{selected.lifecycle_status!=="ignored" && <div className="se-ignore"><label htmlFor="se-ignore-reason">Reason for ignoring</label><textarea id="se-ignore-reason" value={ignoreReason} onChange={e=>setIgnoreReason(e.target.value)} placeholder="Explain why this finding is being ignored…" maxLength={1000}/><button disabled={actionBusy || !ignoreReason.trim()} onClick={()=>void changeLifecycle("ignored")}>Ignore with reason</button></div>}{selected.ignore_reason && <p className="se-ignore-saved"><b>Ignore reason:</b> {selected.ignore_reason}</p>}{actionError && <p className="se-load-error" role="alert">{actionError}</p>}</section></aside></>}
   </div>;
 }
 
