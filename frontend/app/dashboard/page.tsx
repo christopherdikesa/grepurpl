@@ -114,7 +114,7 @@ function DashboardSkeleton() {
 
 
 type SecurityEventProject = Detail;
-function SecurityEventsView({ projects, audits, onOpenAudit }: { projects: Detail[]; audits: Audit[]; onOpenAudit: (id: string) => void }) {
+function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: { projects: Detail[]; audits: Audit[]; loading: boolean; error: string; onOpenAudit: (id: string) => void }) {
   const [tab, setTab] = useState<"findings" | "coverage" | "activity">("findings");
   const [search, setSearch] = useState("");
   const [severity, setSeverity] = useState("all");
@@ -418,7 +418,7 @@ function Dashboard() {
     return () => { cancelled = true; };
   }, [openId]);
 
-  const newest = Object.values(Object.fromEntries([...audits].filter((a) => a.status === "completed").sort((a, b) => a.created_at.localeCompare(b.created_at)).map((a) => [a.repository, a.audit_id]))).slice(-10).join(",");
+  const newest = Object.values(Object.fromEntries([...audits].filter((a) => a.status === "completed").sort((a, b) => a.created_at.localeCompare(b.created_at)).map((a) => [a.repository, a.audit_id]))).slice(-50).join(",");
   useEffect(() => {
     if (!newest || !safeSupabase()) return;
     (async () => {
@@ -839,7 +839,7 @@ function Dashboard() {
   views.tasks = <section className="panel"><h2>Security work queue</h2><p>Actionable work derived from your latest completed audits. Each item links to its underlying evidence; no synthetic tasks are created.</p>{allRows.length ? <ul className="rows">{allRows.map((f) => <li key={`${f.auditId}:${f.title}`}><button onClick={() => go("audit", f.auditId)}><span><b>{f.title}</b><small>{f.repo} · {f.evidence.file_path}</small></span><em className={`st ${f.severity.toLowerCase()}`}>{f.severity}</em></button></li>)}</ul> : <p>No findings are waiting for action.</p>}</section>;
   views.approvals = <section className="panel"><h2>Fix review queue</h2><p>Dependency upgrades are suggestions, not applied changes. Review the package, target version and evidence before running the fixer.</p>{allRows.filter((f) => f.package && f.fixed_versions?.length).length ? <ul className="rows">{allRows.filter((f) => f.package && f.fixed_versions?.length).map((f) => <li key={`${f.auditId}:${f.title}`}><span><b>{f.package} → {f.fixed_versions?.[0]}</b><small>{f.title} · {f.repo} · {f.evidence.file_path}</small></span><button className="b ghost" onClick={() => { go("verify", f.auditId); }}>Review</button></li>)}</ul> : <p>No supported dependency upgrade proposals are available in the latest findings.</p>}</section>;
   views.alerts = <section className="panel"><h2>Alerts</h2><p>Browser alerts are delivered on this device when scan status changes. Slack, WhatsApp and webhook delivery require server-side provider credentials and are not represented as connected.</p><p>{alertConfigured ? `Configured events: ${alertEvents.join(", ")} · destination: ${alertChannel}` : "No alert preferences configured."}</p><button className="b" onClick={() => setAlertModal(true)}>Configure alerts</button></section>;
-  views["security-events"] = <SecurityEventsView projects={projects} audits={audits} onOpenAudit={(id) => go("audit", id)} />;
+  views["security-events"] = <SecurityEventsView projects={projects} audits={audits} loading={!dataLoaded} error={dashboardError} onOpenAudit={(id) => go("audit", id)} />;
   views["scan-history"] = <section className="panel"><h2>Scan history</h2><p>Every scan submitted to this workspace, including failed and in-progress jobs.</p>{list(timeline)}</section>;
   views["security-reports"] = <section className="panel"><h2>Security reports</h2><p>Download the canonical report and normalized findings for any completed audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{date(a.created_at)} · {a.audit_id}</small></span><span className="line"><button className="b ghost" onClick={() => void exportPdfAudit(a.audit_id)}>PDF</button><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>JSON</button></span></li>)}</ul> : <p>Reports appear after an audit completes.</p>}</section>;
   views["risk-trends"] = <section className="panel"><h2>Risk trends</h2><p>Finding severity across completed scans currently loaded for this workspace. This is a scan-level snapshot, not a prediction.</p>{SEV.map((s) => <div key={s} className="line between"><span>{s}</span><span>{severityCount(s)}</span></div>)}<p>{completed.length} completed scans · {allRows.length} findings in the latest project snapshots.</p></section>;
