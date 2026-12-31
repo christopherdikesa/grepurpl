@@ -179,7 +179,7 @@ class PostgresAuditStore:
                 a.actor_id = %s
                 AND (%s::text IS NULL OR f.severity = %s)
                 AND (%s::text IS NULL OR COALESCE(s.status, 'open') = %s)
-                AND (%s OR replace(COALESCE(f.payload->'evidence'->>'file_path', ''), chr(92), '/') !~* '(^|/)(tests?|examples|benchmarks)(/|$)')
+                AND (%s OR replace(COALESCE(f.payload->'evidence'->>'file_path', ''), chr(92), '/') !~* '(^|/)(tests|examples|benchmarks)(/|$)')
                 AND (%s = '' OR f.payload->>'title' ILIKE %s
                      OR COALESCE(f.payload->'evidence'->>'file_path', '') ILIKE %s
                      OR COALESCE(f.payload->'evidence'->>'rule_id', '') ILIKE %s)
@@ -204,7 +204,7 @@ class PostgresAuditStore:
                 FROM findings f JOIN audits a ON a.id = f.audit_id
                 LEFT JOIN finding_states s ON s.audit_id = f.audit_id AND s.finding_id = f.finding_id
                 WHERE a.actor_id = %s
-                  AND (%s OR COALESCE(f.payload->'evidence'->>'file_path', '') !~* '(^|/)(tests?|examples|benchmarks)(/|$)')
+                  AND (%s OR COALESCE(f.payload->'evidence'->>'file_path', '') !~* '(^|/)(tests|examples|benchmarks)(/|$)')
                 """,
                 (owner, include_test_demo),
             ).fetchone()
