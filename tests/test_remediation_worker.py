@@ -79,7 +79,7 @@ def setup_worker(monkeypatch, tmp_path: Path, *, ready: bool = True):
         ),
     )
     monkeypatch.setattr(
-        worker, "remediate_directory",
+        worker, "remediate_findings_directory",
         lambda *args, **kwargs: SimpleNamespace(
             ready_for_pr=ready,
             reasons_not_ready=("not safe",) if not ready else (),
@@ -138,7 +138,7 @@ def test_remediation_worker_never_opens_pr_when_no_fix_is_available(
     assert called["pr"] is False
 
 
-def test_remediation_worker_verifies_the_current_repository_snapshot(
+def test_remediation_worker_reuses_original_findings_for_newer_repository_snapshot(
     monkeypatch, tmp_path: Path
 ) -> None:
     jobs, audits, rules = setup_worker(monkeypatch, tmp_path)
@@ -153,13 +153,3 @@ def test_remediation_worker_verifies_the_current_repository_snapshot(
     assert handled is True
     assert jobs.completed is not None
     assert jobs.failed is None
-
-
-def test_remediation_worker_reports_a_passed_post_fix_audit(monkeypatch, tmp_path: Path) -> None:
-    jobs, audits, rules = setup_worker(monkeypatch, tmp_path)
-    worker.process_next_job(
-        jobs, audits, github=GitHubAppConfig("123", "private-key", "grepurpl"),
-        rules_path=rules, workspace_parent=tmp_path,
-    )
-    assert jobs.completed is not None
-    assert jobs.completed["post_fix_audit"] == "passed"

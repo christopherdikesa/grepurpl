@@ -22,7 +22,7 @@ from cerbere_flow.github_app import (
 )
 from cerbere_flow.platform_store import PostgresPlatformStore
 from cerbere_flow.pullrequest import open_pull_request
-from cerbere_flow.remediate import remediate_directory
+from cerbere_flow.remediate import remediate_findings_directory
 from cerbere_flow.remediation_jobs import RemediationJobStore
 from cerbere_flow.repository import GitHubRepository, parse_public_github_url
 
@@ -85,11 +85,11 @@ def process_next_job(
             fetch_public_repository(
                 repository, checkout, token=token, allow_private=True
             )
-            # Prove the fix: dependency audit, patch a copy, same audit again.
-            # A failed scanner or an unverified upgrade means no pull request.
-            outcome = remediate_directory(
-                checkout, rules_path=rules_path, workspace_parent=root
-            )
+            # Reuse findings from the completed audit. Never launch another scanner run.
+            findings = audits.list_findings(audit_id, actor_id=actor_id)
+            if findings is None:
+                raise ValueError("Original audit findings are no longer available")
+            outcome = remediate_findings_directory(checkout, findings)
             if not outcome.ready_for_pr:
                 reasons = "; ".join(outcome.reasons_not_ready) or (
                     "No safe verified fix is available"
@@ -114,7 +114,7 @@ def process_next_job(
                     }
                     for fix in outcome.proposal.applied
                 ],
-                "post_fix_audit": "passed",
+                "post_fix_audit": "not_run",
             },
         )
         LOGGER.info("remediation job %s completed for audit %s", job_id, audit_id)
