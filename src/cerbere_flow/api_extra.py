@@ -1,4 +1,5 @@
 """Platform routes: anonymous public scans, schedules, diffs, agent inbox."""
+# ruff: noqa: I001
 
 from __future__ import annotations
 
