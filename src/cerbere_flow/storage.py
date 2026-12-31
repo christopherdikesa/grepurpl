@@ -188,15 +188,25 @@ class PostgresAuditStore:
                       include_test_demo, term, pattern, pattern, pattern)
             totals = connection.execute(
                 f"""
-                SELECT count(*) AS total,
-                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'open') AS open,
-                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'fixed') AS fixed,
-                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'ignored') AS ignored
+                SELECT count(*) AS total
                 FROM findings f JOIN audits a ON a.id = f.audit_id
                 LEFT JOIN finding_states s ON s.audit_id = f.audit_id AND s.finding_id = f.finding_id
                 WHERE {filters}
                 """,
                 params,
+            ).fetchone()
+            counts = connection.execute(
+                """
+                SELECT
+                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'open') AS open,
+                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'fixed') AS fixed,
+                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'ignored') AS ignored
+                FROM findings f JOIN audits a ON a.id = f.audit_id
+                LEFT JOIN finding_states s ON s.audit_id = f.audit_id AND s.finding_id = f.finding_id
+                WHERE a.actor_id = %s
+                  AND (%s OR COALESCE(f.payload->'evidence'->>'file_path', '') !~* '(^|/)(tests?|examples|benchmarks)(/|$)')
+                """,
+                (owner, include_test_demo),
             ).fetchone()
             rows = connection.execute(
                 f"""
@@ -229,9 +239,9 @@ class PostgresAuditStore:
             ],
             "total": int(totals["total"] if totals else 0),
             "counts": {
-                "open": int(totals["open"] if totals else 0),
-                "fixed": int(totals["fixed"] if totals else 0),
-                "ignored": int(totals["ignored"] if totals else 0),
+                "open": int(counts["open"] if counts else 0),
+                "fixed": int(counts["fixed"] if counts else 0),
+                "ignored": int(counts["ignored"] if counts else 0),
             },
             "limit": limit,
             "offset": offset,
