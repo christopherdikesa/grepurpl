@@ -40,7 +40,12 @@ class FakeStore:
         query: str | None = None, include_test_demo: bool = True,
     ) -> dict[str, Any]:
         self.actors.append(actor_id)
-        return {"findings": [{"finding_id": "f-1", "evidence": {"rule_id": "cerbere.python.yaml-unsafe-load"}}], "total": 1,
+        return {
+            "findings": [{
+                "finding_id": "f-1",
+                "evidence": {"rule_id": "cerbere.python.yaml-unsafe-load"},
+            }],
+            "total": 1,
                 "counts": {"open": 1, "fixed": 0, "ignored": 0},
                 "limit": limit, "offset": offset}
 
