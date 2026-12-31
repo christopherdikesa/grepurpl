@@ -395,7 +395,12 @@ def create_app(
             for finding in result.get("findings", []):
                 evidence = finding.get("evidence")
                 rule_id = evidence.get("rule_id") if isinstance(evidence, dict) else None
-                guidance = finding_guidance(rule_id)
+                guidance = finding_guidance(
+                    rule_id,
+                    package=finding.get("package"),
+                    installed_version=finding.get("installed_version"),
+                    fixed_versions=finding.get("fixed_versions"),
+                )
                 if guidance:
                     finding["guidance"] = guidance
             return result
