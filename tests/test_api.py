@@ -22,6 +22,7 @@ class FakeStore:
         self.report: dict[str, Any] | None = {"repository": "owner/project"}
         self.findings: list[dict[str, Any]] | None = [{"finding_id": "f-1"}]
         self.actors: list[str] = []
+        self.lifecycle: dict[str, Any] | None = None
 
     def get_report(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None:
         self.actors.append(actor_id)
@@ -32,6 +33,25 @@ class FakeStore:
     ) -> list[dict[str, Any]] | None:
         self.actors.append(actor_id)
         return self.findings
+
+    def list_findings_page(
+        self, *, actor_id: str, limit: int = 25, offset: int = 0,
+        severity: str | None = None, lifecycle_status: str | None = None,
+        query: str | None = None,
+    ) -> dict[str, Any]:
+        self.actors.append(actor_id)
+        return {"findings": [{"finding_id": "f-1"}], "total": 1,
+                "counts": {"open": 1, "fixed": 0, "ignored": 0},
+                "limit": limit, "offset": offset}
+
+    def set_finding_lifecycle(
+        self, audit_id: UUID, finding_id: str, *, actor_id: str,
+        lifecycle_status: str, ignore_reason: str | None = None,
+    ) -> dict[str, Any] | None:
+        self.actors.append(actor_id)
+        self.lifecycle = {"audit_id": str(audit_id), "finding_id": finding_id,
+                          "lifecycle_status": lifecycle_status, "ignore_reason": ignore_reason}
+        return self.lifecycle
 
     def get_state(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None:
         self.actors.append(actor_id)
@@ -172,3 +192,42 @@ def test_invalid_audit_id_is_rejected(signing_keys: tuple[Any, Any]) -> None:
     private_key, public_key = signing_keys
     client, _ = make_client(public_key, make_token(private_key))
     assert client.get("/v1/audits/not-a-uuid").status_code == 422
+
+
+def test_findings_page_is_authenticated_and_returns_global_counts(
+    signing_keys: tuple[Any, Any],
+) -> None:
+    private_key, public_key = signing_keys
+    client, store = make_client(public_key, make_token(private_key))
+    response = client.get("/v1/findings?limit=10&offset=20&severity=high&status=open&q=sql")
+    assert response.status_code == 200
+    assert response.json()["counts"]["open"] == 1
+    assert response.json()["limit"] == 10
+    assert response.json()["offset"] == 20
+    assert store.actors == ["team-42"]
+
+
+def test_ignore_finding_requires_a_reason(signing_keys: tuple[Any, Any]) -> None:
+    private_key, public_key = signing_keys
+    client, store = make_client(public_key, make_token(private_key))
+    response = client.patch(
+        f"/v1/audits/{AUDIT_ID}/findings/f-1/lifecycle",
+        json={"status": "ignored"},
+    )
+    assert response.status_code == 422
+    assert store.lifecycle is None
+
+
+def test_finding_lifecycle_is_persisted_for_authenticated_actor(
+    signing_keys: tuple[Any, Any],
+) -> None:
+    private_key, public_key = signing_keys
+    client, store = make_client(public_key, make_token(private_key))
+    response = client.patch(
+        f"/v1/audits/{AUDIT_ID}/findings/f-1/lifecycle",
+        json={"status": "ignored", "reason": "Accepted risk for this release"},
+    )
+    assert response.status_code == 200
+    assert response.json()["lifecycle_status"] == "ignored"
+    assert response.json()["ignore_reason"] == "Accepted risk for this release"
+    assert store.actors == ["team-42"]
