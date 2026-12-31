@@ -49,7 +49,7 @@ class AuditStore(Protocol):
     def list_findings_page(
         self, *, actor_id: str, limit: int = 25, offset: int = 0,
         severity: str | None = None, lifecycle_status: str | None = None,
-        query: str | None = None,
+        query: str | None = None, include_test_demo: bool = True,
     ) -> dict[str, Any]: ...
 
     def set_finding_lifecycle(
@@ -381,6 +381,7 @@ def create_app(
         severity: str | None = Query(None),
         status_filter: str | None = Query(None, alias="status"),
         q: str | None = Query(None, max_length=200),
+        include_test_demo: bool = Query(True),
         actor_id: str = Depends(authenticated_actor),
     ) -> dict[str, Any]:
         try:
@@ -388,7 +389,7 @@ def create_app(
                 actor_id=actor_id, limit=limit, offset=offset,
                 severity=severity.lower() if severity else None,
                 lifecycle_status=status_filter.lower() if status_filter else None,
-                query=q,
+                query=q, include_test_demo=include_test_demo,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
