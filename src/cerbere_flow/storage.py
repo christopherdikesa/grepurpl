@@ -5,6 +5,9 @@ execute scanners (see ``worker.py``). Every read is scoped to an actor to preven
 cross-tenant access, and every job state transition is a guarded, atomic UPDATE.
 """
 
+# SQL query strings and their expressions are intentionally kept readable.
+# ruff: noqa: E501, I001
+
 from __future__ import annotations
 
 import tempfile
