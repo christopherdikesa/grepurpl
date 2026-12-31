@@ -99,8 +99,30 @@ _GUIDANCE: dict[str, tuple[str, str]] = {
 }
 
 
-def finding_guidance(rule_id: str | None) -> dict[str, str] | None:
-    """Return reviewed guidance for a known rule, or None for unsupported rules."""
+def finding_guidance(
+    rule_id: str | None,
+    *,
+    package: str | None = None,
+    installed_version: str | None = None,
+    fixed_versions: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, str] | None:
+    """Return reviewed rule/package guidance, or None when evidence is insufficient."""
+    if package and fixed_versions:
+        versions = ", ".join(str(version) for version in fixed_versions if str(version).strip())
+        if versions:
+            installed = installed_version or "the installed version"
+            return {
+                "why_it_matters": (
+                    f"The scanner reports {package} ({installed}) as affected by a known "
+                    "dependency advisory. Review the linked advisory and its impact on the "
+                    "features your application uses."
+                ),
+                "how_to_fix": (
+                    f"Upgrade {package} to one of the scanner-reported fixed versions: "
+                    f"{versions}. Update the lockfile, run the project's tests, then run a "
+                    "fresh GrePurpl audit to check the result."
+                ),
+            }
     if not rule_id:
         return None
     guidance = _GUIDANCE.get(rule_id.strip())
