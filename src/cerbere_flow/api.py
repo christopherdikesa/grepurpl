@@ -29,6 +29,7 @@ from cerbere_flow.api_extra import register_platform_routes
 from cerbere_flow.api_trust import register_trust_routes
 from cerbere_flow.audit import ALL_ENGINES
 from cerbere_flow.domain import normalize_domain_url
+from cerbere_flow.finding_guidance import finding_guidance
 from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, PUBLIC_ACTOR, QuotaExceeded
 from cerbere_flow.repository import parse_public_github_url
 
@@ -385,12 +386,19 @@ def create_app(
         actor_id: str = Depends(authenticated_actor),
     ) -> dict[str, Any]:
         try:
-            return store.list_findings_page(
+            result = store.list_findings_page(
                 actor_id=actor_id, limit=limit, offset=offset,
                 severity=severity.lower() if severity else None,
                 lifecycle_status=status_filter.lower() if status_filter else None,
                 query=q, include_test_demo=include_test_demo,
             )
+            for finding in result.get("findings", []):
+                evidence = finding.get("evidence")
+                rule_id = evidence.get("rule_id") if isinstance(evidence, dict) else None
+                guidance = finding_guidance(rule_id)
+                if guidance:
+                    finding["guidance"] = guidance
+            return result
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
