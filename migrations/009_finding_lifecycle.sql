@@ -17,3 +17,7 @@ CREATE TABLE IF NOT EXISTS finding_states (
 
 CREATE INDEX IF NOT EXISTS finding_states_status_idx
     ON finding_states (status, updated_at DESC);
+
+-- Keep the table inaccessible through Supabase's public REST roles. The API uses
+-- its server-side database connection and enforces actor ownership in SQL.
+ALTER TABLE finding_states ENABLE ROW LEVEL SECURITY;
