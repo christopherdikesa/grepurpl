@@ -19,7 +19,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from cerbere_flow.agents import AGENTS, BY_KEY, agents_public
-from cerbere_flow.audit import ALL_ENGINES, audit_directory, audit_public_repository, report_to_dict
+from cerbere_flow.audit import ALL_ENGINES, KNOWN_ENGINES, audit_directory, audit_public_repository, report_to_dict
 from cerbere_flow.remediate import remediate_directory
 from cerbere_flow.verify import compare_reports
 
@@ -46,8 +46,8 @@ def _rules() -> Path:
 
 def _engines(value: str) -> tuple[str, ...]:
     chosen = tuple(p.strip() for p in value.split(",") if p.strip())
-    if not chosen or set(chosen) - set(ALL_ENGINES):
-        raise ValueError(f"engines must be a subset of {list(ALL_ENGINES)}")
+    if not chosen or set(chosen) - set(KNOWN_ENGINES):
+        raise ValueError(f"engines must be a subset of {list(KNOWN_ENGINES)}")
     return chosen
 
 

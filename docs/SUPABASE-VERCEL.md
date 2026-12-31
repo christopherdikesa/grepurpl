@@ -16,7 +16,7 @@ The worker analyses untrusted code: keep it on its own container with no secrets
 1. Create a project. Under **Project Settings > JWT Keys**, make sure **asymmetric signing keys** are enabled
    (the API verifies RS256/ES256 tokens only; legacy shared-secret HS256 projects will be rejected).
 2. Apply the migrations with the **direct connection string** (Database > Connection string):
-   `psql "$CERBERE_DATABASE_URL" -f migrations/001_audit_storage.sql -f migrations/002_audit_jobs.sql -f migrations/003_public_scans_schedules_inbox.sql`
+   `psql "$CERBERE_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/001_audit_storage.sql -f migrations/002_audit_jobs.sql -f migrations/003_public_scans_schedules_inbox.sql -f migrations/004_domain_audits.sql -f migrations/005_ownership_badges.sql -f migrations/006_github_app_installations.sql -f migrations/007_remediation_jobs.sql -f migrations/008_github_user_repositories.sql -f migrations/009_finding_lifecycle.sql`
    Migration 003 turns on row-level security with no policy on every table. Supabase exposes `public`
    tables through its REST API; without this step your audits would be readable with the public anon key.
 3. Authentication > Providers: enable GitHub and Google; add your Vercel domain to the redirect URLs.

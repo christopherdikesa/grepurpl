@@ -61,6 +61,11 @@ jobs:
           GITHUB_APP_ID: ${{ secrets.GRE_PURPL_APP_ID }}
           GITHUB_APP_PRIVATE_KEY: ${{ secrets.GRE_PURPL_APP_PRIVATE_KEY }}
           GITHUB_APP_SLUG: ${{ secrets.GRE_PURPL_APP_SLUG }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GREPURPL_AI_PROVIDER: ${{ vars.GREPURPL_AI_PROVIDER }}
+          GREPURPL_AI_MODEL: ${{ vars.GREPURPL_AI_MODEL }}
         run: |
           docker run --rm \
             --entrypoint cerbere-worker \
@@ -69,6 +74,11 @@ jobs:
             -e GITHUB_APP_ID \
             -e GITHUB_APP_PRIVATE_KEY \
             -e GITHUB_APP_SLUG \
+            -e ANTHROPIC_API_KEY \
+            -e OPENROUTER_API_KEY \
+            -e DEEPSEEK_API_KEY \
+            -e GREPURPL_AI_PROVIDER \
+            -e GREPURPL_AI_MODEL \
             grepurpl-worker:latest \
             --rules rules/semgrep.yml \
             --once

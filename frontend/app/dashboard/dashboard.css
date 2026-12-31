@@ -111,3 +111,17 @@
 @keyframes gp-skeleton-shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @media(max-width:860px){.dash .skeleton-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dash .skeleton-columns{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.dash .skeleton-card i,.dash .skeleton-card b,.dash .skeleton-card span{animation:none}}
+
+
+/* GitHub repository activity controls */
+.dash .repo-activity-select{display:grid;gap:6px;max-width:520px;margin:14px 0;color:var(--mute);font-size:13px}
+.dash .repo-activity-select select{width:100%;min-width:0}
+.dash h3{margin:20px 0 8px;font-size:15px;font-family:'Bricolage Grotesque',sans-serif}
+.dash .rows a{white-space:nowrap}
+
+/* Customer-safe Security Events states */
+.dash .st.skipped{color:#e2b33c;border-color:#80651f;background:#80651f18}
+.dash .st.open{color:#ff9d5c}
+.dash .st.in-progress{color:var(--accent)}
+.dash .stats>.panel{min-width:0}
+.dash .stats>.panel strong{font-size:clamp(24px,3vw,34px);overflow-wrap:anywhere}

@@ -7,6 +7,9 @@ cross-tenant access, and every job state transition is a guarded, atomic UPDATE.
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+
 import json
 from dataclasses import asdict
 from datetime import datetime
@@ -17,7 +20,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from cerbere_flow.audit import ALL_ENGINES, AuditReport, report_to_dict
+from cerbere_flow.audit import ALL_ENGINES, KNOWN_ENGINES, AuditReport, report_to_dict
 from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, AuditJob, QuotaExceeded
 
 MAX_ERROR_LENGTH = 500
@@ -158,6 +161,130 @@ class PostgresAuditStore:
             findings.append(payload)
         return findings
 
+
+    def list_findings_page(
+        self, *, actor_id: str, limit: int = 25, offset: int = 0,
+        severity: str | None = None, lifecycle_status: str | None = None,
+        query: str | None = None, include_test_demo: bool = True,
+    ) -> dict[str, Any]:
+        """Return an actor-wide, filtered and paginated findings page with global totals."""
+        owner = _owner(actor_id)
+        if not 1 <= limit <= 100 or offset < 0:
+            raise ValueError("Invalid findings pagination")
+        if severity and severity not in {"critical", "high", "medium", "low", "info", "unknown"}:
+            raise ValueError("Invalid severity filter")
+        if lifecycle_status and lifecycle_status not in {"open", "fixed", "ignored"}:
+            raise ValueError("Invalid lifecycle status filter")
+        term = (query or "").strip()[:200]
+        pattern = f"%{term}%"
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            filters = """
+                a.actor_id = %s
+                AND (%s::text IS NULL OR f.severity = %s)
+                AND (%s::text IS NULL OR COALESCE(s.status, 'open') = %s)
+                AND (%s OR replace(COALESCE(f.payload->'evidence'->>'file_path', ''), chr(92), '/') !~* '(^|/)(tests|examples|benchmarks)(/|$)')
+                AND (%s = '' OR f.payload->>'title' ILIKE %s
+                     OR COALESCE(f.payload->'evidence'->>'file_path', '') ILIKE %s
+                     OR COALESCE(f.payload->'evidence'->>'rule_id', '') ILIKE %s)
+            """
+            params = (owner, severity, severity, lifecycle_status, lifecycle_status,
+                      include_test_demo, term, pattern, pattern, pattern)
+            totals = connection.execute(
+                f"""
+                SELECT count(*) AS total
+                FROM findings f JOIN audits a ON a.id = f.audit_id
+                LEFT JOIN finding_states s ON s.audit_id = f.audit_id AND s.finding_id = f.finding_id
+                WHERE {filters}
+                """,
+                params,
+            ).fetchone()
+            counts = connection.execute(
+                """
+                SELECT
+                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'open') AS open,
+                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'fixed') AS fixed,
+                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'ignored') AS ignored
+                FROM findings f JOIN audits a ON a.id = f.audit_id
+                LEFT JOIN finding_states s ON s.audit_id = f.audit_id AND s.finding_id = f.finding_id
+                WHERE a.actor_id = %s
+                  AND (%s OR COALESCE(f.payload->'evidence'->>'file_path', '') !~* '(^|/)(tests|examples|benchmarks)(/|$)')
+                """,
+                (owner, include_test_demo),
+            ).fetchone()
+            rows = connection.execute(
+                f"""
+                SELECT f.audit_id, a.repository, a.created_at, f.finding_id,
+                       f.payload || jsonb_build_object(
+                         'lifecycle_status', COALESCE(s.status, 'open'),
+                         'ignore_reason', s.ignore_reason,
+                         'lifecycle_updated_at', s.updated_at
+                       ) AS payload
+                FROM findings f JOIN audits a ON a.id = f.audit_id
+                LEFT JOIN finding_states s ON s.audit_id = f.audit_id AND s.finding_id = f.finding_id
+                WHERE {filters}
+                ORDER BY CASE f.severity
+                    WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
+                    WHEN 'low' THEN 3 WHEN 'info' THEN 4 ELSE 5
+                END, a.created_at DESC, f.finding_id
+                LIMIT %s OFFSET %s
+                """,
+                (*params, limit, offset),
+            ).fetchall()
+        return {
+            "findings": [
+                {
+                    "audit_id": str(row["audit_id"]),
+                    "repository": row["repository"],
+                    "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+                    **row["payload"],
+                }
+                for row in rows
+            ],
+            "total": int(totals["total"] if totals else 0),
+            "counts": {
+                "open": int(counts["open"] if counts else 0),
+                "fixed": int(counts["fixed"] if counts else 0),
+                "ignored": int(counts["ignored"] if counts else 0),
+            },
+            "limit": limit,
+            "offset": offset,
+        }
+
+    def set_finding_lifecycle(
+        self, audit_id: UUID, finding_id: str, *, actor_id: str,
+        lifecycle_status: str, ignore_reason: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Persist a user-owned finding's lifecycle state; None means not found/owned."""
+        owner = _owner(actor_id)
+        if lifecycle_status not in {"open", "fixed", "ignored"}:
+            raise ValueError("Invalid finding lifecycle status")
+        reason = (ignore_reason or "").strip()
+        if lifecycle_status == "ignored" and not reason:
+            raise ValueError("A reason is required when ignoring a finding")
+        if lifecycle_status != "ignored":
+            reason = ""
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            row = connection.execute(
+                """
+                INSERT INTO finding_states (audit_id, finding_id, status, ignore_reason, updated_at)
+                SELECT f.audit_id, f.finding_id, %s, NULLIF(%s, ''), now()
+                FROM findings f JOIN audits a ON a.id = f.audit_id
+                WHERE f.audit_id = %s AND f.finding_id = %s AND a.actor_id = %s
+                ON CONFLICT (audit_id, finding_id) DO UPDATE
+                  SET status = EXCLUDED.status, ignore_reason = EXCLUDED.ignore_reason,
+                      updated_at = now()
+                RETURNING status, ignore_reason, updated_at
+                """,
+                (lifecycle_status, reason, audit_id, finding_id, owner),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "audit_id": str(audit_id), "finding_id": finding_id,
+            "lifecycle_status": row["status"], "ignore_reason": row["ignore_reason"],
+            "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
+        }
+
     # --------------------------------------------------------------- job states
 
     def get_state(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None:
@@ -222,8 +349,8 @@ class PostgresAuditStore:
             raise ValueError("A source URL is required")
         if source_kind == "zip" and not upload_path:
             raise ValueError("An uploaded archive path is required")
-        if not engines or set(engines) - set(ALL_ENGINES):
-            raise ValueError(f"Engines must be a non-empty subset of {ALL_ENGINES}")
+        if not engines or set(engines) - set(KNOWN_ENGINES):
+            raise ValueError(f"Engines must be a non-empty subset of {KNOWN_ENGINES}")
 
         audit_id = uuid4()
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
@@ -249,6 +376,10 @@ class PostgresAuditStore:
                         source_ref, upload_path, list(engines),
                     ),
                 )
+                if upload_path:
+                    _store_upload(connection, audit_id, upload_path)
+        if upload_path:
+            Path(upload_path).unlink(missing_ok=True)  # the database now holds it
         return audit_id
 
     def claim_next_job(self) -> AuditJob | None:
@@ -270,14 +401,28 @@ class PostgresAuditStore:
                 ).fetchone()
         if row is None:
             return None
+        upload_path = row["upload_path"]
+        if upload_path and not Path(upload_path).is_file():
+            upload_path = self._restore_upload(row["id"]) or upload_path
         return AuditJob(
             audit_id=row["id"],
             actor_id=row["actor_id"],
             source_kind=row["source_kind"],
             source_ref=row["source_ref"],
-            upload_path=row["upload_path"],
+            upload_path=upload_path,
             engines=tuple(row["engines"] or ALL_ENGINES),
         )
+
+    def _restore_upload(self, audit_id: UUID) -> str | None:
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            row = connection.execute(
+                "SELECT content FROM audit_uploads WHERE audit_id = %s", (audit_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as handle:
+            handle.write(row["content"])
+        return handle.name
 
     def complete_job(self, audit_id: UUID, report: AuditReport) -> None:
         """Store the report of a running job and finish it, atomically."""
@@ -303,6 +448,7 @@ class PostgresAuditStore:
                 if updated.rowcount != 1:
                     raise ValueError("Audit is not in the running state")
                 _insert_findings(connection, audit_id, report)
+                _drop_uploads(connection)
 
     def fail_job(self, audit_id: UUID, error: str) -> None:
         """Mark a running job failed with a sanitised, bounded message."""
@@ -317,6 +463,7 @@ class PostgresAuditStore:
                     """,
                     (message, audit_id),
                 )
+                _drop_uploads(connection)
 
     def recover_stale_jobs(
         self, *, older_than_seconds: int = 1800, max_attempts: int = 3
@@ -347,7 +494,25 @@ class PostgresAuditStore:
                     """,
                     (max_attempts, older_than_seconds),
                 ).rowcount
+                _drop_uploads(connection)
         return requeued, failed
+
+
+def _store_upload(connection: Any, audit_id: UUID, upload_path: str) -> None:
+    if not Path(upload_path).is_file():
+        return  # the worker then reports the missing upload
+    connection.execute(
+        "INSERT INTO audit_uploads (audit_id, content) VALUES (%s, %s)",
+        (audit_id, Path(upload_path).read_bytes()),
+    )
+
+
+def _drop_uploads(connection: Any) -> None:
+    """Customer archives are deleted as soon as their job is over."""
+    connection.execute(
+        "DELETE FROM audit_uploads u USING audits a "
+        "WHERE u.audit_id = a.id AND a.status IN ('completed', 'failed')"
+    )
 
 
 def _state(row: dict[str, Any]) -> dict[str, Any]:

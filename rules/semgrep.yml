@@ -249,3 +249,59 @@ rules:
       category: security
       cwe: ["CWE-78"]
     pattern: Process.Start($FILE, $ARGUMENTS + $VALUE)
+
+  - id: cerbere.python.weak-hash
+    languages: [python]
+    severity: WARNING
+    message: MD5 and SHA-1 are unsafe for passwords or signatures.
+    metadata:
+      category: security
+      cwe: ["CWE-328"]
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+
+  - id: cerbere.python.jwt-no-verify
+    languages: [python]
+    severity: ERROR
+    message: JWT signature verification is disabled.
+    metadata:
+      category: security
+      cwe: ["CWE-347"]
+    pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+
+  - id: cerbere.python.insecure-tempfile
+    languages: [python]
+    severity: WARNING
+    message: tempfile.mktemp is open to race conditions.
+    metadata:
+      category: security
+      cwe: ["CWE-377"]
+    pattern: tempfile.mktemp(...)
+
+  - id: cerbere.python.flask-debug
+    languages: [python]
+    severity: ERROR
+    message: Flask debug mode allows code execution if exposed.
+    metadata:
+      category: security
+      cwe: ["CWE-489"]
+    pattern: $APP.run(..., debug=True, ...)
+
+  - id: cerbere.python.path-traversal
+    languages: [python]
+    severity: ERROR
+    message: Request data reaches a file path.
+    metadata:
+      category: security
+      cwe: ["CWE-22"]
+    mode: taint
+    pattern-sources:
+      - pattern: flask.request.$X
+    pattern-sanitizers:
+      - pattern: werkzeug.utils.secure_filename(...)
+    pattern-sinks:
+      - pattern: open($P, ...)
+        focus-metavariable: $P
+      - pattern: flask.send_file($P, ...)
+        focus-metavariable: $P

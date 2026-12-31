@@ -164,6 +164,35 @@ def get_installation(
             session.close()
 
 
+def installation_is_active(
+    config: GitHubAppConfig,
+    installation_id: int,
+    *,
+    client: httpx.Client | None = None,
+    now: int | None = None,
+) -> bool:
+    """Check whether this GitHub App installation still exists."""
+    if installation_id <= 0:
+        raise ValueError("Installation ID must be positive")
+    session, own_client = _client(client)
+    try:
+        response = session.get(
+            f"{API}/app/installations/{installation_id}",
+            headers=_headers(create_app_jwt(config, now=now)),
+        )
+        if response.status_code == 404:
+            return False
+        result = _json(response, "checking the GitHub App installation", expected=(200,))
+        if str(result.get("app_id")) != config.app_id:
+            raise RuntimeError("The installation belongs to a different GitHub App")
+        return True
+    except httpx.HTTPError as exc:
+        raise RuntimeError(f"GitHub App request failed ({exc.__class__.__name__})") from exc
+    finally:
+        if own_client:
+            session.close()
+
+
 def check_installation_repository(
     config: GitHubAppConfig,
     repository: str,
@@ -221,6 +250,7 @@ def check_installation_repository(
     finally:
         if own_client:
             session.close()
+
 
 
 def installation_url(config: GitHubAppConfig, state: str) -> str:

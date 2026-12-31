@@ -27,8 +27,9 @@ from pydantic import BaseModel, Field
 from cerbere_flow import __version__
 from cerbere_flow.api_extra import register_platform_routes
 from cerbere_flow.api_trust import register_trust_routes
-from cerbere_flow.audit import ALL_ENGINES
+from cerbere_flow.audit import ALL_ENGINES, KNOWN_ENGINES
 from cerbere_flow.domain import normalize_domain_url
+from cerbere_flow.finding_guidance import finding_guidance
 from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, PUBLIC_ACTOR, QuotaExceeded
 from cerbere_flow.repository import parse_public_github_url
 
@@ -45,6 +46,17 @@ class AuditStore(Protocol):
     def get_report(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None: ...
 
     def list_findings(self, audit_id: UUID, *, actor_id: str) -> list[dict[str, Any]] | None: ...
+
+    def list_findings_page(
+        self, *, actor_id: str, limit: int = 25, offset: int = 0,
+        severity: str | None = None, lifecycle_status: str | None = None,
+        query: str | None = None, include_test_demo: bool = True,
+    ) -> dict[str, Any]: ...
+
+    def set_finding_lifecycle(
+        self, audit_id: UUID, finding_id: str, *, actor_id: str,
+        lifecycle_status: str, ignore_reason: str | None = None,
+    ) -> dict[str, Any] | None: ...
 
     def get_state(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None: ...
 
@@ -65,6 +77,11 @@ class AuditStore(Protocol):
         engines: tuple[str, ...] = ...,
         max_active: int = ...,
     ) -> UUID: ...
+
+
+class UpdateFindingLifecycle(BaseModel):
+    status: str = Field(pattern="^(open|fixed|ignored)$")
+    reason: str | None = Field(default=None, max_length=1000)
 
 
 class SubmitRepository(BaseModel):
@@ -97,10 +114,10 @@ def _engines(values: Sequence[str] | None) -> tuple[str, ...]:
     if not values:
         return ALL_ENGINES
     chosen = tuple(dict.fromkeys(v.strip().lower() for v in values if v.strip()))
-    if not chosen or set(chosen) - set(ALL_ENGINES):
+    if not chosen or set(chosen) - set(KNOWN_ENGINES):
         raise HTTPException(
             status_code=422,
-            detail=f"engines must be a non-empty subset of {list(ALL_ENGINES)}",
+            detail=f"engines must be a non-empty subset of {list(KNOWN_ENGINES)}",
         )
     return chosen
 
@@ -358,6 +375,59 @@ def create_app(
             return JSONResponse(state, status_code=status.HTTP_202_ACCEPTED)
         return state  # failed: includes the sanitised error
 
+    @app.get("/v1/findings")
+    def list_findings_page(
+        limit: int = Query(25, ge=1, le=100),
+        offset: int = Query(0, ge=0),
+        severity: str | None = Query(None),
+        status_filter: str | None = Query(None, alias="status"),
+        q: str | None = Query(None, max_length=200),
+        include_test_demo: bool = Query(True),
+        actor_id: str = Depends(authenticated_actor),
+    ) -> dict[str, Any]:
+        try:
+            result = store.list_findings_page(
+                actor_id=actor_id, limit=limit, offset=offset,
+                severity=severity.lower() if severity else None,
+                lifecycle_status=status_filter.lower() if status_filter else None,
+                query=q, include_test_demo=include_test_demo,
+            )
+            for finding in result.get("findings", []):
+                evidence = finding.get("evidence")
+                rule_id = evidence.get("rule_id") if isinstance(evidence, dict) else None
+                guidance = finding_guidance(
+                    rule_id,
+                    package=finding.get("package"),
+                    installed_version=finding.get("installed_version"),
+                    fixed_versions=finding.get("fixed_versions"),
+                )
+                if guidance:
+                    finding["guidance"] = guidance
+            return result
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.patch("/v1/audits/{audit_id}/findings/{finding_id}/lifecycle")
+    def update_finding_lifecycle(
+        audit_id: UUID,
+        finding_id: str,
+        body: UpdateFindingLifecycle,
+        actor_id: str = Depends(authenticated_actor),
+    ) -> dict[str, Any]:
+        reason = (body.reason or "").strip()
+        if body.status == "ignored" and not reason:
+            raise HTTPException(status_code=422, detail="A reason is required to ignore a finding")
+        try:
+            result = store.set_finding_lifecycle(
+                audit_id, finding_id, actor_id=actor_id,
+                lifecycle_status=body.status, ignore_reason=reason,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Finding not found")
+        return result
+
     @app.get("/v1/audits/{audit_id}/findings")
     def get_findings(
         audit_id: UUID,
@@ -372,5 +442,6 @@ def create_app(
     register_platform_routes(
         app, store, authenticated_actor, ip_salt=public_ip_salt,
         trust_proxy=trust_proxy, trusted_proxy_cidrs=trusted_proxy_cidrs,
+            upload_dir=upload_dir,
     )
     return app

@@ -51,7 +51,9 @@ badge SVG, its verification page, and the public-key endpoint; these expose summ
 | POST | `/v1/comprehensive-audits` | Queue one combined repository and domain assessment |
 | GET | `/v1/audits` | List the actor's audits, newest first (keyset pagination) |
 | GET | `/v1/audits/{id}` | Report when completed; `202` + state while queued/running; state + error when failed |
-| GET | `/v1/audits/{id}/findings` | Normalized findings, ordered critical to info |
+| GET | `/v1/audits/{id}/findings` | Normalized findings for one audit, ordered critical to info |
+| GET | `/v1/findings` | Actor-wide findings with server-side filters, lifecycle counts and pagination |
+| PATCH | `/v1/audits/{id}/findings/{finding_id}/lifecycle` | Set a finding to open, fixed or ignored (ignore requires a reason) |
 | POST | `/v1/audits/{id}/remediation/pr` | Queue verified GitHub dependency remediation; returns `202` and a job ID |
 | GET | `/v1/remediation/jobs/{job_id}` | Actor-scoped remediation job status and final Draft PR result |
 
@@ -153,3 +155,22 @@ The worker must run on a separate host from the API. See [Deployment](DEPLOYMENT
 Install the package dependencies, then wire a real development authentication
 dependency in the hosting application. The default app intentionally returns
 401 for protected routes.
+
+
+### Security Events findings and lifecycle
+
+`GET /v1/findings?limit=25&offset=0&severity=high&status=open&q=sql&include_test_demo=false`
+returns one actor-scoped page, the filtered result total, and unfiltered lifecycle counters
+(open/fixed/ignored) for the same actor and test/demo visibility setting. Supported lifecycle
+statuses are `open`, `fixed` and `ignored`; scanner evidence status remains a separate field.
+
+`PATCH /v1/audits/{audit_id}/findings/{finding_id}/lifecycle` accepts
+`{"status":"fixed"}`, `{"status":"open"}`, or
+`{"status":"ignored","reason":"Accepted risk for this release"}`. An ignored finding must
+include a non-empty reason. Marking a finding fixed records a user workflow assertion only;
+it does not claim that a re-audit verified the change. All reads and writes are scoped to the
+verified actor. The findings page also includes `guidance.why_it_matters` and
+`guidance.how_to_fix` only when the finding's exact rule ID has reviewed guidance in the
+built-in rule catalog, or when dependency metadata includes a package and scanner-reported fixed
+versions. Unknown and third-party rules without sufficient package evidence omit those fields
+rather than receiving generic or guessed advice. Apply migration `009_finding_lifecycle.sql` before enabling these endpoints.

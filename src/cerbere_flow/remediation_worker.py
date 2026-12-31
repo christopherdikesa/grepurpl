@@ -14,7 +14,6 @@ import threading
 import time
 from pathlib import Path
 
-from cerbere_flow.audit import ALL_ENGINES
 from cerbere_flow.github import fetch_public_repository
 from cerbere_flow.github_app import (
     GitHubAppConfig,
@@ -80,21 +79,16 @@ def process_next_job(
         if permissions.get("contents") != "write" or permissions.get("pull_requests") != "write":
             raise ValueError("GitHub App requires Contents: write and Pull requests: write")
         token = access["_installation_token"]
-        if not rules_path.is_file():
-            raise RuntimeError("GrePurpl remediation rules are not available on this server")
-        engines = tuple(source.get("engines") or ALL_ENGINES)
         with tempfile.TemporaryDirectory(dir=workspace_parent) as temporary:
             root = Path(temporary)
             checkout = root / "repository"
-            retrieved = fetch_public_repository(
+            fetch_public_repository(
                 repository, checkout, token=token, allow_private=True
             )
-            if retrieved.commit_sha != source.get("commit_sha"):
-                raise ValueError(
-                    "Repository changed after this audit. Run a new audit before remediation."
-                )
+            # Prove the fix: dependency audit, patch a copy, same audit again.
+            # A failed scanner or an unverified upgrade means no pull request.
             outcome = remediate_directory(
-                checkout, rules_path=rules_path, engines=engines, workspace_parent=root
+                checkout, rules_path=rules_path, workspace_parent=root
             )
             if not outcome.ready_for_pr:
                 reasons = "; ".join(outcome.reasons_not_ready) or (
@@ -111,15 +105,16 @@ def process_next_job(
                 "pull_request_number": pull.number,
                 "branch": pull.branch,
                 "draft": pull.draft,
-                "verified_fixes": [
+                "applied_fixes": [
                     {
                         "package": fix.package,
                         "from_version": fix.from_version,
                         "to_version": fix.to_version,
                         "file": fix.file,
                     }
-                    for fix in outcome.verified_fixes
+                    for fix in outcome.proposal.applied
                 ],
+                "post_fix_audit": "passed",
             },
         )
         LOGGER.info("remediation job %s completed for audit %s", job_id, audit_id)

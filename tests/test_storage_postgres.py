@@ -261,3 +261,34 @@ def test_database_refuses_an_inconsistent_report_state(dsn: str) -> None:
                 "VALUES (%s, 'a', 'o/r', 'github', 'completed')",  # completed without report
                 (uuid4(),),
             )
+
+
+def test_findings_page_and_lifecycle_are_actor_scoped(dsn: str) -> None:
+    store = PostgresAuditStore(dsn)
+    audit_id = store.persist_report(
+        _report(Severity.LOW, Severity.CRITICAL, Severity.HIGH),
+        actor_id="tenant-a",
+    )
+    first = store.list_findings_page(actor_id="tenant-a", limit=2, offset=0)
+    assert first["total"] == 3
+    assert [row["severity"] for row in first["findings"]] == ["critical", "high"]
+    assert first["counts"] == {"open": 3, "fixed": 0, "ignored": 0}
+
+    finding_id = first["findings"][0]["finding_id"]
+    fixed = store.set_finding_lifecycle(
+        audit_id, finding_id, actor_id="tenant-a", lifecycle_status="fixed",
+    )
+    assert fixed is not None and fixed["lifecycle_status"] == "fixed"
+
+    ignored = store.set_finding_lifecycle(
+        audit_id, first["findings"][1]["finding_id"], actor_id="tenant-a",
+        lifecycle_status="ignored", ignore_reason="Accepted risk for current release",
+    )
+    assert ignored is not None and ignored["ignore_reason"] == "Accepted risk for current release"
+
+    updated = store.list_findings_page(actor_id="tenant-a", lifecycle_status="fixed")
+    assert updated["total"] == 1
+    assert updated["counts"] == {"open": 1, "fixed": 1, "ignored": 1}
+    assert store.set_finding_lifecycle(
+        audit_id, finding_id, actor_id="tenant-b", lifecycle_status="open",
+    ) is None

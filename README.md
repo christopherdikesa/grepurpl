@@ -56,6 +56,7 @@ A clean scan is not proof that software is secure. A static finding is not autom
 | Dependency remediation | Pinned Python dependency updates with re-audit; supported draft PR flow |
 | Dynamic validation | Experimental control harness only; does not confirm customer findings |
 | Hosted dashboard and platform workflows | Present; production identity, worker isolation and operations still require deployment hardening |
+| Security Events: actor-wide server pagination, lifecycle states and reviewed rule guidance | Available after applying migration 009 |
 | Canonical report provenance and Ed25519 signing/verification CLI | Available; operator-managed key required |
 | SPDX 2.3 installed-Python-environment SBOM | Available; does not cover OS/container/source files |
 | Full end-to-end provenance and container/source SBOM | Not yet complete |
@@ -182,7 +183,9 @@ psql "$CERBERE_DATABASE_URL" \
   -f migrations/004_domain_audits.sql \
   -f migrations/005_ownership_badges.sql \
   -f migrations/006_github_app_installations.sql \
-  -f migrations/007_remediation_jobs.sql
+  -f migrations/007_remediation_jobs.sql \
+  -f migrations/008_github_user_repositories.sql \
+  -f migrations/009_finding_lifecycle.sql
 ```
 
 Start the worker and API as separate processes:

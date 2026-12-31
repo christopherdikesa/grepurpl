@@ -59,7 +59,8 @@ const MENU = [
   ] },
 ];
 const PAGES = MENU.flatMap((m) => m.children);
-const ENGINES = [["semgrep", "Semgrep", "SAST · code patterns"], ["trivy", "Trivy", "SCA · vulnerable dependencies"], ["osv", "OSV-Scanner", "SCA · offline dependency advisories"], ["gitleaks", "Gitleaks", "Secrets · exposed secrets"], ["hardening", "Hardening", "Infra · CI/CD and configuration"], ["checkov", "Checkov", "IaC · policy checks"], ["zizmor", "Zizmor", "CI · GitHub Actions security"]];
+const ENGINES = [["semgrep", "Semgrep", "SAST · code patterns"], ["trivy", "Trivy", "SCA · vulnerable dependencies"], ["osv", "OSV-Scanner", "SCA · offline dependency advisories"], ["gitleaks", "Gitleaks", "Secrets · exposed secrets"], ["hardening", "Hardening", "Infra · CI/CD and configuration"], ["checkov", "Checkov", "IaC · policy checks"], ["zizmor", "Zizmor", "CI · GitHub Actions security"], ["guarddog", "GuardDog", "Supply chain · malicious packages"], ["ai_review", "AI review", "Sends your code to an external AI"]];
+const DEFAULT_REPOSITORY_ENGINES = ["semgrep", "trivy", "gitleaks"];
 const repoUrl = (r: string) => r.startsWith("http") ? r : `https://github.com/${r}`;
 const GITHUB = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/;
 const PENDING = (a: Audit) => !["completed", "failed"].includes(a.status);
@@ -111,6 +112,122 @@ function DashboardSkeleton() {
   );
 }
 
+
+type SecurityEventProject = Detail;
+function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: { projects: Detail[]; audits: Audit[]; loading: boolean; error: string; onOpenAudit: (id: string) => void }) {
+  type FindingRow = Finding & { guidance?: { why_it_matters: string; how_to_fix: string }; audit_id: string; repository: string; created_at: string | null; lifecycle_status: "open" | "fixed" | "ignored"; ignore_reason?: string | null };
+  const [tab, setTab] = useState<"findings" | "coverage" | "activity">("findings");
+  const [search, setSearch] = useState("");
+  const [severity, setSeverity] = useState("all");
+  const [status, setStatus] = useState("all");
+  const [group, setGroup] = useState(false);
+  const [showExamples, setShowExamples] = useState(true);
+  const [page, setPage] = useState(0);
+  const [findingRows, setFindingRows] = useState<FindingRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState({ open: 0, fixed: 0, ignored: 0 });
+  const [findingsLoading, setFindingsLoading] = useState(true);
+  const [findingsError, setFindingsError] = useState("");
+  const [selected, setSelected] = useState<FindingRow | null>(null);
+  const [ignoreReason, setIgnoreReason] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const pageSize = 25;
+  const loadFindings = useCallback(async (nextPage = page) => {
+    setFindingsLoading(true);
+    setFindingsError("");
+    const params = new URLSearchParams({ limit: String(pageSize), offset: String(nextPage * pageSize), include_test_demo: String(showExamples) });
+    if (severity !== "all") params.set("severity", severity);
+    if (status !== "all") params.set("status", status);
+    if (search.trim()) params.set("q", search.trim());
+    const response = await api<{ findings: FindingRow[]; total: number; counts: { open: number; fixed: number; ignored: number } }>(`/v1/findings?${params.toString()}`);
+    if (!response.ok || !response.data) {
+      setFindingsError(response.status === 404 ? "Findings API is not available on the deployed backend yet." : "Could not load findings. Check the API deployment and database migration.");
+      setFindingRows([]);
+      setTotal(0);
+      setFindingsLoading(false);
+      return false;
+    }
+    setFindingRows(response.data.findings ?? []);
+    setTotal(response.data.total ?? 0);
+    setCounts(response.data.counts ?? { open: 0, fixed: 0, ignored: 0 });
+    setFindingsLoading(false);
+    return true;
+  }, [page, severity, status, search, showExamples]);
+  useEffect(() => { void loadFindings(page); }, [loadFindings, page]);
+  const latest = [...projects].sort((a,b) => (audits.find(x=>x.audit_id===b.id)?.created_at ?? "").localeCompare(audits.find(x=>x.audit_id===a.id)?.created_at ?? ""))[0];
+  const latestCoverage = latest?.report.coverage;
+  const failed = Number(latestCoverage?.failed_checks ?? 0), skipped = Number(latestCoverage?.skipped_checks ?? 0);
+  const pathKind = (path: string) => { const parts = path.split(String.fromCharCode(92)).join("/").toLowerCase().split("/"); return parts.includes("tests") ? "Test file" : parts.some(part => ["examples", "benchmarks"].includes(part)) ? "Demo file" : ""; };
+  const severityRank = (value: string) => (({ critical: 0, high: 1, medium: 2, low: 3, info: 4 } as Record<string, number>)[value.toLowerCase()] ?? 5);
+  const grouped = group ? findingRows.reduce((acc, row) => {
+    const rule = row.evidence?.rule_id;
+    if (!rule) { acc.push({ ...row, __count: 1 } as FindingRow & { __count: number }); return acc; }
+    const key = row.audit_id + "|" + rule + "|" + (row.evidence?.file_path ?? "");
+    const existing = acc.find(x => (x as FindingRow & { __key?: string }).__key === key) as (FindingRow & { __count?: number; __key?: string }) | undefined;
+    if (existing) existing.__count = (existing.__count ?? 1) + 1;
+    else acc.push(Object.assign({}, row, { __key: key, __count: 1 }));
+    return acc;
+  }, [] as Array<FindingRow & { __count?: number; __key?: string }>) : findingRows;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const activity = audits.slice().sort((a,b)=>b.created_at.localeCompare(a.created_at));
+  const coverageRows = projects.flatMap(p => {
+    const coverage=p.report.coverage;
+    return coverage ? [{id:p.id,repo:p.report.repository,failed:Number(coverage.failed_checks ?? 0),skipped:Number(coverage.skipped_checks ?? 0),executed:Number(coverage.executed_checks ?? 0),applicable:Number(coverage.applicable_checks ?? 0)}] : [];
+  });
+  const changeLifecycle = async (nextStatus: "open" | "fixed" | "ignored") => {
+    if (!selected) return;
+    if (nextStatus === "ignored" && !ignoreReason.trim()) { setActionError("Provide a reason before ignoring this finding."); return; }
+    setActionBusy(true);
+    setActionError("");
+    const response = await api<{ lifecycle_status: "open" | "fixed" | "ignored"; ignore_reason?: string | null }>(`/v1/audits/${selected.audit_id}/findings/${encodeURIComponent(selected.finding_id ?? "")}/lifecycle`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: nextStatus, reason: nextStatus === "ignored" ? ignoreReason.trim() : null }),
+    });
+    if (!response.ok || !response.data) {
+      setActionError(response.status === 404 ? "This finding could not be found. Refresh the page." : "The status change could not be saved.");
+      setActionBusy(false);
+      return;
+    }
+    setSelected({ ...selected, lifecycle_status: response.data.lifecycle_status, ignore_reason: response.data.ignore_reason ?? null });
+    setIgnoreReason("");
+    await loadFindings(page);
+    setActionBusy(false);
+  };
+  return <div className="security-events">
+    {error && <div className="se-load-error" role="alert">{error}</div>}
+    {loading && <div className="se-loading" aria-live="polite">Loading security events…</div>}
+    {latest && (failed > 0 || skipped > 0) && <div className="se-incomplete"><div><b>This report is incomplete</b><span>{failed} failed checks · {skipped} skipped checks</span></div><button onClick={() => setTab("coverage")}>Review coverage</button></div>}
+    <nav className="se-tabs" aria-label="Security event views">
+      <button className={tab==="findings"?"active":""} onClick={()=>setTab("findings")}>Findings <span>{counts.open}</span></button>
+      <button className={tab==="coverage"?"active":""} onClick={()=>setTab("coverage")}>Coverage</button>
+      <button className={tab==="activity"?"active":""} onClick={()=>setTab("activity")}>Scan activity</button>
+    </nav>
+    {tab==="findings" && <>
+      <div className="se-toolbar">
+        <input aria-label="Search findings" placeholder="Search rule or file…" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} />
+        <select aria-label="Severity" value={severity} onChange={e=>{setSeverity(e.target.value);setPage(0);}}><option value="all">All severities</option>{["critical","high","medium","low","info","unknown"].map(x=><option key={x} value={x}>{x==="unknown"?"Unrated":x[0].toUpperCase()+x.slice(1)}</option>)}</select>
+        <select aria-label="Lifecycle status" value={status} onChange={e=>{setStatus(e.target.value);setPage(0);}}><option value="all">All statuses</option>{["open","fixed","ignored"].map(x=><option key={x} value={x}>{x[0].toUpperCase()+x.slice(1)}</option>)}</select>
+        <label><input type="checkbox" checked={group} onChange={e=>setGroup(e.target.checked)} /> Group by rule</label>
+        <label><input type="checkbox" checked={showExamples} onChange={e=>{setShowExamples(e.target.checked);setPage(0);}} /> Show test and demo files</label>
+      </div>
+      {findingsError && <div className="se-load-error" role="alert"><span>{findingsError}</span><button disabled={findingsLoading} onClick={()=>void loadFindings(page)}>Retry</button></div>}
+      <div className="se-table-wrap"><table className="se-table"><thead><tr><th>Severity</th><th>Finding</th><th>Location</th><th>Status</th></tr></thead><tbody>
+        {[...grouped].sort((a,b)=>severityRank(a.severity)-severityRank(b.severity) || a.title.localeCompare(b.title)).map((row,i)=>{const path=row.evidence?.file_path ?? "—"; const kind=pathKind(path); return <tr key={row.audit_id+":"+String(row.finding_id ?? i)} onClick={()=>{setSelected(row);setActionError("");setIgnoreReason(row.ignore_reason ?? "");}} tabIndex={0} onKeyDown={e=>{if(e.key==="Enter")setSelected(row);}}>
+          <td><span className={"se-severity "+(row.severity.toLowerCase()==="unknown"?"unrated":row.severity.toLowerCase())}>{row.severity.toLowerCase()==="unknown"?"Unrated":row.severity}</span></td>
+          <td><b>{row.title}</b>{((row as FindingRow & {__count?:number}).__count ?? 0)>1 && <small className="se-count">×{(row as FindingRow & {__count?:number}).__count}</small>}</td>
+          <td><code>{path}</code>{kind && <small className="se-file-kind">{kind}</small>}</td>
+          <td><span className={"se-status lifecycle-"+row.lifecycle_status}>{row.lifecycle_status}</span></td>
+        </tr>;})}
+      </tbody></table>{findingsLoading && <div className="se-empty">Loading findings…</div>}{!findingsLoading && !grouped.length && <div className="se-empty">{findingsError || "No findings match these filters."}</div>}</div>
+      <footer className="se-pagination"><span>{total} findings · Page {page+1} of {pageCount} · {counts.open} open / {counts.fixed} fixed / {counts.ignored} ignored</span><div><button disabled={page===0 || findingsLoading} onClick={()=>setPage(x=>Math.max(0,x-1))}>Previous</button><button disabled={page+1>=pageCount || findingsLoading} onClick={()=>setPage(x=>Math.min(pageCount-1,x+1))}>Next</button></div></footer>
+    </>}
+    {tab==="coverage" && <section className="se-panel"><h3>Scan coverage</h3>{coverageRows.length ? <table className="se-table"><thead><tr><th>Repository</th><th>Executed</th><th>Applicable</th><th>Failed</th><th>Skipped</th></tr></thead><tbody>{coverageRows.map(x=><tr key={x.id}><td>{x.repo}</td><td>{x.executed}</td><td>{x.applicable}</td><td>{x.failed}</td><td>{x.skipped}</td></tr>)}</tbody></table> : <p>Coverage metrics are not available in the loaded reports.</p>}</section>}
+    {tab==="activity" && <section className="se-panel"><h3>Scan activity</h3>{activity.length ? <ul className="se-activity">{activity.map(a=><li key={a.audit_id}><span><b>{a.repository}</b><small>{a.created_at ? date(a.created_at) : "—"}</small></span><span className={"se-status "+a.status}>{a.status}</span><button onClick={()=>onOpenAudit(a.audit_id)}>Open report</button></li>)}</ul> : <p>No scan activity available.</p>}</section>}
+    {selected && <><button className="se-backdrop" aria-label="Close finding details" onClick={()=>setSelected(null)} /><aside className="se-detail" aria-label="Finding details"><button className="se-close" onClick={()=>setSelected(null)}>Close</button><span className={"se-severity "+selected.severity.toLowerCase()}>{selected.severity}</span><h2>{selected.title}</h2><p className="se-repo">{selected.repository}</p><code>{selected.evidence?.file_path ?? "—"}{selected.evidence?.start_line ? ":"+selected.evidence.start_line : ""}</code><p className="se-detail-meta">Detection evidence: {selected.status ?? "Unrated"}</p>{selected.description && <section><h3>Detection details</h3><p>{selected.description}</p></section>}{selected.guidance ? <><section><h3>Why it matters</h3><p>{selected.guidance.why_it_matters}</p></section><section><h3>How to fix it</h3><p>{selected.guidance.how_to_fix}</p></section></> : null}<section><h3>Finding status</h3><p>This is a workflow status you set; it does not change the scanner's evidence status or independently verify a fix.</p><div className="se-actions"><button disabled={actionBusy || selected.lifecycle_status==="fixed"} onClick={()=>void changeLifecycle("fixed")}>{actionBusy?"Saving…":"Mark as fixed"}</button>{selected.lifecycle_status!=="open" && <button disabled={actionBusy} onClick={()=>void changeLifecycle("open")}>Reopen</button>}</div>{selected.lifecycle_status!=="ignored" && <div className="se-ignore"><label htmlFor="se-ignore-reason">Reason for ignoring</label><textarea id="se-ignore-reason" value={ignoreReason} onChange={e=>setIgnoreReason(e.target.value)} placeholder="Explain why this finding is being ignored…" maxLength={1000}/><button disabled={actionBusy || !ignoreReason.trim()} onClick={()=>void changeLifecycle("ignored")}>Ignore with reason</button></div>}{selected.ignore_reason && <p className="se-ignore-saved"><b>Ignore reason:</b> {selected.ignore_reason}</p>}{actionError && <p className="se-load-error" role="alert">{actionError}</p>}</section></aside></>}
+  </div>;
+}
+
 function Dashboard() {
   const router = useRouter();
   const params = useSearchParams();
@@ -133,7 +250,16 @@ function Dashboard() {
   const [prBusy, setPrBusy] = useState<string | null>(null);
   const [prFor, setPrFor] = useState("");
   const [prLinks, setPrLinks] = useState<Record<string, string>>({});
-  const [github, setGithub] = useState<{ configured: boolean; repositories: Repo[] } | null>(null);
+  const [github, setGithub] = useState<{ configured: boolean; installed: boolean; installation_count: number; uninstall_url: string | null; repositories: Repo[] } | null>(null);
+  const [githubActivityRepo, setGithubActivityRepo] = useState("");
+  const [githubActivity, setGithubActivity] = useState<{
+    repository: string;
+    pull_requests: Array<{ number: number; title: string; url: string; state: string; draft: boolean; merged: boolean; updated_at: string; head_sha: string }>;
+    workflow_runs: Array<{ id: number; name: string; display_title: string; url: string; status: string; conclusion: string | null; event: string; updated_at: string; head_branch: string }>;
+    ci_available: boolean;
+    ci_message: string | null;
+  } | null>(null);
+  const [githubActivityLoading, setGithubActivityLoading] = useState(false);
   const githubReturn = useRef(false);
   const [projects, setProjects] = useState<Detail[]>(demo ? SAMPLE.projects : []);
   const [query, setQuery] = useState("");
@@ -194,7 +320,7 @@ function Dashboard() {
         .catch((error) => console.warn("[GrePurpl] Inbox request failed:", error));
 
       try {
-        const a = await request<{ audits: Audit[] }>("/v1/audits?limit=50");
+        const a = await request<{ audits: Audit[] }>("/v1/audits?limit=100");
         if (a.ok && Array.isArray(a.data?.audits)) {
           setAudits(a.data.audits);
           setDashboardError("");
@@ -262,7 +388,7 @@ function Dashboard() {
           if (cancelled) return;
           if (result.ok || result.status === 404) clearScan();
           if (result.ok) {
-            const list = await withTimeout(api<{ audits: Audit[] }>("/v1/audits?limit=50"), 12000);
+            const list = await withTimeout(api<{ audits: Audit[] }>("/v1/audits?limit=100"), 12000);
             if (cancelled) return;
             const done = list.data?.audits?.some((x) => x.audit_id === claim && x.status === "completed");
             router.replace(done ? `/dashboard?v=audit&id=${claim}` : "/dashboard?v=audits");
@@ -334,7 +460,7 @@ function Dashboard() {
     return () => { cancelled = true; };
   }, [openId]);
 
-  const newest = Object.values(Object.fromEntries([...audits].filter((a) => a.status === "completed").sort((a, b) => a.created_at.localeCompare(b.created_at)).map((a) => [a.repository, a.audit_id]))).slice(-10).join(",");
+  const newest = Object.values(Object.fromEntries([...audits].filter((a) => a.status === "completed").sort((a, b) => a.created_at.localeCompare(b.created_at)).map((a) => [a.repository, a.audit_id]))).slice(-100).join(",");
   useEffect(() => {
     if (!newest || !safeSupabase()) return;
     (async () => {
@@ -360,14 +486,46 @@ function Dashboard() {
 
   const loadGitHub = useCallback(async () => {
     if (!safeSupabase()) return;
-    const result = await api<{ configured: boolean; repositories: Repo[] }>("/v1/github");
-    if (result.ok && result.data) setGithub(result.data);
+    const result = await api<{ configured: boolean; installed: boolean; installation_count: number; uninstall_url: string | null; repositories: Repo[] }>("/v1/github");
+    if (result.ok && result.data) {
+      setGithub(result.data);
+      setGithubActivityRepo((current) => result.data?.repositories.some((repository) => repository.full_name === current) ? current : result.data?.repositories[0]?.full_name || "");
+    }
   }, []);
   useEffect(() => {
     if (!ready) return;
     const timer = window.setTimeout(() => void loadGitHub(), 0);
-    return () => window.clearTimeout(timer);
+    const onFocus = () => void loadGitHub();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", onFocus);
+    };
   }, [ready, loadGitHub]);
+
+  useEffect(() => {
+    if (view !== "github-actions" || !githubActivityRepo || !safeSupabase()) return;
+    let cancelled = false;
+    const loadActivity = async () => {
+      setGithubActivityLoading(true);
+      const result = await api<NonNullable<typeof githubActivity>>(
+        `/v1/github/activity?repository_name=${encodeURIComponent(githubActivityRepo)}`,
+      );
+      if (cancelled) return;
+      if (result.ok && result.data) setGithubActivity(result.data);
+      else {
+        const detail = (result.data as unknown as { detail?: unknown } | null)?.detail;
+        setFlash(typeof detail === "string" ? detail : "Could not load GitHub activity for this repository.");
+      }
+      setGithubActivityLoading(false);
+    };
+    void loadActivity();
+    const timer = window.setInterval(() => void loadActivity(), 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [view, githubActivityRepo]);
 
   async function connectGitHub(mode: "install" | "authorize") {
     if (demo) return setFlash("Preview mode: connect the API to use this action.");
@@ -464,15 +622,21 @@ function Dashboard() {
     setPrBusy(null);
   }
 
-  // Return from GitHub: finish the connection once, then resume the pull request if one was waiting.
+  // Return from GitHub: complete the signed-in user's OAuth verification, then refresh installations.
   useEffect(() => {
     if (!ready || demo || githubReturn.current || params.get("gh_return") !== "1") return;
     githubReturn.current = true;
     const code = params.get("gh_code");
     const state = params.get("gh_state");
+    const callbackError = params.get("gh_error");
     router.replace("/dashboard?v=github");
     void (async () => {
-      // Installation without an authorization code: ask GitHub to confirm who is connecting.
+      if (callbackError) {
+        setFlash("GitHub did not complete the installation callback. Check the GitHub App callback/setup URL and retry.");
+        return;
+      }
+      // A setup callback has an installation ID but no user identity. Start OAuth;
+      // the API will only save installations returned for this authenticated GitHub user.
       if (!code || !state) return connectGitHub("authorize");
       const result = await api<{ repositories: number; audit_id: string | null }>("/v1/github/complete", { method: "POST", body: JSON.stringify({ code, state }) });
       const detail = (result.data as { detail?: unknown } | null)?.detail;
@@ -521,7 +685,7 @@ function Dashboard() {
     if (ok) router.push("/dashboard?v=audits");
   }
 
-  async function scanRepository(fullName: string, engines: string[] = ENGINES.map(([engine]) => engine)) {
+  async function scanRepository(fullName: string, engines: string[] = DEFAULT_REPOSITORY_ENGINES) {
     if (!engines.length) return setFlash("Choose at least one check.");
     if (await act("/v1/audits", { method: "POST", body: JSON.stringify({ repository_url: repoUrl(fullName), engines }) }, "Scan queued. It appears below as it runs.")) router.push("/dashboard?v=audits");
   }
@@ -559,7 +723,7 @@ function Dashboard() {
       return (
         <li key={a.audit_id} className="line between">
           <button disabled={a.status !== "completed"} onClick={() => go("audit", a.audit_id)}>
-            <span><b>{a.repository}</b><small>{a.source_kind} · {date(a.created_at)}{a.error ? ` · ${a.error}` : ""}</small></span><em className={`st ${a.status}`}>{a.status}</em>
+            <span><b>{a.repository}</b><small>{a.source_kind} · {date(a.created_at)}{a.status === "failed" ? " · Scan could not be completed; retry available." : ""}</small></span><em className={`st ${a.status}`}>{a.status}</em>
           </button>
           {allowRescan && ["github", "domain"].includes(a.source_kind) && <button className="b ghost" disabled={rescanPending || demo} title={demo ? "Connect the API to rescan projects." : rescanPending ? "A scan is already running for this project." : "Run the same security checks again"} onClick={() => void act(a.source_kind === "domain" ? "/v1/domain-audits" : "/v1/audits", { method: "POST", body: JSON.stringify(a.source_kind === "domain" ? { domain_url: `https://${a.repository}`, authorization_confirmed: true } : { repository_url: repoUrl(a.repository), engines: ENGINES.map(([engine]) => engine) }) }, "Rescan queued. The new run will appear in Projects.")}>Re-scan</button>}
         </li>
@@ -655,8 +819,41 @@ function Dashboard() {
   const timeline = [...audits].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const severityCount = (level: string) => allRows.filter((f) => f.severity.toLowerCase() === level).length;
   const eventRows = [
-    ...audits.map((a) => ({ id: a.audit_id, at: a.created_at, kind: a.status === "failed" ? "scan_failed" : a.status === "completed" ? "scan_completed" : "scan_started", title: a.repository, detail: a.error ?? a.status })),
-    ...allRows.map((f) => ({ id: `${f.auditId}:${f.title}`, at: audits.find((a) => a.audit_id === f.auditId)?.created_at ?? "", kind: "finding_detected", title: f.title, detail: `${f.severity} · ${f.repo} · ${f.evidence.file_path}` })),
+    ...audits.map((a) => ({
+      id: `scan:${a.audit_id}`, at: a.created_at,
+      kind: a.status === "failed" ? "scan_failed" : a.status === "completed" ? "scan_completed" : "scan_running",
+      title: a.repository,
+      detail: a.status === "failed" ? "The scan could not be completed. Review the scan and retry." : a.status === "completed" ? "Security assessment completed." : "Security assessment is still running.",
+      state: a.status === "failed" ? "Failed" : a.status === "completed" ? "Completed" : "In progress",
+      category: "Scan",
+    })),
+    ...projects.flatMap((p) => (p.report.engines ?? []).flatMap((engine) => {
+      const status = String(engine.status ?? "").toLowerCase();
+      if (!["failed", "error", "skipped", "not_run", "unavailable", "timeout"].includes(status)) return [];
+      const failed = ["failed", "error", "timeout"].includes(status);
+      return [{
+        id: `engine:${p.id}:${engine.engine}`, at: audits.find((a) => a.audit_id === p.id)?.created_at ?? "",
+        kind: failed ? "check_failed" : "check_skipped", title: String(engine.engine).toUpperCase(),
+        detail: failed ? "This security check did not finish successfully. Other checks may still have completed." : "This security check was not run. The scan report records incomplete coverage.",
+        state: failed ? "Failed" : "Skipped", category: "Check",
+      }];
+    })),
+    ...projects.flatMap((p) => {
+      const skipped = Number(p.report.coverage?.skipped_checks ?? 0);
+      const failed = Number(p.report.coverage?.failed_checks ?? 0);
+      const at = audits.find((a) => a.audit_id === p.id)?.created_at ?? "";
+      return [
+        ...(skipped > 0 ? [{ id: `coverage-skipped:${p.id}`, at, kind: "checks_skipped", title: p.report.repository, detail: `${skipped} security check(s) were skipped. Coverage is incomplete.`, state: "Skipped", category: "Coverage" }] : []),
+        ...(failed > 0 ? [{ id: `coverage-failed:${p.id}`, at, kind: "checks_failed", title: p.report.repository, detail: `${failed} security check(s) failed to complete. Review coverage before relying on this report.`, state: "Failed", category: "Coverage" }] : []),
+      ];
+    }),
+    ...allRows.map((f) => ({
+      id: `finding:${f.auditId}:${f.title}`,
+      at: audits.find((a) => a.audit_id === f.auditId)?.created_at ?? "",
+      kind: "finding_detected", title: f.title,
+      detail: `${f.severity} · ${f.repo} · ${f.evidence.file_path}`,
+      state: "Open", category: "Finding",
+    })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   const exportAudit = async (id: string) => {
     const [report, findings, diff] = await Promise.all([
@@ -684,7 +881,7 @@ function Dashboard() {
   views.tasks = <section className="panel"><h2>Security work queue</h2><p>Actionable work derived from your latest completed audits. Each item links to its underlying evidence; no synthetic tasks are created.</p>{allRows.length ? <ul className="rows">{allRows.map((f) => <li key={`${f.auditId}:${f.title}`}><button onClick={() => go("audit", f.auditId)}><span><b>{f.title}</b><small>{f.repo} · {f.evidence.file_path}</small></span><em className={`st ${f.severity.toLowerCase()}`}>{f.severity}</em></button></li>)}</ul> : <p>No findings are waiting for action.</p>}</section>;
   views.approvals = <section className="panel"><h2>Fix review queue</h2><p>Dependency upgrades are suggestions, not applied changes. Review the package, target version and evidence before running the fixer.</p>{allRows.filter((f) => f.package && f.fixed_versions?.length).length ? <ul className="rows">{allRows.filter((f) => f.package && f.fixed_versions?.length).map((f) => <li key={`${f.auditId}:${f.title}`}><span><b>{f.package} → {f.fixed_versions?.[0]}</b><small>{f.title} · {f.repo} · {f.evidence.file_path}</small></span><button className="b ghost" onClick={() => { go("verify", f.auditId); }}>Review</button></li>)}</ul> : <p>No supported dependency upgrade proposals are available in the latest findings.</p>}</section>;
   views.alerts = <section className="panel"><h2>Alerts</h2><p>Browser alerts are delivered on this device when scan status changes. Slack, WhatsApp and webhook delivery require server-side provider credentials and are not represented as connected.</p><p>{alertConfigured ? `Configured events: ${alertEvents.join(", ")} · destination: ${alertChannel}` : "No alert preferences configured."}</p><button className="b" onClick={() => setAlertModal(true)}>Configure alerts</button></section>;
-  views["security-events"] = <section className="panel"><h2>Security events</h2><p>Events are derived from persisted audit and finding records.</p>{eventRows.length ? <ul className="rows">{eventRows.map((e) => <li key={e.id} className="line"><span><b>{e.kind.replace(/_/g, " ")}</b><small>{e.title} · {e.detail}</small></span><time>{e.at ? date(e.at) : "—"}</time></li>)}</ul> : <p>No security events recorded yet.</p>}</section>;
+  views["security-events"] = <SecurityEventsView projects={projects} audits={audits} loading={!dataLoaded} error={dashboardError} onOpenAudit={(id) => go("audit", id)} />;
   views["scan-history"] = <section className="panel"><h2>Scan history</h2><p>Every scan submitted to this workspace, including failed and in-progress jobs.</p>{list(timeline)}</section>;
   views["security-reports"] = <section className="panel"><h2>Security reports</h2><p>Download the canonical report and normalized findings for any completed audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{date(a.created_at)} · {a.audit_id}</small></span><span className="line"><button className="b ghost" onClick={() => void exportPdfAudit(a.audit_id)}>PDF</button><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>JSON</button></span></li>)}</ul> : <p>Reports appear after an audit completes.</p>}</section>;
   views["risk-trends"] = <section className="panel"><h2>Risk trends</h2><p>Finding severity across completed scans currently loaded for this workspace. This is a scan-level snapshot, not a prediction.</p>{SEV.map((s) => <div key={s} className="line between"><span>{s}</span><span>{severityCount(s)}</span></div>)}<p>{completed.length} completed scans · {allRows.length} findings in the latest project snapshots.</p></section>;
@@ -692,14 +889,74 @@ function Dashboard() {
   views.evidence = <section className="panel"><h2>Exportable evidence</h2><p>Export the stored report, findings and before/after comparison for an individual audit.</p>{completed.length ? <ul className="rows">{completed.map((a) => <li key={a.audit_id}><span><b>{a.repository}</b><small>{a.audit_id} · {date(a.created_at)}</small></span><button className="b ghost" onClick={() => void exportAudit(a.audit_id)}>Download evidence</button></li>)}</ul> : <p>No completed audit evidence is available yet.</p>}</section>;
   views["team-access"] = <section className="panel"><h2>Team and access</h2><p>Current authenticated identity and session controls.</p><p><b>{email || "Authenticated user"}</b></p><p>Multi-member invitations and role-based workspace membership are not enabled by the current identity schema. This page will not claim to manage seats it cannot enforce.</p><button className="b ghost" onClick={signOut}>Sign out</button></section>;
   views.billing = <section className="panel"><h2>Billing and plan</h2><p>Billing is not connected to a payment provider in this deployment. No subscription, invoice or payment status is fabricated.</p><Link className="b" href="/pricing">View available plans</Link></section>;
-  views.github = <section className="panel"><h2>GitHub</h2><p>Install the GitHub App once, then scan your repositories and receive fixes as draft pull requests. You review and merge them yourself.</p>
-    {github && !github.configured ? <p role="status">GitHub connection is not configured on this server yet.</p> : <>
-      <div className="line"><button className="b" disabled={demo} onClick={() => void connectGitHub("install")}>Install GitHub App</button><button className="b ghost" disabled={demo} onClick={() => void connectGitHub("authorize")}>Sync repositories</button></div>
-      {github?.repositories.length ? <ul className="rows">{github.repositories.map((r) => <li key={r.full_name} className="line between"><span><b>{r.full_name}</b><small>{r.private ? "private" : "public"}{r.can_push ? "" : " · read only"}</small></span><button className="b ghost" onClick={() => void scanRepository(r.full_name)}>Scan</button></li>)}</ul> : <p>No connected repository yet.</p>}</>}
-    <Link href="/docs">GitHub setup guide</Link></section>;
-  views["github-actions"] = <section className="panel"><h2>GitHub Actions</h2><p>Run GrePurpl security checks in your pull request workflow.</p><pre>{"jobs:\n  grepurpl:\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre><Link href="/docs">Workflow setup guide</Link></section>;
+  views.github = <>
+    <section className="panel"><h2>GitHub</h2><p>Install the GrePurpl GitHub App to authorize repository access. GitHub sends you back here; GrePurpl then synchronizes the repositories available to that installation.</p>
+      {github && !github.configured ? <p role="status">GitHub App connection is not configured on this server. Set the GitHub App and OAuth credentials in the API environment.</p> : <>
+        <div className="line">
+          {github?.installed
+            ? <button className="b ghost" disabled={demo} onClick={() => {
+                const url = github.uninstall_url || "https://github.com/settings/installations";
+                window.open(url, "_blank", "noopener,noreferrer");
+                setFlash("GitHub installation settings opened. Uninstall GrePurpl there, then return here; the connection status refreshes automatically.");
+              }}>Uninstall GitHub App</button>
+            : <button className="b" disabled={demo} onClick={() => void connectGitHub("install")}>Install GitHub App</button>}
+          <button className="b ghost" disabled={demo || !github?.configured} onClick={() => void connectGitHub("authorize")}>Sync / detect existing installation</button>
+          <button className="b ghost" disabled={demo} onClick={() => void loadGitHub()}>Refresh status</button>
+        </div>
+        <p role="status">{github?.installed
+          ? `GitHub App installed · ${github.installation_count} installation(s) · ${github.repositories.length} accessible repositories.`
+          : "GrePurpl has not linked a GitHub installation to this account yet. Install the App, or use “Sync / detect existing installation” if you already installed it."}</p>
+        {github?.repositories.length ? <ul className="rows">{github.repositories.slice(0, 8).map((r) => <li key={r.full_name} className="line between"><span><b>{r.full_name}</b><small>{r.private ? "private" : "public"}{r.can_push ? "" : " · read only"}</small></span><button className="b ghost" onClick={() => void scanRepository(r.full_name)}>Scan</button></li>)}</ul> : null}
+      </>}
+      <small>For organization installations, an organization owner may need to manage or remove the App from the organization’s GitHub settings.</small>
+      <Link href="/docs">GitHub setup guide</Link>
+    </section>
+  </>;
+  views["github-actions"] = <>
+    <section className="panel"><h2>GitHub Actions</h2><p>Recent pull requests and CI workflow runs for connected repositories. This view refreshes every 15 seconds while open.</p>
+      {github?.repositories.length ? <>
+        <label className="repo-activity-select">Repository
+          <select value={githubActivityRepo} onChange={(event) => { setGithubActivityRepo(event.target.value); setGithubActivity(null); }}>
+            {github.repositories.map((repository) => <option key={repository.full_name} value={repository.full_name}>{repository.full_name}</option>)}
+          </select>
+        </label>
+        <div className="line">
+          <a className="b ghost" href={`https://github.com/${githubActivityRepo}/pulls`} target="_blank" rel="noreferrer">Open pull requests</a>
+          <a className="b ghost" href={`https://github.com/${githubActivityRepo}/actions`} target="_blank" rel="noreferrer">Open GitHub Actions</a>
+        </div>
+        {githubActivityLoading && !githubActivity ? <p>Loading GitHub activity…</p> : null}
+        {githubActivity && <>
+          <h3>Pull requests</h3>
+          {githubActivity.pull_requests.length ? <ul className="rows">{githubActivity.pull_requests.map((pr) => <li key={pr.number} className="line between">
+            <span><b>#{pr.number} · {pr.title}</b><small>{pr.merged ? "Merged" : pr.draft ? "Draft" : pr.state} · updated {date(pr.updated_at)}</small></span>
+            <a href={pr.url} target="_blank" rel="noreferrer">Open PR</a>
+          </li>)}</ul> : <p>No pull requests found.</p>}
+          <h3>CI / workflow runs</h3>
+          {!githubActivity.ci_available ? <p role="status">{githubActivity.ci_message || "CI status is not available for this installation."}</p>
+            : githubActivity.workflow_runs.length ? <ul className="rows">{githubActivity.workflow_runs.map((run) => <li key={run.id} className="line between">
+              <span><b>{run.display_title || run.name}</b><small>{run.name} · {run.event} · {run.head_branch} · {date(run.updated_at)}</small></span>
+              <span className={`st ${run.conclusion === "success" ? "completed" : run.conclusion === "failure" ? "failed" : ""}`}>{run.status === "completed" ? run.conclusion || "completed" : run.status}</span>
+              <a href={run.url} target="_blank" rel="noreferrer">Logs</a>
+            </li>)}</ul> : <p>No workflow runs found.</p>}
+        </>}
+      </> : <p>Install GitHub App and sync repositories to see pull requests and CI activity.</p>}
+      <p>For live CI status, the GrePurpl GitHub App needs the <b>Actions: read</b> permission. Updates are polled every 15 seconds; this is not a server-sent event stream.</p>
+      <Link href="/docs">Workflow setup guide</Link>
+    </section>
+    <section className="panel"><h2>GrePurpl security workflow</h2><p>Run GrePurpl security checks in your pull request workflow.</p><pre>{"jobs:\n  grepurpl:\n    uses: christopherdikesa/grepurpl/.github/workflows/grepurpl-security.yml@main"}</pre></section>
+  </>;
   views.mcp = <section className="panel"><h2>MCP</h2><p>Connect your local coding agent to GrePurpl.</p><pre>claude mcp add grepurpl -- grepurpl-mcp</pre><Link href="/docs">MCP setup guide</Link></section>;
-  views.repositories = <section className="panel"><h2>Connected repositories</h2><p>Repositories with scans are listed in Projects. Dedicated connection management is not implemented yet.</p><button className="b" onClick={() => go("audits")}>Open projects</button></section>;
+  views.repositories = <section className="panel"><h2>Scanned repositories</h2><p>All repositories currently accessible to the installed GrePurpl GitHub App. Repositories without a previous audit are included too.</p>
+    {!github?.installed ? <><p>Install the GitHub App and sync repositories to populate this list.</p><button className="b" onClick={() => go("github")}>Connect GitHub</button></>
+      : github.repositories.length ? <ul className="rows">{github.repositories.filter((repository) => repository.full_name.toLowerCase().includes(query.toLowerCase())).map((repository) => {
+        const latestAudit = [...audits].filter((audit) => audit.repository.toLowerCase() === repository.full_name.toLowerCase()).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+        return <li key={repository.full_name} className="line between">
+          <span><b>{repository.full_name}</b><small>{repository.private ? "Private" : "Public"} · {repository.can_push ? "write access" : "read only"} · {latestAudit ? `last scan ${date(latestAudit.created_at)} · ${latestAudit.status}` : "not scanned yet"}</small></span>
+          <span className="line"><button className="b ghost" onClick={() => { setGithubActivityRepo(repository.full_name); go("github-actions"); }}>Activity</button><button className="b" disabled={!repository.can_push} onClick={() => void scanRepository(repository.full_name)}>Scan</button></span>
+        </li>;
+      })}</ul> : <p>No repositories are accessible. Check the repositories selected in GitHub App settings, then sync again.</p>}
+    <div className="line"><input aria-label="Filter repositories" placeholder="Filter repositories…" value={query} onChange={(event) => setQuery(event.target.value)} /><button className="b ghost" disabled={!github?.installed} onClick={() => void connectGitHub("authorize")}>Sync repositories</button></div>
+  </section>;
   const current = view === "audit" ? "audits" : view;
 
   return (

@@ -15,6 +15,7 @@ from cerbere_flow.github_app import (
     create_app_jwt,
     get_installation,
     get_repository_installation,
+    installation_is_active,
     installation_url,
     public_check_result,
 )
@@ -92,6 +93,19 @@ def test_repository_installation_is_resolved_by_repository_owner() -> None:
     assert result["id"] == 198567243
     assert transport.requests[0].url.path == "/repos/ExampleOrg/private-repo/installation"
     assert transport.requests[0].headers["authorization"].startswith("Bearer ")
+
+
+def test_installation_status_detects_active_and_removed_installations() -> None:
+    config, _ = make_config()
+    active = InstallationLookupTransport(httpx.Response(
+        200,
+        json={"id": 198567243, "app_id": 12345, "account": {"login": "ExampleOrg"}},
+    ))
+    with httpx.Client(transport=httpx.MockTransport(active)) as client:
+        assert installation_is_active(config, 198567243, client=client, now=1_800_000_000)
+    removed = InstallationLookupTransport(httpx.Response(404, json={"message": "Not Found"}))
+    with httpx.Client(transport=httpx.MockTransport(removed)) as client:
+        assert not installation_is_active(config, 198567243, client=client, now=1_800_000_000)
 
 
 def test_repository_without_installation_returns_none() -> None:
