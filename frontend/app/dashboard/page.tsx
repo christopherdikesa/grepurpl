@@ -775,7 +775,7 @@ function Dashboard() {
   </section><section className="panel"><h2>Security events</h2><p>Security findings, scan outcomes and check coverage. Internal diagnostics and raw error messages are not shown here.</p>
     {eventRows.length ? <ul className="rows">{eventRows.map((e) => <li key={e.id} className="line between">
       <span><b>{e.title}</b><small>{e.category} · {e.detail}</small></span>
-      <span className={`st NaN`}>{e.state}</span>
+      <span className={`st ${String(e.state).toLowerCase().replace(/\s+/g, "-")}`}>{e.state}</span>
       <time>{e.at ? date(e.at) : "—"}</time>
     </li>)}</ul> : <p>No security events recorded yet. Scan activity and coverage results will appear here.</p>}
   </section></>;
