@@ -3,6 +3,9 @@
 Unknown rules deliberately return no guidance; callers must not infer advice from a title.
 """
 
+# Guidance copy is intentionally kept as single-line literals.
+# ruff: noqa: E501
+
 _GUIDANCE: dict[str, tuple[str, str]] = {
     "cerbere.python.sql-string-formatting": (
         "User-controlled values inserted into SQL text can change the query structure and expose or modify database records.",

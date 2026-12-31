@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 from collections import Counter
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -14,8 +15,9 @@ import psycopg
 from psycopg.rows import dict_row
 
 from cerbere_flow.audit import ALL_ENGINES
+from cerbere_flow.finding_guidance import finding_guidance
 from cerbere_flow.jobs import PUBLIC_ACTOR, QuotaExceeded, RateLimited
-from cerbere_flow.storage import PostgresAuditStore, _owner
+from cerbere_flow.storage import PostgresAuditStore, _owner, _store_upload
 
 MAX_SCHEDULES_PER_ACTOR = 5
 SENDERS = ("user", "red", "blue", "green", "yellow")
@@ -51,6 +53,7 @@ class PostgresPlatformStore(PostgresAuditStore):
         per_hour: int = 3,
         per_day: int = 10,
         max_global_active: int = 25,
+        upload_path: str | None = None,
     ) -> UUID:
         """Queue an anonymous scan after per-visitor and global limits (atomic)."""
         audit_id = uuid4()
@@ -85,15 +88,20 @@ class PostgresPlatformStore(PostgresAuditStore):
                 connection.execute(
                     """
                     INSERT INTO audits (id, actor_id, repository, source_kind, status,
-                                        source_ref, engines)
-                    VALUES (%s, %s, %s, 'github', 'queued', %s, %s)
+                                        source_ref, engines, upload_path)
+                    VALUES (%s, %s, %s, %s, 'queued', %s, %s, %s)
                     """,
-                    (audit_id, PUBLIC_ACTOR, repository, source_ref, list(engines)),
+                    (audit_id, PUBLIC_ACTOR, repository, "zip" if upload_path else "github",
+                     None if upload_path else source_ref, list(engines), upload_path),
                 )
                 connection.execute(
                     "INSERT INTO public_scans (audit_id, ip_hash, repository) VALUES (%s, %s, %s)",
                     (audit_id, ip_hash, repository),
                 )
+                if upload_path:
+                    _store_upload(connection, audit_id, upload_path)
+        if upload_path:
+            Path(upload_path).unlink(missing_ok=True)  # the database now holds it
         return audit_id
 
     def get_public_teaser(self, audit_id: UUID) -> dict[str, Any] | None:
@@ -120,11 +128,26 @@ class PostgresPlatformStore(PostgresAuditStore):
                 "SELECT severity, count(*) AS n FROM findings WHERE audit_id = %s GROUP BY 1",
                 (audit_id,),
             ).fetchall()
+            # Never preview secrets, code or line numbers to an anonymous visitor.
+            samples = connection.execute(
+                """
+                SELECT severity, source, payload -> 'evidence' ->> 'rule_id' AS rule,
+                       payload -> 'evidence' ->> 'file_path' AS file
+                FROM findings WHERE audit_id = %s AND source <> 'gitleaks'
+                ORDER BY array_position(
+                    ARRAY['critical','high','medium','low','info','unknown'], severity), id
+                LIMIT 3
+                """,
+                (audit_id,),
+            ).fetchall()
         counts = {str(r["severity"]): int(r["n"]) for r in severities}
         teaser = _iso(row, "created_at", "finished_at")
         teaser["audit_id"] = teaser.pop("id")
         teaser["finding_counts"] = counts if row["status"] == "completed" else None
         teaser["finding_total"] = sum(counts.values()) if row["status"] == "completed" else None
+        teaser["preview"] = [
+            {**s, "guidance": finding_guidance(str(s["rule"]))} for s in samples
+        ] if row["status"] == "completed" else []
         return teaser
 
     def claim_public_scan(self, audit_id: UUID, *, actor_id: str) -> bool:

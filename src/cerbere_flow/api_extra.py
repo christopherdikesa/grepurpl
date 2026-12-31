@@ -1,20 +1,25 @@
 """Platform routes: anonymous public scans, schedules, diffs, agent inbox."""
+# ruff: noqa: I001
 
 from __future__ import annotations
 
 import ipaddress
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from cerbere_flow.agents import agents_public, respond
-from cerbere_flow.audit import ALL_ENGINES
+from cerbere_flow.audit import ALL_ENGINES, KNOWN_ENGINES
 from cerbere_flow.jobs import QuotaExceeded, RateLimited
 from cerbere_flow.platform_store import hash_ip
 from cerbere_flow.repository import parse_public_github_url
+
+
+PUBLIC_ZIP_BYTES = 10_000_000
 
 
 class PublicScan(BaseModel):
@@ -79,6 +84,7 @@ def register_platform_routes(
     ip_salt: str | None,
     trust_proxy: bool,
     trusted_proxy_cidrs: Sequence[str] = (),
+    upload_dir: Path | None = None,
 ) -> None:
     @app.get("/v1/agents")
     def agents() -> dict[str, Any]:
@@ -124,6 +130,38 @@ def register_platform_routes(
             raise HTTPException(status_code=404, detail="Scan not found or already claimed")
         return {"claimed": True}
 
+    @app.post("/v1/public/scans/zip", status_code=status.HTTP_202_ACCEPTED)
+    async def public_zip(request: Request) -> dict[str, str]:
+        if not ip_salt or upload_dir is None:
+            raise HTTPException(status_code=501, detail="Public ZIP scans are not enabled")
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > PUBLIC_ZIP_BYTES:
+                raise HTTPException(status_code=413, detail="Sign in to upload more than 10 MB")
+        if not data.startswith(b"PK\x03\x04"):
+            raise HTTPException(status_code=422, detail="The uploaded file is not a ZIP archive")
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        path = upload_dir / f"{uuid4().hex}.zip"
+        path.write_bytes(data)
+        try:
+            scan_id = store.create_public_scan(
+                ip_hash=hash_ip(client_ip(request, trust_proxy, trusted_proxy_cidrs), ip_salt),
+                repository="upload.zip",
+                source_ref="",
+                upload_path=str(path),
+            )
+        except RateLimited as exc:
+            path.unlink(missing_ok=True)
+            raise HTTPException(status_code=429, detail="Scan limit reached") from exc
+        except QuotaExceeded as exc:
+            path.unlink(missing_ok=True)
+            raise HTTPException(status_code=503, detail="We're busy right now") from exc
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        return {"scan_id": str(scan_id), "status": "queued"}
+
     # -------- schedules
     @app.post("/v1/schedules", status_code=201)
     def create_schedule(
@@ -131,7 +169,7 @@ def register_platform_routes(
     ) -> dict[str, str]:
         repo = _repo(body.repository_url)
         engines = tuple(body.engines or ALL_ENGINES)
-        if set(engines) - set(ALL_ENGINES):
+        if set(engines) - set(KNOWN_ENGINES):
             raise HTTPException(status_code=422, detail="Unknown engine")
         try:
             schedule_id = store.create_schedule(

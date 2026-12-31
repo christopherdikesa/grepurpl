@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from cerbere_flow import __version__
 from cerbere_flow.api_extra import register_platform_routes
 from cerbere_flow.api_trust import register_trust_routes
-from cerbere_flow.audit import ALL_ENGINES
+from cerbere_flow.audit import ALL_ENGINES, KNOWN_ENGINES
 from cerbere_flow.domain import normalize_domain_url
 from cerbere_flow.finding_guidance import finding_guidance
 from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, PUBLIC_ACTOR, QuotaExceeded
@@ -114,10 +114,10 @@ def _engines(values: Sequence[str] | None) -> tuple[str, ...]:
     if not values:
         return ALL_ENGINES
     chosen = tuple(dict.fromkeys(v.strip().lower() for v in values if v.strip()))
-    if not chosen or set(chosen) - set(ALL_ENGINES):
+    if not chosen or set(chosen) - set(KNOWN_ENGINES):
         raise HTTPException(
             status_code=422,
-            detail=f"engines must be a non-empty subset of {list(ALL_ENGINES)}",
+            detail=f"engines must be a non-empty subset of {list(KNOWN_ENGINES)}",
         )
     return chosen
 
@@ -442,5 +442,6 @@ def create_app(
     register_platform_routes(
         app, store, authenticated_actor, ip_salt=public_ip_salt,
         trust_proxy=trust_proxy, trusted_proxy_cidrs=trusted_proxy_cidrs,
+            upload_dir=upload_dir,
     )
     return app

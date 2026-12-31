@@ -5,7 +5,13 @@ execute scanners (see ``worker.py``). Every read is scoped to an actor to preven
 cross-tenant access, and every job state transition is a guarded, atomic UPDATE.
 """
 
+# SQL query strings and their expressions are intentionally kept readable.
+# ruff: noqa: E501, I001
+
 from __future__ import annotations
+
+import tempfile
+from pathlib import Path
 
 import json
 from dataclasses import asdict
@@ -17,7 +23,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from cerbere_flow.audit import ALL_ENGINES, AuditReport, report_to_dict
+from cerbere_flow.audit import ALL_ENGINES, KNOWN_ENGINES, AuditReport, report_to_dict
 from cerbere_flow.jobs import MAX_ACTIVE_JOBS_PER_ACTOR, AuditJob, QuotaExceeded
 
 MAX_ERROR_LENGTH = 500
@@ -346,8 +352,8 @@ class PostgresAuditStore:
             raise ValueError("A source URL is required")
         if source_kind == "zip" and not upload_path:
             raise ValueError("An uploaded archive path is required")
-        if not engines or set(engines) - set(ALL_ENGINES):
-            raise ValueError(f"Engines must be a non-empty subset of {ALL_ENGINES}")
+        if not engines or set(engines) - set(KNOWN_ENGINES):
+            raise ValueError(f"Engines must be a non-empty subset of {KNOWN_ENGINES}")
 
         audit_id = uuid4()
         with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
@@ -373,6 +379,10 @@ class PostgresAuditStore:
                         source_ref, upload_path, list(engines),
                     ),
                 )
+                if upload_path:
+                    _store_upload(connection, audit_id, upload_path)
+        if upload_path:
+            Path(upload_path).unlink(missing_ok=True)  # the database now holds it
         return audit_id
 
     def claim_next_job(self) -> AuditJob | None:
@@ -394,14 +404,28 @@ class PostgresAuditStore:
                 ).fetchone()
         if row is None:
             return None
+        upload_path = row["upload_path"]
+        if upload_path and not Path(upload_path).is_file():
+            upload_path = self._restore_upload(row["id"]) or upload_path
         return AuditJob(
             audit_id=row["id"],
             actor_id=row["actor_id"],
             source_kind=row["source_kind"],
             source_ref=row["source_ref"],
-            upload_path=row["upload_path"],
+            upload_path=upload_path,
             engines=tuple(row["engines"] or ALL_ENGINES),
         )
+
+    def _restore_upload(self, audit_id: UUID) -> str | None:
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            row = connection.execute(
+                "SELECT content FROM audit_uploads WHERE audit_id = %s", (audit_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as handle:
+            handle.write(row["content"])
+        return handle.name
 
     def complete_job(self, audit_id: UUID, report: AuditReport) -> None:
         """Store the report of a running job and finish it, atomically."""
@@ -427,6 +451,7 @@ class PostgresAuditStore:
                 if updated.rowcount != 1:
                     raise ValueError("Audit is not in the running state")
                 _insert_findings(connection, audit_id, report)
+                _drop_uploads(connection)
 
     def fail_job(self, audit_id: UUID, error: str) -> None:
         """Mark a running job failed with a sanitised, bounded message."""
@@ -441,6 +466,7 @@ class PostgresAuditStore:
                     """,
                     (message, audit_id),
                 )
+                _drop_uploads(connection)
 
     def recover_stale_jobs(
         self, *, older_than_seconds: int = 1800, max_attempts: int = 3
@@ -471,7 +497,25 @@ class PostgresAuditStore:
                     """,
                     (max_attempts, older_than_seconds),
                 ).rowcount
+                _drop_uploads(connection)
         return requeued, failed
+
+
+def _store_upload(connection: Any, audit_id: UUID, upload_path: str) -> None:
+    if not Path(upload_path).is_file():
+        return  # the worker then reports the missing upload
+    connection.execute(
+        "INSERT INTO audit_uploads (audit_id, content) VALUES (%s, %s)",
+        (audit_id, Path(upload_path).read_bytes()),
+    )
+
+
+def _drop_uploads(connection: Any) -> None:
+    """Customer archives are deleted as soon as their job is over."""
+    connection.execute(
+        "DELETE FROM audit_uploads u USING audits a "
+        "WHERE u.audit_id = a.id AND a.status IN ('completed', 'failed')"
+    )
 
 
 def _state(row: dict[str, Any]) -> dict[str, Any]:

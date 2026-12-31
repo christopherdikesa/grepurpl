@@ -48,6 +48,16 @@ RUN set -eux; cd /tmp; \
 
 RUN pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}" "checkov==${CHECKOV_VERSION}"
 
+# Opengrep (LGPL-2.1) runs the local rules with cross-function taint analysis.
+RUN curl -sSfL -o /usr/local/bin/opengrep https://github.com/opengrep/opengrep/releases/download/v1.30.0/opengrep_manylinux_x86 \
+ && echo "35779bdd72e92129c8df2a77f0c55e8c08356801ea92591ef32108d6b28d564c  /usr/local/bin/opengrep" | sha256sum --check - \
+ && chmod 0755 /usr/local/bin/opengrep
+ENV GREPURPL_SAST_BINARY=opengrep
+
+# GuardDog has its own dependency pins: keep it in a separate environment.
+RUN python -m venv /opt/guarddog && /opt/guarddog/bin/pip install --no-cache-dir "guarddog==3.2.0"
+ENV GREPURPL_GUARDDOG_BINARY=/opt/guarddog/bin/guarddog
+
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src

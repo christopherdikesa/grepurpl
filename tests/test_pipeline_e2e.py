@@ -73,7 +73,7 @@ def test_upload_queue_worker_report(store, tmp_path: Path, monkeypatch) -> None:
     )
     assert submitted.status_code == 202
     audit_id = submitted.json()["audit_id"]
-    assert len(list(uploads.iterdir())) == 1
+    assert list(uploads.iterdir()) == []  # the archive now lives in the database
 
     # Before the worker runs: queued, no report.
     assert alice.get(f"/v1/audits/{audit_id}").status_code == 202

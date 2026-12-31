@@ -1,4 +1,5 @@
 """Orchestration for static-only assessments of a repository, archive or folder."""
+# ruff: noqa: I001
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from cerbere_flow.engines import (
     run_trivy_filesystem,
     run_zizmor,
 )
+from cerbere_flow.extra_engines import run_ai_review, run_guarddog
 from cerbere_flow.github import RetrievedRepository, fetch_public_repository
 from cerbere_flow.hardening import run_hardening_checks
 from cerbere_flow.inventory import Inventory, build_inventory
@@ -30,6 +32,9 @@ from cerbere_flow.sources import extract_zip_archive, snapshot_directory
 
 REPORT_SCHEMA_VERSION = 6
 ALL_ENGINES = ("semgrep", "trivy", "osv", "gitleaks", "hardening", "checkov", "zizmor")
+# Run only when explicitly selected (network access; ai_review sends code to Anthropic).
+OPTIONAL_ENGINES = ("guarddog", "ai_review")
+KNOWN_ENGINES = ALL_ENGINES + OPTIONAL_ENGINES
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,9 +170,9 @@ def _assess(
     rules_digest: str,
     selected_engines: tuple[str, ...] = ALL_ENGINES,
 ) -> AuditReport:
-    unknown = set(selected_engines) - set(ALL_ENGINES)
+    unknown = set(selected_engines) - set(KNOWN_ENGINES)
     if unknown or not selected_engines:
-        raise ValueError(f"Engines must be a non-empty subset of {ALL_ENGINES}")
+        raise ValueError(f"Engines must be a non-empty subset of {KNOWN_ENGINES}")
     inventory = build_inventory(workspace)
     rule_catalog = _rule_languages(rules_path)
     rule_counts = {language: len(rule_ids) for language, rule_ids in rule_catalog.items()}
@@ -188,11 +193,17 @@ def _assess(
         results.append(run_osv_scanner(workspace, commit_sha=retrieved.commit_sha))
     if "zizmor" in selected_engines:
         results.append(run_zizmor(workspace, commit_sha=retrieved.commit_sha))
+    if "guarddog" in selected_engines:
+        results.append(run_guarddog(workspace, commit_sha=retrieved.commit_sha))
+    if "ai_review" in selected_engines:
+        results.append(run_ai_review(workspace, commit_sha=retrieved.commit_sha))
     engines = tuple(results)
     deselected = [name for name in ALL_ENGINES if name not in selected_engines]
     findings = tuple(item for engine in engines for item in engine.findings)
     non_scored_findings = tuple(
-        item for item in findings if _is_test_or_demo_path(item.evidence.file_path)
+        item for item in findings
+        if _is_test_or_demo_path(item.evidence.file_path)
+        or item.evidence.source == "ai_review"
     )
     scored_findings = tuple(item for item in findings if item not in non_scored_findings)
 
@@ -246,7 +257,7 @@ def _assess(
     # One check per known engine plus source-scope completeness. An engine the
     # caller deselected still counts as applicable-but-skipped: the numeric score
     # stays withheld rather than implying full coverage.
-    applicable_checks = len(ALL_ENGINES) + 1
+    applicable_checks = len(ALL_ENGINES) + len(set(selected_engines) & set(OPTIONAL_ENGINES)) + 1
     executed_checks = sum(engine.status == "success" for engine in engines)
     failed_checks = sum(engine.status in ("error", "partial_failure") for engine in engines)
     skipped_checks = sum(engine.status in ("unavailable", "timeout") for engine in engines)
@@ -297,7 +308,8 @@ def _assess(
         )
     if non_scored_findings:
         limitations.append(
-            f"{len(non_scored_findings)} finding(s) from tests or demos are shown separately "
+            f"{len(non_scored_findings)} finding(s) from tests, demos or AI review "
+            "are shown separately "
             "and excluded from the observed-risk score."
         )
     if retrieved.skipped_files:

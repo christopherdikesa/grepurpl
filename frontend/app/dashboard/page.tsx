@@ -59,7 +59,7 @@ const MENU = [
   ] },
 ];
 const PAGES = MENU.flatMap((m) => m.children);
-const ENGINES = [["semgrep", "Semgrep", "SAST · code patterns"], ["trivy", "Trivy", "SCA · vulnerable dependencies"], ["osv", "OSV-Scanner", "SCA · offline dependency advisories"], ["gitleaks", "Gitleaks", "Secrets · exposed secrets"], ["hardening", "Hardening", "Infra · CI/CD and configuration"], ["checkov", "Checkov", "IaC · policy checks"], ["zizmor", "Zizmor", "CI · GitHub Actions security"]];
+const ENGINES = [["semgrep", "Semgrep", "SAST · code patterns"], ["trivy", "Trivy", "SCA · vulnerable dependencies"], ["osv", "OSV-Scanner", "SCA · offline dependency advisories"], ["gitleaks", "Gitleaks", "Secrets · exposed secrets"], ["hardening", "Hardening", "Infra · CI/CD and configuration"], ["checkov", "Checkov", "IaC · policy checks"], ["zizmor", "Zizmor", "CI · GitHub Actions security"], ["guarddog", "GuardDog", "Supply chain · malicious packages"], ["ai_review", "AI review", "Sends your code to an external AI"]];
 const DEFAULT_REPOSITORY_ENGINES = ["semgrep", "trivy", "gitleaks"];
 const repoUrl = (r: string) => r.startsWith("http") ? r : `https://github.com/${r}`;
 const GITHUB = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/;

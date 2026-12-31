@@ -74,7 +74,7 @@ function Scan() {
   }, []);
   const send = async (text, { attachments }) => {
     stop(); setScan(null);
-    if (attachments.length) return setMessage('zip');
+    if (attachments.length) return setMessage('Use the attach button to choose your .zip');
     if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/.test(text)) return setMessage('Paste a public repository URL like https://github.com/owner/repo');
     clearScan();
     setMessage(''); setScan({ status: 'queued' });
@@ -91,7 +91,19 @@ function Scan() {
     setScan({ id, status: 'queued' });
     follow(id);
   };
-  const pickZip = () => { location.assign('/login'); };
+  const file = useRef(null);
+  const pickZip = () => file.current.click();
+  const sendZip = async e => {
+    const zip = e.target.files?.[0]; e.target.value = '';
+    if (!zip) return;
+    if (zip.size > 10_000_000) return setMessage('zip');
+    stop(); clearScan(); setMessage(''); setScan({ status: 'queued' });
+    const r = await api('/v1/public/scans/zip', { method: 'POST', body: zip, headers: { 'Content-Type': 'application/zip' } }, false);
+    if (!r.ok || !r.data) { setScan(null); return setMessage(r.status === 429 ? 'Scan limit reached. Try again later, or sign in.' : 'We couldn’t start that scan. Check the file and try again.'); }
+    saveScan({ id: r.data.scan_id, url: zip.name });
+    setScan({ id: r.data.scan_id, status: 'queued' });
+    follow(r.data.scan_id);
+  };
   const busy = scan && !['completed', 'failed'].includes(scan.status);
   const steps = ['Scan queued', 'Reading the repository', 'Report ready'];
   const at = !scan ? 0 : scan.status === 'queued' ? 1 : busy ? 2 : 3;
@@ -99,15 +111,20 @@ function Scan() {
     <div className="scan">
       <PromptBar key={restored} keepDraft initialDraft={restored} placeholder="Paste a public GitHub repo link" width={620} busy={Boolean(busy)} onSend={send}
         onStop={() => { stop(); clearScan(); setScan(null); }} onAttach={pickZip}
-        sources={[{ key: 'zip', name: 'Upload a .zip', description: 'Sign in required', icon: Attachment01Icon, attach: true }]}
+        sources={[{ key: 'zip', name: 'Upload a .zip', description: 'Up to 10 MB without an account', icon: Attachment01Icon, attach: true }]}
         commands={[]} models={[]} efforts={[]} background="#17111d" menuBackground="#17111d" sparkColor="#a95fc5" />
-      {message && <p className="err" role="alert">{message === 'zip' ? <a href="/login">Sign in to upload a .zip</a> : message}</p>}
+      <input ref={file} type="file" accept=".zip" hidden onChange={sendZip} />
+      {message && <p className="err" role="alert">{message === 'zip' ? <a href="/login">Sign in to upload more than 10 MB</a> : message}</p>}
       {slow && <p className="slow" role="status">This scan is taking longer than usual. Sign in to follow it. <a className="btn" href={`/login?claim=${scan?.id}`}>Sign in</a></p>}
       {scan && <div className="trace">
         <ThoughtLine working={Boolean(busy)} steps={steps.slice(0, at)} label="Scanning…" doneLabel={scan.status === 'failed' ? 'Scan failed after' : 'Scanned in'} collapseOnSettle={false} fontSize={15} />
         {scan.status === 'failed' && <p>We couldn’t scan that repo: {scan.error ?? 'unknown error'}</p>}
         {scan.status === 'completed' && <div className="result">
           <p><b>{scan.repository}</b>: {scan.finding_total} finding(s){Object.entries(scan.finding_counts ?? {}).filter(([, n]) => n).map(([k, n]) => `, ${n} ${k}`)}</p>
+          {(scan.preview ?? []).map((f, i) => <details key={i}>
+            <summary>{f.severity}: {f.rule} in {f.file}</summary>
+            {f.guidance ? <><p>{f.guidance.why_it_matters}</p><p><b>How to fix:</b> {f.guidance.how_to_fix}</p></> : <p>Sign in to see the evidence.</p>}
+          </details>)}
           <a className="btn" href={`/login?claim=${scan.id}`}>Sign in to unlock the full audit</a>
         </div>}
       </div>}

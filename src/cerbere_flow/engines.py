@@ -313,7 +313,8 @@ def parse_semgrep_payload(
             malformed += 1
             continue
 
-        check_id = raw_check_id
+        # Semgrep prefixes rule ids with the config directory ("app.rules.cerbere...").
+        check_id = re.sub(r"^.*?(?=\b(?:cerbere|grepurpl)\.)", "", raw_check_id)
         message = extra.get("message")
         if not isinstance(message, str):
             message = "Semgrep finding"
@@ -370,12 +371,17 @@ def run_semgrep(
     """Run Semgrep against local rules only; no remote rule downloads."""
     if not root.is_dir() or not config_path.is_file():
         raise ValueError("Workspace and local Semgrep config must exist")
+    binary = os.environ.get("GREPURPL_SAST_BINARY", "semgrep")
+    opengrep = Path(binary).name.startswith("opengrep")
+    flags = ["--taint-intrafile"] if opengrep else ["--metrics=off"]
     version = scanner_version or _tool_version(
-        ["semgrep", "--version", "--disable-version-check", "--metrics=off"]
+        [binary, "--version", "--disable-version-check", *([] if opengrep else flags)]
     )
+    if opengrep:
+        version = f"opengrep-{version}"
     command = [
-        "semgrep", "scan", "--json", "--config", str(config_path),
-        "--metrics=off", "--disable-version-check", "--no-git-ignore",
+        binary, "scan", "--json", "--config", str(config_path),
+        *flags, "--disable-version-check", "--no-git-ignore",
         "--quiet", str(root),
     ]
     try:
