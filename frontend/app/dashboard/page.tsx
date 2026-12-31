@@ -213,7 +213,7 @@ function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: {
       </div>
       {findingsError && <div className="se-load-error" role="alert">{findingsError}</div>}
       <div className="se-table-wrap"><table className="se-table"><thead><tr><th>Severity</th><th>Finding</th><th>Location</th><th>Status</th></tr></thead><tbody>
-        {grouped.sort((a,b)=>severityRank(a.severity)-severityRank(b.severity) || a.title.localeCompare(b.title)).map((row,i)=>{const path=row.evidence?.file_path ?? "—"; const kind=pathKind(path); return <tr key={row.audit_id+":"+String(row.finding_id ?? i)} onClick={()=>{setSelected(row);setActionError("");setIgnoreReason(row.ignore_reason ?? "");}} tabIndex={0} onKeyDown={e=>{if(e.key==="Enter")setSelected(row);}}>
+        {[...grouped].sort((a,b)=>severityRank(a.severity)-severityRank(b.severity) || a.title.localeCompare(b.title)).map((row,i)=>{const path=row.evidence?.file_path ?? "—"; const kind=pathKind(path); return <tr key={row.audit_id+":"+String(row.finding_id ?? i)} onClick={()=>{setSelected(row);setActionError("");setIgnoreReason(row.ignore_reason ?? "");}} tabIndex={0} onKeyDown={e=>{if(e.key==="Enter")setSelected(row);}}>
           <td><span className={"se-severity "+(row.severity.toLowerCase()==="unknown"?"unrated":row.severity.toLowerCase())}>{row.severity.toLowerCase()==="unknown"?"Unrated":row.severity}</span></td>
           <td><b>{row.title}</b>{(row as FindingRow & {__count?:number}).__count>1 && <small className="se-count">×{(row as FindingRow & {__count?:number}).__count}</small>}</td>
           <td><code>{path}</code>{kind && <small className="se-file-kind">{kind}</small>}</td>
