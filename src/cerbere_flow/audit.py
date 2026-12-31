@@ -1,4 +1,5 @@
 """Orchestration for static-only assessments of a repository, archive or folder."""
+# ruff: noqa: I001
 
 from __future__ import annotations
 
@@ -20,8 +21,8 @@ from cerbere_flow.engines import (
     run_trivy_filesystem,
     run_zizmor,
 )
-from cerbere_flow.github import RetrievedRepository, fetch_public_repository
 from cerbere_flow.extra_engines import run_ai_review, run_guarddog
+from cerbere_flow.github import RetrievedRepository, fetch_public_repository
 from cerbere_flow.hardening import run_hardening_checks
 from cerbere_flow.inventory import Inventory, build_inventory
 from cerbere_flow.models import CheckCoverage, Finding
@@ -200,7 +201,9 @@ def _assess(
     deselected = [name for name in ALL_ENGINES if name not in selected_engines]
     findings = tuple(item for engine in engines for item in engine.findings)
     non_scored_findings = tuple(
-        item for item in findings if _is_test_or_demo_path(item.evidence.file_path) or item.evidence.source == "ai_review"
+        item for item in findings
+        if _is_test_or_demo_path(item.evidence.file_path)
+        or item.evidence.source == "ai_review"
     )
     scored_findings = tuple(item for item in findings if item not in non_scored_findings)
 
@@ -305,7 +308,8 @@ def _assess(
         )
     if non_scored_findings:
         limitations.append(
-            f"{len(non_scored_findings)} finding(s) from tests, demos or AI review are shown separately "
+            f"{len(non_scored_findings)} finding(s) from tests, demos or AI review "
+            "are shown separately "
             "and excluded from the observed-risk score."
         )
     if retrieved.skipped_files:
