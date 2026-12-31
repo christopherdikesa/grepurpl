@@ -32,8 +32,10 @@ _SECRET = re.compile(
 )
 
 
-def _finding(source: str, rule: str, version: str, commit_sha: str, path: str,
-             line: int | None, severity: Severity, text: str, package: str | None = None) -> Finding:
+def _finding(
+    source: str, rule: str, version: str, commit_sha: str, path: str,
+    line: int | None, severity: Severity, text: str, package: str | None = None,
+) -> Finding:
     digest = hashlib.sha256(f"{source}|{rule}|{path}|{line}|{package}".encode()).hexdigest()
     return Finding(
         finding_id=digest, title=rule, severity=severity, status=FindingStatus.DETECTED,
@@ -88,9 +90,13 @@ def run_guarddog(root: Path, *, commit_sha: str, timeout_seconds: int = 300) -> 
                 findings += found
                 problems += errors
             except FileNotFoundError:
-                return EngineResult("guarddog", "unknown", "unavailable", (), "GuardDog not installed")
+                return EngineResult(
+                    "guarddog", "unknown", "unavailable", (), "GuardDog not installed"
+                )
             except subprocess.TimeoutExpired:
-                return EngineResult("guarddog", "unknown", "timeout", tuple(findings), "GuardDog timed out")
+                return EngineResult(
+                    "guarddog", "unknown", "timeout", tuple(findings), "GuardDog timed out"
+                )
             except (ValueError, AttributeError):
                 problems += 1
     status = "partial_failure" if problems else "success"
@@ -154,7 +160,11 @@ def run_ai_review(root: Path, *, commit_sha: str, client: httpx.Client | None = 
     if not key:
         return EngineResult("ai_review", model, "unavailable", (), "AI review is not configured")
     candidates = [p for p in _files(root) if p.suffix.lower() in _SOURCE]
-    candidates.sort(key=lambda p: not any(w in p.relative_to(root).as_posix().lower() for w in _HOT))
+    candidates.sort(
+        key=lambda p: not any(
+            word in p.relative_to(root).as_posix().lower() for word in _HOT
+        )
+    )
     sent: dict[str, int] = {}
     blocks: list[str] = []
     used = 0
@@ -170,7 +180,10 @@ def run_ai_review(root: Path, *, commit_sha: str, client: httpx.Client | None = 
         blocks.append(block)
         used += len(block)
     if not sent:
-        return EngineResult("ai_review", model, "partial_failure", (), "No source file could be reviewed")
+        return EngineResult(
+            "ai_review", model, "partial_failure", (),
+            "No source file could be reviewed",
+        )
     session = client or httpx.Client(timeout=300)
     try:
         answer = _ask(session, provider, key, model, "\n\n".join(blocks))
