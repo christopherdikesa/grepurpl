@@ -1,7 +1,7 @@
 # One image, three roles. Pick the command: API (default), worker, or scheduler.
 # Contains Semgrep, Gitleaks, Trivy/OSV offline databases, Checkov and OWASP ZAP so engines can run.
 # Pin Debian Bookworm: python:3.12-slim now tracks Trixie, which no longer ships Java 17.
-FROM python:3.15-slim-bookworm
+FROM python:3.12-slim-bookworm
 
 ARG SEMGREP_VERSION=1.190.0
 ARG GITLEAKS_VERSION=8.24.2
