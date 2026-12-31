@@ -50,7 +50,9 @@ psql "$CERBERE_DATABASE_URL" \
   -f migrations/004_domain_audits.sql \
   -f migrations/005_ownership_badges.sql \
   -f migrations/006_github_app_installations.sql \
-  -f migrations/007_remediation_jobs.sql
+  -f migrations/007_remediation_jobs.sql \
+  -f migrations/008_github_user_repositories.sql \
+  -f migrations/009_finding_lifecycle.sql
 cerbere-worker --rules rules/semgrep.yml &
 grepurpl-remediation-worker --rules rules/semgrep.yml &
 uvicorn --factory cerbere_flow.server:create_app_from_env --host 127.0.0.1 --port 8000
@@ -91,3 +93,7 @@ The API and worker must be able to reach `cloudflare-dns.com` over HTTPS, verifi
 5. To scan private repositories the audit worker also receives `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` and `GITHUB_APP_SLUG`. This replaces the earlier rule that it holds no App credentials: it only requests read-only, single-repository tokens, but the private key itself is powerful. Remove those three variables to keep the worker public-only.
 
 Repository access expires after 7 days; "Sync repositories" renews it.
+
+## Security Events lifecycle
+
+Apply `migrations/009_finding_lifecycle.sql` before deploying the API and dashboard versions that use the actor-wide Findings endpoint. The migration creates `finding_states`, linked to normalized findings and cascaded on finding deletion. The API exposes `GET /v1/findings` with server-side filters, totals and pagination, plus `PATCH /v1/audits/{audit_id}/findings/{finding_id}/lifecycle` for `open`, `fixed` and `ignored` states. Ignoring requires a reason. A user-marked `fixed` state is a workflow assertion, not independent verification; only a later compatible re-audit can establish scanner-level resolution.
