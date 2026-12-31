@@ -112,6 +112,80 @@ function DashboardSkeleton() {
   );
 }
 
+
+type SecurityEventProject = Detail;
+function SecurityEventsView({ projects, audits, onOpenAudit }: { projects: Detail[]; audits: Audit[]; onOpenAudit: (id: string) => void }) {
+  const [tab, setTab] = useState<"findings" | "coverage" | "activity">("findings");
+  const [search, setSearch] = useState("");
+  const [severity, setSeverity] = useState("all");
+  const [status, setStatus] = useState("all");
+  const [group, setGroup] = useState(false);
+  const [showExamples, setShowExamples] = useState(true);
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<{ finding: Finding; auditId: string; repo: string } | null>(null);
+  const pageSize = 12;
+  const rows = projects.flatMap((project) => project.findings.map((finding) => ({ finding, auditId: project.id, repo: project.report.repository })));
+  const latest = [...projects].sort((a,b) => (audits.find(x=>x.audit_id===b.id)?.created_at ?? "").localeCompare(audits.find(x=>x.audit_id===a.id)?.created_at ?? ""))[0];
+  const latestCoverage = latest?.report.coverage;
+  const failed = Number(latestCoverage?.failed_checks ?? 0), skipped = Number(latestCoverage?.skipped_checks ?? 0);
+  const pathKind = (path: string) => /(^|\\/)tests?(\\/|$)/i.test(path) ? "Test file" : /(^|\\/)(examples|benchmarks)(\\/|$)/i.test(path) ? "Demo file" : "";
+  const severityRank = (value: string) => ({ critical: 0, high: 1, medium: 2, low: 3, info: 4 }[value.toLowerCase()] ?? 5);
+  const filtered = rows.filter(({finding}) => {
+    const path = finding.evidence?.file_path ?? "";
+    if (!showExamples && pathKind(path)) return false;
+    if (severity !== "all" && finding.severity.toLowerCase() !== severity) return false;
+    if (status !== "all" && (finding.status ?? "unknown").toLowerCase() !== status) return false;
+    const q = search.trim().toLowerCase();
+    return !q || [finding.title, path, finding.evidence?.rule_id ?? ""].some(v => String(v).toLowerCase().includes(q));
+  }).sort((a,b) => severityRank(a.finding.severity)-severityRank(b.finding.severity) || a.finding.title.localeCompare(b.finding.title));
+  const grouped = group ? filtered.reduce((acc, row) => {
+    const rule = row.finding.evidence?.rule_id;
+    if (!rule) { acc.push(row); return acc; }
+    const key = row.auditId + "|" + rule + "|" + (row.finding.evidence?.file_path ?? "");
+    const existing = acc.find(x => (x as any).__key === key) as any;
+    if (existing) existing.__count += 1;
+    else acc.push(Object.assign({}, row, { __key: key, __count: 1 }));
+    return acc;
+  }, [] as Array<{finding: Finding; auditId: string; repo: string; __key?: string; __count?: number}>) : filtered;
+  const pageCount = Math.max(1, Math.ceil(grouped.length / pageSize));
+  const visible = grouped.slice(page * pageSize, (page + 1) * pageSize);
+  const activity = audits.slice().sort((a,b)=>b.created_at.localeCompare(a.created_at));
+  const coverageRows = projects.flatMap(p => {
+    const c=p.report.coverage;
+    return c ? [{id:p.id,repo:p.report.repository,failed:Number(c.failed_checks ?? 0),skipped:Number(c.skipped_checks ?? 0),executed:Number(c.executed_checks ?? 0),applicable:Number(c.applicable_checks ?? 0)}] : [];
+  });
+  const resetPage = () => setPage(0);
+  return <div className="security-events">
+    {latest && (failed > 0 || skipped > 0) && <div className="se-incomplete"><div><b>This report is incomplete</b><span>{failed} failed checks · {skipped} skipped checks</span></div><button onClick={() => setTab("coverage")}>Review coverage</button></div>}
+    <nav className="se-tabs" aria-label="Security event views">
+      <button className={tab==="findings"?"active":""} onClick={()=>setTab("findings")}>Findings <span>{rows.length}</span></button>
+      <button className={tab==="coverage"?"active":""} onClick={()=>setTab("coverage")}>Coverage</button>
+      <button className={tab==="activity"?"active":""} onClick={()=>setTab("activity")}>Scan activity</button>
+    </nav>
+    {tab==="findings" && <>
+      <div className="se-toolbar">
+        <input aria-label="Search findings" placeholder="Search rule or file…" value={search} onChange={e=>{setSearch(e.target.value);resetPage();}} />
+        <select aria-label="Severity" value={severity} onChange={e=>{setSeverity(e.target.value);resetPage();}}><option value="all">All severities</option>{["critical","high","medium","low","info"].map(x=><option key={x} value={x}>{x[0].toUpperCase()+x.slice(1)}</option>)}</select>
+        <select aria-label="Status" value={status} onChange={e=>{setStatus(e.target.value);resetPage();}}><option value="all">All statuses</option>{Array.from(new Set(rows.map(x=>x.finding.status ?? "unknown"))).map(x=><option key={x} value={x.toLowerCase()}>{x}</option>)}</select>
+        <label><input type="checkbox" checked={group} onChange={e=>{setGroup(e.target.checked);resetPage();}} /> Group by rule</label>
+        <label><input type="checkbox" checked={showExamples} onChange={e=>{setShowExamples(e.target.checked);resetPage();}} /> Show test and demo files</label>
+      </div>
+      <div className="se-table-wrap"><table className="se-table"><thead><tr><th>Severity</th><th>Finding</th><th>Location</th><th>Status</th></tr></thead><tbody>
+        {visible.map((row,i)=>{const f=row.finding; const path=f.evidence?.file_path ?? "—"; const kind=pathKind(path); return <tr key={row.auditId+":"+String(f.finding_id ?? i)} onClick={()=>setSelected({finding:f,auditId:row.auditId,repo:row.repo})} tabIndex={0} onKeyDown={e=>{if(e.key==="Enter")setSelected({finding:f,auditId:row.auditId,repo:row.repo});}}>
+          <td><span className={"se-severity "+(f.severity.toLowerCase()==="unknown"?"unrated":f.severity.toLowerCase())}>{f.severity.toLowerCase()==="unknown"?"Unrated":f.severity}</span></td>
+          <td><b>{f.title}</b>{(row as any).__count>1 && <small className="se-count">×{(row as any).__count}</small>}</td>
+          <td><code>{path}</code>{kind && <small className="se-file-kind">{kind}</small>}</td>
+          <td><span className="se-status">{f.status ?? "Unrated"}</span></td>
+        </tr>;})}
+      </tbody></table>{!visible.length && <div className="se-empty">{rows.length ? "No findings match these filters." : "No findings are available in the loaded scan reports."}</div>}</div>
+      <footer className="se-pagination"><span>{grouped.length} findings · Page {page+1} of {pageCount}</span><div><button disabled={page===0} onClick={()=>setPage(x=>Math.max(0,x-1))}>Previous</button><button disabled={page+1>=pageCount} onClick={()=>setPage(x=>Math.min(pageCount-1,x+1))}>Next</button></div></footer>
+    </>}
+    {tab==="coverage" && <section className="se-panel"><h3>Scan coverage</h3>{coverageRows.length ? <table className="se-table"><thead><tr><th>Repository</th><th>Executed</th><th>Applicable</th><th>Failed</th><th>Skipped</th></tr></thead><tbody>{coverageRows.map(x=><tr key={x.id}><td>{x.repo}</td><td>{x.executed}</td><td>{x.applicable}</td><td>{x.failed}</td><td>{x.skipped}</td></tr>)}</tbody></table> : <p>Coverage metrics are not available in the loaded reports.</p>}</section>}
+    {tab==="activity" && <section className="se-panel"><h3>Scan activity</h3>{activity.length ? <ul className="se-activity">{activity.map(a=><li key={a.audit_id}><span><b>{a.repository}</b><small>{a.created_at ? date(a.created_at) : "—"}</small></span><span className={"se-status "+a.status}>{a.status}</span><button onClick={()=>onOpenAudit(a.audit_id)}>Open report</button></li>)}</ul> : <p>No scan activity available.</p>}</section>}
+    {selected && <><button className="se-backdrop" aria-label="Close finding details" onClick={()=>setSelected(null)} /><aside className="se-detail" aria-label="Finding details"><button className="se-close" onClick={()=>setSelected(null)}>Close</button><span className={"se-severity "+selected.finding.severity.toLowerCase()}>{selected.finding.severity}</span><h2>{selected.finding.title}</h2><p className="se-repo">{selected.repo}</p><code>{selected.finding.evidence?.file_path ?? "—"}{selected.finding.evidence?.start_line ? ":"+selected.finding.evidence.start_line : ""}</code>{selected.finding.description && <section><h3>Why it matters</h3><p>{selected.finding.description}</p></section>}{selected.finding.fixed_versions?.length ? <section><h3>Available fixed version</h3><p>{selected.finding.package}: {selected.finding.fixed_versions.join(", ")}</p></section> : null}<p className="se-unavailable">Remediation actions are not available for this finding in the current API.</p></aside></>}
+  </div>;
+}
+
 function Dashboard() {
   const router = useRouter();
   const params = useSearchParams();
