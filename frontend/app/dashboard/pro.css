@@ -161,3 +161,6 @@ body:has(.dash){overflow:hidden}
 .dash .security-events .se-ignore textarea{min-height:88px;resize:vertical;padding:9px;border:1px solid var(--line);border-radius:7px;background:var(--field);color:var(--ink);font:12px inherit}
 .dash .security-events .se-ignore-saved{padding:10px;border:1px solid var(--line);border-radius:7px;background:var(--hover);overflow-wrap:anywhere}
 .dash .security-events .se-status.lifecycle-fixed{color:#3a9b76}.dash .security-events .se-status.lifecycle-ignored{color:#c18b32}.dash .security-events .se-status.lifecycle-open{color:#d66a60}
+
+.dash .security-events .se-load-error{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dash .security-events .se-load-error button{flex:none;border:1px solid var(--line);border-radius:6px;padding:6px 9px;background:var(--card);color:var(--ink);font:600 11px inherit;cursor:pointer}
