@@ -37,7 +37,7 @@ class FakeStore:
     def list_findings_page(
         self, *, actor_id: str, limit: int = 25, offset: int = 0,
         severity: str | None = None, lifecycle_status: str | None = None,
-        query: str | None = None,
+        query: str | None = None, include_test_demo: bool = True,
     ) -> dict[str, Any]:
         self.actors.append(actor_id)
         return {"findings": [{"finding_id": "f-1"}], "total": 1,
