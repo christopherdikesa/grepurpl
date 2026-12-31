@@ -126,7 +126,7 @@ function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: {
   const [findingRows, setFindingRows] = useState<FindingRow[]>([]);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState({ open: 0, fixed: 0, ignored: 0 });
-  const [findingsLoading, setFindingsLoading] = useState(false);
+  const [findingsLoading, setFindingsLoading] = useState(true);
   const [findingsError, setFindingsError] = useState("");
   const [selected, setSelected] = useState<FindingRow | null>(null);
   const [ignoreReason, setIgnoreReason] = useState("");
@@ -211,7 +211,7 @@ function SecurityEventsView({ projects, audits, loading, error, onOpenAudit }: {
         <label><input type="checkbox" checked={group} onChange={e=>setGroup(e.target.checked)} /> Group by rule</label>
         <label><input type="checkbox" checked={showExamples} onChange={e=>{setShowExamples(e.target.checked);setPage(0);}} /> Show test and demo files</label>
       </div>
-      {findingsError && <div className="se-load-error" role="alert">{findingsError}</div>}
+      {findingsError && <div className="se-load-error" role="alert"><span>{findingsError}</span><button disabled={findingsLoading} onClick={()=>void loadFindings(page)}>Retry</button></div>}
       <div className="se-table-wrap"><table className="se-table"><thead><tr><th>Severity</th><th>Finding</th><th>Location</th><th>Status</th></tr></thead><tbody>
         {[...grouped].sort((a,b)=>severityRank(a.severity)-severityRank(b.severity) || a.title.localeCompare(b.title)).map((row,i)=>{const path=row.evidence?.file_path ?? "—"; const kind=pathKind(path); return <tr key={row.audit_id+":"+String(row.finding_id ?? i)} onClick={()=>{setSelected(row);setActionError("");setIgnoreReason(row.ignore_reason ?? "");}} tabIndex={0} onKeyDown={e=>{if(e.key==="Enter")setSelected(row);}}>
           <td><span className={"se-severity "+(row.severity.toLowerCase()==="unknown"?"unrated":row.severity.toLowerCase())}>{row.severity.toLowerCase()==="unknown"?"Unrated":row.severity}</span></td>
