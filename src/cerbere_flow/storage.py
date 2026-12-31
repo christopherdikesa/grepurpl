@@ -158,6 +158,119 @@ class PostgresAuditStore:
             findings.append(payload)
         return findings
 
+
+    def list_findings_page(
+        self, *, actor_id: str, limit: int = 25, offset: int = 0,
+        severity: str | None = None, lifecycle_status: str | None = None,
+        query: str | None = None,
+    ) -> dict[str, Any]:
+        """Return an actor-wide, filtered and paginated findings page with global totals."""
+        owner = _owner(actor_id)
+        if not 1 <= limit <= 100 or offset < 0:
+            raise ValueError("Invalid findings pagination")
+        if severity and severity not in {"critical", "high", "medium", "low", "info", "unknown"}:
+            raise ValueError("Invalid severity filter")
+        if lifecycle_status and lifecycle_status not in {"open", "fixed", "ignored"}:
+            raise ValueError("Invalid lifecycle status filter")
+        term = (query or "").strip()[:200]
+        pattern = f"%{term}%"
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            filters = """
+                a.actor_id = %s
+                AND (%s::text IS NULL OR f.severity = %s)
+                AND (%s::text IS NULL OR COALESCE(s.status, 'open') = %s)
+                AND (%s = '' OR f.payload->>'title' ILIKE %s
+                     OR COALESCE(f.payload->'evidence'->>'file_path', '') ILIKE %s
+                     OR COALESCE(f.payload->'evidence'->>'rule_id', '') ILIKE %s)
+            """
+            params = (owner, severity, severity, lifecycle_status, lifecycle_status,
+                      term, pattern, pattern, pattern)
+            totals = connection.execute(
+                f"""
+                SELECT count(*) AS total,
+                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'open') AS open,
+                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'fixed') AS fixed,
+                    count(*) FILTER (WHERE COALESCE(s.status, 'open') = 'ignored') AS ignored
+                FROM findings f JOIN audits a ON a.id = f.audit_id
+                LEFT JOIN finding_states s ON s.audit_id = f.audit_id AND s.finding_id = f.finding_id
+                WHERE {filters}
+                """,
+                params,
+            ).fetchone()
+            rows = connection.execute(
+                f"""
+                SELECT f.audit_id, a.repository, a.created_at, f.finding_id,
+                       f.payload || jsonb_build_object(
+                         'lifecycle_status', COALESCE(s.status, 'open'),
+                         'ignore_reason', s.ignore_reason,
+                         'lifecycle_updated_at', s.updated_at
+                       ) AS payload
+                FROM findings f JOIN audits a ON a.id = f.audit_id
+                LEFT JOIN finding_states s ON s.audit_id = f.audit_id AND s.finding_id = f.finding_id
+                WHERE {filters}
+                ORDER BY CASE f.severity
+                    WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2
+                    WHEN 'low' THEN 3 WHEN 'info' THEN 4 ELSE 5
+                END, a.created_at DESC, f.finding_id
+                LIMIT %s OFFSET %s
+                """,
+                (*params, limit, offset),
+            ).fetchall()
+        return {
+            "findings": [
+                {
+                    "audit_id": str(row["audit_id"]),
+                    "repository": row["repository"],
+                    "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+                    **row["payload"],
+                }
+                for row in rows
+            ],
+            "total": int(totals["total"] if totals else 0),
+            "counts": {
+                "open": int(totals["open"] if totals else 0),
+                "fixed": int(totals["fixed"] if totals else 0),
+                "ignored": int(totals["ignored"] if totals else 0),
+            },
+            "limit": limit,
+            "offset": offset,
+        }
+
+    def set_finding_lifecycle(
+        self, audit_id: UUID, finding_id: str, *, actor_id: str,
+        lifecycle_status: str, ignore_reason: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Persist a user-owned finding's lifecycle state; None means not found/owned."""
+        owner = _owner(actor_id)
+        if lifecycle_status not in {"open", "fixed", "ignored"}:
+            raise ValueError("Invalid finding lifecycle status")
+        reason = (ignore_reason or "").strip()
+        if lifecycle_status == "ignored" and not reason:
+            raise ValueError("A reason is required when ignoring a finding")
+        if lifecycle_status != "ignored":
+            reason = ""
+        with psycopg.connect(self._dsn, row_factory=dict_row) as connection:
+            row = connection.execute(
+                """
+                INSERT INTO finding_states (audit_id, finding_id, status, ignore_reason, updated_at)
+                SELECT f.audit_id, f.finding_id, %s, NULLIF(%s, ''), now()
+                FROM findings f JOIN audits a ON a.id = f.audit_id
+                WHERE f.audit_id = %s AND f.finding_id = %s AND a.actor_id = %s
+                ON CONFLICT (audit_id, finding_id) DO UPDATE
+                  SET status = EXCLUDED.status, ignore_reason = EXCLUDED.ignore_reason,
+                      updated_at = now()
+                RETURNING status, ignore_reason, updated_at
+                """,
+                (lifecycle_status, reason, audit_id, finding_id, owner),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "audit_id": str(audit_id), "finding_id": finding_id,
+            "lifecycle_status": row["status"], "ignore_reason": row["ignore_reason"],
+            "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
+        }
+
     # --------------------------------------------------------------- job states
 
     def get_state(self, audit_id: UUID, *, actor_id: str) -> dict[str, Any] | None:
