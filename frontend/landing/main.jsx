@@ -148,7 +148,6 @@ const PANELS = [
 function Header() {
   const [panel, setPanel] = useState(null);
   const [menu, setMenu] = useState(false);
-  const dialog = useRef(null);
   const close = () => { setPanel(null); setMenu(false); };
   const show = e => {
     const item = e.target.closest('[data-gooey-index]');
@@ -175,7 +174,6 @@ function Header() {
       </div>}
       {menu && <div className="sheet">
         {NAV.map(n => <a key={n.href} href={n.href} onClick={close}>{n.label}</a>)}
-        <button className="login" onClick={login}>Log in</button>
         <a className="btn" href="#scan" onClick={close}>Run your first audit</a>
       </div>}
     </header>
