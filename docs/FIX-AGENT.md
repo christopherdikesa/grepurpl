@@ -18,6 +18,20 @@ by the vulnerability database (Trivy). It picks the **smallest fix on the instal
 version**, falls back to a major upgrade (flagged in the PR), and uses the highest version needed
 when several vulnerabilities affect one package. It is deterministic: no AI and no network.
 
+## DeepSeek code-proposal foundation
+
+The opt-in AI review engine now defaults to DeepSeek when `GREPURPL_AI_PROVIDER` is not set.
+Configure `DEEPSEEK_API_KEY` on the server; optionally set `GREPURPL_AI_MODEL`
+(default: `deepseek-chat`). This provider is also used by the guarded code-patch proposal
+module in `cerbere_flow.deepseek_remediation`.
+
+That module accepts one finding and one repository-relative source file, redacts common
+secret formats before sending source to DeepSeek, and accepts only a bounded unified diff
+targeting that same file. It records the source SHA-256 so a caller can reject stale proposals.
+It does **not** apply patches, execute repository code, run tests, mark findings fixed, or
+open PRs. It is a proposal primitive, not yet connected to the queued GitHub remediation
+workflow or dashboard. Never treat a model response as a verified fix.
+
 ## What it refuses (and says why)
 
 Lockfiles (`package-lock.json`, `poetry.lock`, ...), version ranges, requirements with `--hash`,

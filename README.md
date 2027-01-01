@@ -136,7 +136,17 @@ export GREPURPL_OSV_CACHE_DIR=/opt/osv-db
 export OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY=/opt/osv-db
 export GITHUB_TOKEN=ghp_... # optional, read-only token for online Zizmor checks
 export GREPURPL_ZIZMOR_ONLINE=1
+
+# Optional AI code review / code-patch proposals (opt-in)
+export DEEPSEEK_API_KEY=... # server-side secret; never expose to the frontend
+export GREPURPL_AI_PROVIDER=deepseek
+export GREPURPL_AI_MODEL=deepseek-chat
 ```
+
+DeepSeek review is opt-in via the `ai_review` engine and sends selected source files
+to DeepSeek after common secret redaction. The code-patch proposal module is currently
+a guarded backend primitive; it does not yet create PRs or verify fixes. See
+[Fix agent](docs/FIX-AGENT.md) for its exact limits.
 
 ### Audit a repository
 
