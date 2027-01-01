@@ -71,7 +71,7 @@ export function Pricing() {
           <div className="enterprise-price">{'$500+/month'}<small>Indicative only · not available yet</small></div>
         </div>
         <ul className="enterprise-features">{ENTERPRISE.features.map(x => <li key={x}>{x}</li>)}</ul>
-        <button className="go" onClick={() => ask('Request a custom plan')}>Talk to us <span aria-hidden="true">→</span></button>
+        <button className="go" disabled>Not available yet <span aria-hidden="true">→</span></button>
       </div>
     </section>
   );
