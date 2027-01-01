@@ -6,8 +6,6 @@ import { Attachment01Icon } from '@hugeicons/core-free-icons';
 import GradientASCII from './rb/GradientASCII';
 import GooeyNav from './rb/GooeyNav';
 import PromptBar from './rb/PromptBar';
-import ScrambledText from './rb/ScrambledText';
-import TextType from './rb/TextType';
 import Reveal from './rb/AnimatedContent';
 import LaserFlow from './rb/LaserFlow';
 import ThoughtLine from './rb/ThoughtLine';
@@ -199,8 +197,8 @@ export default function App() {
 
     <section className="hero" id="top">
       <div className="bg"><GradientASCII colors={['#672d7a', '#f6f0ff', '#d3a6e8', '#a95fc5']} cellSize={11} density={0.89} depthOfField={0.11} variation={2} /></div>
-      <TextType as="h1" text={['Security findings you can inspect.', 'Fixes you can verify.']} typingSpeed={55} pauseDuration={2200} deletingSpeed={25} cursorStyle="underscore" cursorColor="#c88be0" />
-      <ScrambledText className="sub" radius={90}>Audit a repository, apply supported dependency fixes, then run the same checks again. See what was resolved, what remains and what your changes introduced.</ScrambledText>
+      <h1>Security findings you can inspect. Fixes you can verify.</h1>
+      <p className="sub hero-description">Audit a repository, apply supported dependency fixes, then run the same checks again. See what was resolved, what remains and what your changes introduced.</p>
       <Scan />
     </section>
 
