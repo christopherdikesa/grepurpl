@@ -154,9 +154,6 @@ function Header() {
     if (item) setPanel(Number(item.dataset.gooeyIndex));
   };
 
-  useEffect(() => {
-
-  }, []);
   return (<>
     <header onMouseLeave={close} onKeyDown={e => e.key === 'Escape' && close()}
       onBlur={e => !e.currentTarget.contains(e.relatedTarget) && close()}>
