@@ -1,5 +1,4 @@
 'use client';
-import { useRef, useState } from 'react';
 import PixelCard from './rb/PixelCard';
 import Reveal from './rb/AnimatedContent';
 
@@ -13,7 +12,7 @@ const Code = ({ lines }) => (
 
 // Paid tiers remain explicitly marked as planned while billing is inactive.
 const PLANS = [
-  ['Free', '$0', 'Use the current public audit and local tooling.', ['Public repository scans without an account', 'Up to 5 scans per day for signed-in free users', 'Private repositories and .zip uploads require sign-in', 'Findings with scanner and code-location evidence', 'CLI and local MCP access', 'Before/after comparison when checks match']],
+  ['Free', '$0', 'Available during preview.', ['Public GitHub repository audits from the landing page', 'No account required for a public scan', 'Findings with scanner and code-location evidence', 'Open-source CLI and local MCP tooling']],
   ['Pro', '$15', 'Proposed plan — not available during preview.', ['Planned: higher scan quotas', 'Planned: private-repository workflows', 'Planned: supported dependency-fix pull requests', 'Planned: scheduled re-scans', 'Planned: fix history and notifications']],
   ['Team', '$95', 'Proposed plan — not available during preview.', ['Planned: team members and roles', 'Planned: shared repositories and pooled quotas', 'Planned: concurrent analyses', 'Planned: centralized activity view']],
 ];
@@ -36,9 +35,7 @@ const FAQ = [
 ];
 
 export function Pricing() {
-  const [asked, setAsked] = useState('');
-  const dialog = useRef(null);
-  const ask = what => { if (what === 'Run a public scan') return location.assign('/#top'); setAsked(what); dialog.current.showModal(); };
+  const ask = () => location.assign('/#scan');
   return (
     <section id="plans" className="mid">
       <h2>Detect, fix, verify. Start at $0.</h2>
@@ -49,7 +46,7 @@ export function Pricing() {
       <div className="prices">{PLANS.map(([n, price, pitch, list]) => {
         const shown = price;
         const period = n === 'Free' ? 'always' : 'month';
-        const cta = n === 'Free' ? 'Run a public scan' : 'Unavailable in preview';
+        const cta = n === 'Free' ? 'Run a public scan' : 'Not available yet';
         return (
           <PixelCard key={n} className={n === 'Pro' ? 'best' : ''} colors={['#f6f0ff', '#d3a6e8', '#a95fc5']} glowColor="#a95fc5" opacity={0.4} fade={0.7} radius={20} noFocus intro={false}>
             <div className="plan">
@@ -62,7 +59,7 @@ export function Pricing() {
               <div className="save">{n === 'Free' ? 'Available during preview' : 'Not available yet'}</div>
               <p>{pitch}</p>
               <ul>{list.map(x => <li key={x}>{x}</li>)}</ul>
-              <button className={n === 'Free' ? 'cta ghost' : 'cta'} onClick={() => ask(cta)}>{cta} <span aria-hidden="true">→</span></button>
+              <button className={n === 'Free' ? 'cta ghost' : 'cta'} onClick={() => n === 'Free' ? ask() : undefined} disabled={n !== 'Free'}>{cta} <span aria-hidden="true">→</span></button>
             </div>
           </PixelCard>
         );
@@ -74,21 +71,14 @@ export function Pricing() {
           <div className="enterprise-price">{'$500+/month'}<small>Indicative only · not available yet</small></div>
         </div>
         <ul className="enterprise-features">{ENTERPRISE.features.map(x => <li key={x}>{x}</li>)}</ul>
-        <button className="go" onClick={() => ask('Request a custom plan')}>Talk to us <span aria-hidden="true">→</span></button>
+        <button className="go" disabled>Not available yet <span aria-hidden="true">→</span></button>
       </div>
-      <Row><span className="have">Already have an account?</span><Login /></Row>
-      <dialog ref={dialog}>
-        <h3>Not open yet</h3>
-        <p>Paid plans are not available during the current preview. Today you can run public repository scans and use the open-source CLI and local MCP tooling.</p>
-        <form method="dialog"><button className="login">Close</button> <a className="btn" href="https://github.com/christopherdikesa/grepurpl" target="_blank" rel="noreferrer">Open GitHub</a></form>
-      </dialog>
     </section>
   );
 }
 
 const G = 'https://github.com/christopherdikesa/grepurpl';
 const Go = ({ to, ghost, children }) => <a className={ghost ? 'go ghost' : 'go'} href={to} {...(to[0] === '#' ? {} : { target: '_blank', rel: 'noreferrer' })}>{children}</a>;
-const Login = ({ children = 'Log in' }) => <button className="go ghost" onClick={() => dispatchEvent(new Event('gp-login'))}>{children}</button>;
 const Row = ({ children }) => <div className="row">{children}</div>;
 
 export default function Sections() {
@@ -109,7 +99,7 @@ export default function Sections() {
           <Code lines={[' flask==3.0.3', ['del', '-requests==2.19.1'], ['add', '+requests==2.32.4'], ['del', '-pyyaml==5.3'], ['add', '+pyyaml==6.0.2']]} />
           <ul className="checks"><li>Same checks re-run on the patched snapshot</li><li>2 findings resolved, 0 introduced</li><li className="wait">Waiting for your review</li></ul>
         </Win>
-        <p className="hint">Illustration with sample data. Remediation covers pinned Python dependencies today.</p><Row><Go to="#top">Try it on your repo</Go><Go ghost to={`${G}/blob/main/docs/REMEDIATION.md`}>Learn more</Go></Row>
+        <p className="hint">Illustration with sample data. Remediation covers pinned Python dependencies today.</p><Row><Go to="#scan">Try it on your repo</Go><Go ghost to={`${G}/blob/main/docs/REMEDIATION.md`}>Learn more</Go></Row>
       </div>
     </section></Reveal>
 
@@ -117,7 +107,7 @@ export default function Sections() {
       <div><h2>A number you can defend</h2>
         <p>Resolved findings divided by baseline findings, under identical checks. It tells you what your fix closed. It is not a security score.</p><Row><Go ghost to={`${G}/blob/main/docs/SCORING.md`}>Learn how it is measured</Go></Row>
         <div className="score"><strong>60%</strong><span>3 resolved<br />2 remaining<br />0 introduced</span></div></div>
-      <Win title="terminal"><Code lines={[['dim', '$ cerbere-compare before.json after.json'], '{', '  "status": "partially_verified",', '  "baseline_findings": 5,', ['add', '  "resolved_findings": 3,'], ['hl', '  "remaining_findings": 2,'], '  "introduced_findings": 0,', '  "effectiveness_percent": 60.0', '}']} /></Win>
+      <Win title="terminal"><Code lines={[['dim', '# comparison result from the same checks'], '{', '  "status": "partially_verified",', '  "baseline_findings": 5,', ['add', '  "resolved_findings": 3,'], ['hl', '  "remaining_findings": 2,'], '  "introduced_findings": 0,', '  "effectiveness_percent": 60.0', '}']} /></Win>
     </section></Reveal>
 
     <Reveal><section id="coverage" className="mid">
@@ -133,7 +123,7 @@ export default function Sections() {
     <Reveal><section className="mid">
       <h2>It meets you where you work</h2>
       <div className="trio">{[
-        ['Command line', 'Audit any public repo, archive or folder.', 'shell', ['$ cerbere-audit \\', '  https://github.com/you/app \\', '  --output report.json']],
+        ['Command line', 'Install the open-source CLI and inspect supported local commands.', 'shell', ['$ python -m pip install -e .', '$ grepurpl-fix --help']],
         ['Pull requests', 'A reusable workflow fails the check on findings.', 'security.yml', ['jobs:', '  grepurpl:', '    uses: christopherdikesa/grepurpl/', '      .github/workflows/', '      grepurpl-security.yml@main']],
         ['Coding agent', 'Ask your agent to audit and compare over MCP.', 'shell', ['$ claude mcp add grepurpl \\', '    -- grepurpl-mcp']],
       ].map(([t, d, f, l]) => <div key={t}><h3>{t}</h3><p>{d}</p><Win title={f}><Code lines={l} /></Win><Row><Go ghost to={G + ({ 'Command line': '#quick-start', 'Pull requests': '/blob/main/docs/GITHUB-ACTION.md', 'Coding agent': '/blob/main/src/cerbere_flow/mcp_server.py' })[t]}>Learn more</Go></Row></div>)}</div>
