@@ -105,10 +105,9 @@ const structuredData = {
 export default function Home() {
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
-      />
+      <script type="application/ld+json">
+        {JSON.stringify(structuredData).replace(/<//g, "\\u003c")}
+      </script>
       <Landing />
     </>
   );
