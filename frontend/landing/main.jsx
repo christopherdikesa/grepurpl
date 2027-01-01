@@ -218,7 +218,7 @@ export default function App() {
       <p>grepurpl runs as a local MCP server. Ask your agent to audit a folder, plan dependency fixes or compare two reports, without leaving your editor.</p>
       <LogoLoop logos={AGENTS} speed={70} logoHeight={34} gap={56} hoverSpeed={0} labels="inline" scaleOnHover ariaLabel="Coding agents that can use MCP" />
       <p className="hint">Setup is documented for Claude Code, Cursor and Codex. Other tools with local MCP support should connect the same way. Logos belong to their owners.</p>
-      <a className="go" href={`${REPO}/blob/main/src/cerbere_flow/mcp_server.py`} target="_blank" rel="noreferrer">See the MCP server</a>
+      <a className="go" href={`${REPO}/tree/main/docs`} target="_blank" rel="noreferrer">See the MCP server</a>
     </section></Reveal>
 
     <Sections />
