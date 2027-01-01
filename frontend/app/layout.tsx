@@ -4,7 +4,7 @@ import "./globals.css";
 const siteUrl = "https://www.grepurpl.com";
 const siteName = "grepurpl";
 const description =
-  "Audit public de dépôts GitHub avec des résultats de sécurité vérifiables. Inspectez les findings, examinez les preuves et comparez les corrections. CLI open source et serveur MCP local.";
+  "Evidence-driven security audits for public GitHub repositories. Inspect findings, review scanner evidence, and compare remediation results. Open-source CLI and local MCP server.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -50,11 +50,13 @@ export const metadata: Metadata = {
     title: "grepurpl — Security findings you can inspect. Fixes you can verify.",
     description,
     locale: "en_US",
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: "grepurpl — Evidence-driven repository security" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "grepurpl — Evidence-driven repository security",
     description,
+    images: ["/twitter-image"],
   },
   icons: {
     icon: [{ url: "/landing/icon.png", type: "image/png" }],
