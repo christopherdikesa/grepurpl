@@ -1,5 +1,4 @@
 'use client';
-import { } from 'react';
 import PixelCard from './rb/PixelCard';
 import Reveal from './rb/AnimatedContent';
 
