@@ -91,18 +91,18 @@ function Scan() {
     setScan({ id, status: 'queued' });
     follow(id);
   };
-  const pickZip = () => { location.assign('/login'); };
+  const pickZip = () => setMessage('zip');
   const busy = scan && !['completed', 'failed'].includes(scan.status);
   const steps = ['Scan queued', 'Reading the repository', 'Report ready'];
   const at = !scan ? 0 : scan.status === 'queued' ? 1 : busy ? 2 : 3;
   return (
-    <div className="scan">
-      <PromptBar key={restored} keepDraft initialDraft={restored} placeholder="Paste a public GitHub repo link" width={620} busy={Boolean(busy)} onSend={send}
+    <div className="scan" id="scan">
+      <PromptBar key={restored} keepDraft initialDraft={restored} placeholder="Paste a public GitHub repository URL to start your audit" width={620} busy={Boolean(busy)} onSend={send}
         onStop={() => { stop(); clearScan(); setScan(null); }} onAttach={pickZip}
-        sources={[{ key: 'zip', name: 'Upload a .zip', description: 'Sign in required', icon: Attachment01Icon, attach: true }]}
+        sources={[{ key: 'zip', name: '.zip uploads', description: 'Coming soon', icon: Attachment01Icon, attach: true }]}
         commands={[]} models={[]} efforts={[]} background="#17111d" menuBackground="#17111d" sparkColor="#a95fc5" />
-      {message && <p className="err" role="alert">{message === 'zip' ? <a href="/login">Sign in to upload a .zip</a> : message}</p>}
-      {slow && <p className="slow" role="status">This scan is taking longer than usual. Sign in to follow it. <a className="btn" href={`/login?claim=${scan?.id}`}>Sign in</a></p>}
+      {message && <p className="err" role="alert">{message === 'zip' ? 'ZIP uploads are not available during preview. Paste a public GitHub repository URL to run an audit here.' : message}</p>}
+      {slow && <p className="slow" role="status">This scan is taking longer than usual. Keep this page open; GrePurpl will continue checking its status.</p>}
       {scan && <div className="trace">
         <ThoughtLine working={Boolean(busy)} steps={steps.slice(0, at)} label="Scanning…" doneLabel={scan.status === 'failed' ? 'Scan failed after' : 'Scanned in'} collapseOnSettle={false} fontSize={15} />
         {scan.status === 'failed' && <p>We couldn’t scan that repo: {scan.error ?? 'unknown error'}</p>}
@@ -112,7 +112,7 @@ function Scan() {
             <summary>{f.severity}: {f.rule} in {f.file}</summary>
             {f.guidance ? <><p>{f.guidance.why_it_matters}</p><p><b>How to fix:</b> {f.guidance.how_to_fix}</p></> : <p>Sign in to see the evidence.</p>}
           </details>)}
-          <a className="btn" href={`/login?claim=${scan.id}`}>Sign in to unlock the full audit</a>
+          <p className="hint">Full report access and accounts are not available during this preview.</p>
         </div>}
       </div>}
       {!scan && <p className="hint">Public repositories, no account needed. Your code is read, never executed.</p>}
@@ -139,8 +139,6 @@ function Echo() {
   return <div className="echo" ref={ref} aria-hidden="true">{[5,4,3,2,1,0].map(i => <img key={i} src={wordbig} alt="" style={{ '--i': i }} />)}</div>;
 }
 
-const LOGIN_URL = '/login'; // mettre ici l’adresse de la page de connexion
-
 const PANELS = [
   ['From alert to proof', [['Inspect', 'Read the code without running it'], ['Record', 'Keep evidence for each finding'], ['Patch', 'Update pinned Python dependencies'], ['Compare', 'See what was resolved, remains or is new']]],
   ['Plans (provisional)', [['Free, $0', '5 scans and 5 fixes a day'], ['Pro, $15/month', 'Private repos and automated PRs'], ['Team, $95/month', 'Roles and pooled quotas'], ['Enterprise, $500+/month', 'Private infrastructure']]],
@@ -156,10 +154,9 @@ function Header() {
     const item = e.target.closest('[data-gooey-index]');
     if (item) setPanel(Number(item.dataset.gooeyIndex));
   };
-  const login = () => { close(); LOGIN_URL ? location.assign(LOGIN_URL) : dialog.current.showModal(); };
+
   useEffect(() => {
-    addEventListener('gp-login', login);
-    return () => removeEventListener('gp-login', login);
+
   }, []);
   return (<>
     <header onMouseLeave={close} onKeyDown={e => e.key === 'Escape' && close()}
@@ -167,8 +164,7 @@ function Header() {
       <a className="brand" href="#top" onClick={close} onMouseEnter={() => setPanel(null)}><img src={icon} alt="" /><img src={word} alt="grepurpl" /></a>
       <div className="nav" onMouseOver={show} onFocus={show} onClick={() => setPanel(null)}><GooeyNav items={NAV} size="sm" frame={false} color="#a95fc5" activeTextColor="#fff" /></div>
       <div className="actions" onMouseEnter={() => setPanel(null)}>
-        <button className="login" onClick={login}>Log in</button>
-        <a className="btn" href="#top" onClick={close}>Get started</a>
+        <a className="btn" href="#scan" onClick={close}>Run your first audit</a>
       </div>
       <button className="burger" aria-expanded={menu} aria-label="Menu" onClick={() => setMenu(v => !v)}>{menu ? '✕' : '☰'}</button>
       {panel !== null && <div className="pop">
@@ -180,14 +176,9 @@ function Header() {
       {menu && <div className="sheet">
         {NAV.map(n => <a key={n.href} href={n.href} onClick={close}>{n.label}</a>)}
         <button className="login" onClick={login}>Log in</button>
-        <a className="btn" href="#top" onClick={close}>Get started</a>
+        <a className="btn" href="#scan" onClick={close}>Run your first audit</a>
       </div>}
     </header>
-    <dialog ref={dialog}>
-      <h3>Log in is not open yet</h3>
-      <p>grepurpl is in internal preview. You can already run audits from the open source repository.</p>
-      <form method="dialog"><button className="login">Close</button> <a className="btn" href={REPO} target="_blank" rel="noreferrer">Open GitHub</a></form>
-    </dialog>
   </>);
 }
 
@@ -237,10 +228,10 @@ export default function App() {
     <section className="final" id="start">
       <div className="bg"><GradientASCII shape="rise" colors={['#672d7a', '#f6f0ff', '#d3a6e8', '#a95fc5']} cellSize={12} variation={2} /></div>
       <img src={icon} alt="" /><h2>Fix it. Then prove it.</h2>
-      <a className="btn" href={REPO} target="_blank" rel="noreferrer">Get grepurpl on GitHub</a>
+      <a className="btn" href="#scan">Run your first audit</a>
       <details><summary>Developer quick start</summary><pre>{`git clone ${REPO}
 cd grepurpl && python -m pip install -e ".[dev]"
-cerbere-audit --path examples/vulnerable-app --engines semgrep`}</pre><p>Needs Python 3.11+. Semgrep, Trivy and Gitleaks are installed separately.</p></details>
+See the CLI and MCP setup in the documentation`}</pre><p>Needs Python 3.11+. Semgrep, Trivy and Gitleaks are installed separately.</p></details>
     </section>
 
     <footer>
