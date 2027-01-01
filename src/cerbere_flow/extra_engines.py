@@ -121,7 +121,7 @@ _PROVIDERS = {
     "openrouter": ("https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY",
                    "openrouter/auto"),
     "deepseek": ("https://api.deepseek.com/chat/completions", "DEEPSEEK_API_KEY",
-                 "deepseek-flash"),
+                 "deepseek-chat"),
 }
 
 
@@ -151,7 +151,7 @@ def _ask(session: httpx.Client, provider: str, key: str, model: str, code: str) 
 
 def run_ai_review(root: Path, *, commit_sha: str, client: httpx.Client | None = None,
                   max_chars: int = 150_000) -> EngineResult:
-    provider = os.environ.get("GREPURPL_AI_PROVIDER", "").strip().lower() or "anthropic"
+    provider = os.environ.get("GREPURPL_AI_PROVIDER", "").strip().lower() or "deepseek"
     if provider not in _PROVIDERS:
         return EngineResult("ai_review", "unknown", "error", (), "Unknown AI provider")
     _url, variable, default_model = _PROVIDERS[provider]
