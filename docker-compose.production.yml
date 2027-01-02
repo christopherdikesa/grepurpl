@@ -1,0 +1,37 @@
+# Production API only. Supabase remains the managed PostgreSQL/Auth provider.
+# Audit worker is intentionally not enabled here until a rootless isolated runtime
+# and host-level egress restrictions are provisioned and verified.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    image: grepurpl-api:production
+    container_name: grepurpl-api
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - grepurpl_uploads:/data/uploads
+    init: true
+    read_only: true
+    user: "10001:10001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 1536m
+    cpus: 2.0
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,uid=10001,gid=10001
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  grepurpl_uploads:
