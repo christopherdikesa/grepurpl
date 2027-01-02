@@ -1,0 +1,23 @@
+# Minimal internet-facing API image: no scanner binaries or worker tooling.
+FROM python:3.12-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY src ./src
+COPY rules ./rules
+RUN pip install ".[server]" \
+ && useradd --system --create-home --uid 10001 app \
+ && mkdir -p /data/uploads \
+ && chown -R app:app /app /data/uploads
+
+USER 10001:10001
+EXPOSE 8000
+CMD ["uvicorn", "--factory", "cerbere_flow.server:create_app_from_env", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
